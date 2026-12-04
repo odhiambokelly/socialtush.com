@@ -606,3 +606,19 @@ section { padding: 88px 0; }
 }
 .imc-layout [hidden] { display: none !important; }
 .imc-layout > *, .imc-main > * { min-width: 0; }
+
+/* ---------- File converter (reuses the image compressor layout) ---------- */
+.fc-ext { font-weight: 800; font-size: .95rem; color: var(--teal-ink); letter-spacing: .02em; }
+.fc-thumb { background: var(--mint-soft); }
+.fc-to { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .45rem 0 0; font-size: .88rem; font-weight: 700; color: var(--ink); }
+.fc-to select { font: inherit; font-weight: 600; padding: .4rem .6rem; border: 1px solid #cfdcd8; border-radius: 9px; background: #fff; color: var(--ink); max-width: 100%; }
+.fc-note { display: inline-block; margin-top: .2rem; font-weight: 500; color: #8a5a00; }
+.fc-item .imc-acts { max-width: 260px; }
+.fc-item .imc-acts .btn { white-space: normal; overflow-wrap: anywhere; text-align: center; }
+.fc-combined { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .8rem; margin-top: .8rem; padding: .9rem; border: 1px solid #b7d3cc; border-radius: 14px; background: var(--mint-soft); }
+.fc-combined[hidden] { display: none; }
+.fc-table-wrap { overflow-x: auto; }
+.fc-table { width: 100%; border-collapse: collapse; margin: .4rem 0 1rem; font-size: .95rem; }
+.fc-table th, .fc-table td { text-align: left; vertical-align: top; padding: .55rem .7rem; border-bottom: 1px solid var(--line); }
+.fc-table th { color: var(--ink); background: #fff; }
+@media (max-width: 600px) { .fc-item .imc-acts { max-width: none; grid-template-columns: 1fr; } }
