@@ -2,10 +2,10 @@
 self.window = self; // UPNG.js registers itself on `window`
 importScripts('../vendor/fflate-0.8.2.js');
 self.pako = {
-  deflate: function (d) { return fflate.zlibSync(d, { level: 9, mem: 12 }); },
+  deflate: function (d) { return fflate.zlibSync(d, { level: 6, mem: 8 }); },
   inflate: function (d) { return fflate.unzlibSync(d); }
 };
-importScripts('../vendor/upng-2.1.0.js', 'imgc-core.js?v=1');
+importScripts('../vendor/upng-2.1.0.js', 'imgc-core.js?v=3');
 
 self.onmessage = async function (e) {
   var m = e.data;

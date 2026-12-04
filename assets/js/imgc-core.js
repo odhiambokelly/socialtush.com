@@ -77,7 +77,20 @@
 
   function upng() {
     if (!root.UPNG) throw new Error('PNG optimiser failed to load. Refresh the page and try again.');
-    return root.UPNG;
+    var U = root.UPNG;
+    if (!U._stFast && U.encode && U.encode._filterZero) {
+      // Speed: for large images UPNG compresses the whole picture twice (no filter, then "Sub") and keeps the
+      // smaller. Measured on photos and screenshots, "Sub" alone gives the same or nearly the same size in half
+      // the time, so large images are compressed once. Small images keep the full search.
+      var full = U.encode._filterZero;
+      U.encode._filterZero = function (img, h, bpp, bpl, data) {
+        if (h * bpl <= 500000 || bpp === 1) return full.apply(this, arguments);
+        for (var y = 0; y < h; y++) U.encode._filterLine(data, img, y, bpl, bpp, 1);
+        return root.pako.deflate(data);
+      };
+      U._stFast = true;
+    }
+    return U;
   }
 
   /** Encode RGBA pixels as an optimised PNG. colours = 0 for lossless, or 2..256 to reduce the palette (lossy). */

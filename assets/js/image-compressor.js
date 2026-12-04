@@ -14,7 +14,7 @@
   var cmp = $('imc-compare'), cmpBefore = $('imc-cmp-before'), cmpAfter = $('imc-cmp-after'), cmpRange = $('imc-cmp-range');
   var cmpTitle = $('imc-cmp-title'), cmpStats = $('imc-cmp-stats'), cmpAfterWrap = $('imc-cmp-after-wrap'), cmpDivider = $('imc-cmp-divider');
 
-  var items = [], seq = 0, running = false, cancelled = false, worker = null, workerOk = null, pending = null, compareId = null;
+  var items = [], seq = 0, running = false, rerun = null, settingsTimer = null, cancelled = false, worker = null, workerOk = null, pending = null, compareId = null;
   var ACCEPT = /\.(jpe?g|png|webp)$/i;
 
   /* ---------- helpers ---------- */
@@ -47,14 +47,14 @@
   var fallbackReady = null;
   function ensureFallback() {
     if (!fallbackReady) {
-      window.pako = { deflate: function (d) { return fflate.zlibSync(d, { level: 9, mem: 12 }); }, inflate: function (d) { return fflate.unzlibSync(d); } };
-      fallbackReady = loadScript('assets/vendor/upng-2.1.0.js').then(function () { return loadScript('assets/js/imgc-core.js?v=1'); });
+      window.pako = { deflate: function (d) { return fflate.zlibSync(d, { level: 6, mem: 8 }); }, inflate: function (d) { return fflate.unzlibSync(d); } };
+      fallbackReady = loadScript('assets/vendor/upng-2.1.0.js').then(function () { return loadScript('assets/js/imgc-core.js?v=3'); });
     }
     return fallbackReady;
   }
   function newWorker() {
     if (worker) worker.terminate();
-    worker = new Worker('assets/js/imgc-worker.js?v=1');
+    worker = new Worker('assets/js/imgc-worker.js?v=3');
     worker.onmessage = function (e) { if (pending && e.data.id === pending.id) { var p = pending; pending = null; p.resolve(e.data); } };
     worker.onerror = function (e) {
       e.preventDefault && e.preventDefault();
@@ -65,8 +65,9 @@
   function callWorker(msg) {
     return new Promise(function (resolve) { pending = { id: msg.id, resolve: resolve }; worker.postMessage(msg); });
   }
-  async function engineReady() {
-    if (workerOk !== null) return workerOk;
+  var enginePromise = null;
+  function engineReady() { return enginePromise || (enginePromise = startEngine()); }
+  async function startEngine() {
     try {
       if (typeof Worker === 'undefined') throw 0;
       newWorker();
@@ -95,6 +96,7 @@
       var it = { id: ++seq, file: f, status: 'ready', result: null, url: null, srcUrl: null, run: 0 };
       items.push(it); it.node = renderItem(it); list.appendChild(it.node);
     });
+    start(true);
     err.textContent = bad.length ? 'Not added (unsupported format, use JPG, PNG or WebP): ' + bad.slice(0, 5).join(', ') + (bad.length > 5 ? ' and ' + (bad.length - 5) + ' more' : '') + '.' : '';
     refresh();
   }
@@ -102,12 +104,17 @@
   function renderItem(it) {
     var li = el('li', 'imc-item');
     li.dataset.id = it.id;
-    var thumb = el('div', 'imc-thumb'); thumb.appendChild(el('span', 'imc-badge', (it.file.name.split('.').pop() || '').toUpperCase().slice(0, 4)));
+    var thumb = el('div', 'imc-thumb');
+    // Show the picture straight away (the browser decodes it in the background).
+    it.srcUrl = URL.createObjectURL(it.file);
+    var pv = el('img'); pv.alt = ''; pv.decoding = 'async'; pv.loading = 'lazy'; pv.src = it.srcUrl;
+    pv.onerror = function () { thumb.replaceChildren(el('span', 'imc-badge', (it.file.name.split('.').pop() || '').toUpperCase().slice(0, 4))); };
+    thumb.appendChild(pv);
     var body = el('div', 'imc-body');
     var name = el('p', 'imc-name', it.file.name); name.title = it.file.name;
     var meta = el('p', 'imc-meta', 'Original: ' + fmtBytes(it.file.size));
-    var bar = el('div', 'imc-bar'); bar.appendChild(el('span'));
-    var st = el('p', 'imc-st', 'Ready to compress');
+    var bar = el('div', 'imc-bar'); bar.appendChild(el('span')); bar.hidden = true;
+    var st = el('p', 'imc-st', 'Waiting…');
     var det = el('dl', 'imc-det'); det.hidden = true;
     body.append(name, meta, bar, st, det);
     var acts = el('div', 'imc-acts');
@@ -156,8 +163,9 @@
     }
   }
 
+  function revokeOut(it) { if (it.url) { URL.revokeObjectURL(it.url); it.url = null; } }
   function revoke(it) {
-    if (it.url) { URL.revokeObjectURL(it.url); it.url = null; }
+    revokeOut(it);
     if (it.srcUrl) { URL.revokeObjectURL(it.srcUrl); it.srcUrl = null; }
   }
   function removeItem(it) {
@@ -183,8 +191,8 @@
     btnCancel.hidden = !running;
     btnZip.disabled = running || done.length === 0;
     btnZip.textContent = done.length > 1 ? 'Download all as ZIP (' + done.length + ')' : 'Download all as ZIP';
-    btnGo.textContent = items.length && items.some(function (i) { return i.status === 'done'; }) ? 'Compress again with these settings' : (items.length > 1 ? 'Compress ' + items.length + ' images' : 'Compress image');
-    if (!done.length) { summary.textContent = items.length ? items.length + ' image' + (items.length > 1 ? 's' : '') + ' ready. Adjust the settings, then press Compress.' : ''; return; }
+    btnGo.textContent = items.length && items.some(function (i) { return i.status === 'done'; }) ? 'Compress again' : (items.length > 1 ? 'Compress ' + items.length + ' images' : 'Compress image');
+    if (!done.length) { summary.textContent = items.length ? (running ? 'Compressing ' : '') + items.length + ' image' + (items.length > 1 ? 's' : '') + (running ? '…' : '') : ''; return; }
     var o = 0, c = 0; done.forEach(function (i) { o += i.result.originalSize; c += i.result.size; });
     var s = o - c;
     summary.textContent = done.length + ' of ' + items.length + ' compressed · ' + fmtBytes(o) + ' → ' + fmtBytes(c) + ' · ' +
@@ -192,12 +200,18 @@
   }
 
   /* ---------- run / cancel ---------- */
-  async function run() {
+  /** Compress automatically: new images as soon as they are added, all images when a setting changes. */
+  function start(onlyNew) {
+    if (running) { rerun = rerun === 'all' || !onlyNew ? 'all' : 'new'; return; }
+    run(onlyNew);
+  }
+  async function run(onlyNew) {
     if (running || !items.length) return;
-    running = true; cancelled = false; say(''); closeCompare();
+    var queue = onlyNew === true ? items.filter(function (i) { return i.status === 'ready'; }) : items.slice();
+    if (!queue.length) return;
+    running = true; cancelled = false; say(''); if (onlyNew !== true) closeCompare();
     var opts = options();
-    var queue = items.slice();
-    queue.forEach(function (it) { revoke(it); it.result = null; it.status = 'queued'; it.run++; setItem(it); });
+    queue.forEach(function (it) { revokeOut(it); it.result = null; it.status = 'queued'; it.run++; setItem(it); });
     overall.hidden = false; refresh();
     var ready = await engineReady().then(function () { return true; }, function () { return false; });
     if (!ready) { running = false; say('The image engine failed to load. Refresh the page and try again.', 'bad'); refresh(); return; }
@@ -221,10 +235,11 @@
     var ok = items.filter(function (i) { return i.status === 'done'; }).length, bad = items.filter(function (i) { return i.status === 'error'; }).length;
     if (!cancelled) say(ok + ' image' + (ok === 1 ? '' : 's') + ' processed' + (bad ? ', ' + bad + ' failed' : '') + '.', bad && !ok ? 'bad' : 'ok');
     refresh();
+    if (rerun && !cancelled) { var r2 = rerun; rerun = null; run(r2 === 'new'); } else rerun = null;
   }
   function cancel() {
     if (!running) return;
-    cancelled = true;
+    cancelled = true; rerun = null;
     if (workerOk && worker) { newWorker(); if (pending) { var p = pending; pending = null; p.resolve({ type: 'error', error: 'Cancelled' }); } }
     items.forEach(function (it) { if (it.status === 'queued' || it.status === 'working') { it.status = 'cancelled'; setItem(it); } });
     running = false; overall.hidden = true; overallBar.style.width = '0';
@@ -286,9 +301,14 @@
     $('imc-q-note').textContent = f === 'png' ? 'The quality slider does not apply to PNG. PNG is optimised losslessly; choose fewer colours below for smaller PNG files.'
       : f === 'original' ? 'Quality applies to JPG and WebP images. PNG images are optimised losslessly unless you reduce their colours.' : '';
     $('imc-png-box').hidden = f === 'jpeg' || f === 'webp';
-    if (items.some(function (i) { return i.status === 'done'; }) && !running) say('Settings changed. Press "Compress again" to apply them.');
   }
-  [quality, format, pngCol, resizeMode, percent, maxEdge, cw, ch, aspect].forEach(function (x) { x.addEventListener('input', syncSettings); x.addEventListener('change', syncSettings); });
+  function settingsChanged() {
+    syncSettings();
+    // Re-compress automatically shortly after the visitor stops changing settings.
+    clearTimeout(settingsTimer);
+    if (items.length) settingsTimer = setTimeout(function () { start(false); }, 300);
+  }
+  [quality, format, pngCol, resizeMode, percent, maxEdge, cw, ch, aspect].forEach(function (x) { x.addEventListener('input', settingsChanged); x.addEventListener('change', settingsChanged); });
 
   /* ---------- file input + drag and drop ---------- */
   fileInput.addEventListener('change', function () { addFiles(fileInput.files); fileInput.value = ''; });
@@ -301,11 +321,13 @@
   window.addEventListener('dragover', function (e) { e.preventDefault(); });
   window.addEventListener('drop', function (e) { if (!drop.contains(e.target)) e.preventDefault(); });
 
-  btnGo.addEventListener('click', run);
+  btnGo.addEventListener('click', function () { start(false); });
   btnCancel.addEventListener('click', cancel);
   btnClear.addEventListener('click', clearAll);
   window.addEventListener('pagehide', function () { items.forEach(revoke); if (worker) worker.terminate(); });
 
   syncSettings(); say(''); refresh();
+  // Get the image engine ready while the visitor picks a file, so the first image starts at once.
+  (window.requestIdleCallback || function (f) { setTimeout(f, 300); })(function () { engineReady().catch(function () {}); });
   window.SocialTushImageCompressor = { items: function () { return items; } }; // read-only hook for automated tests
 })();
