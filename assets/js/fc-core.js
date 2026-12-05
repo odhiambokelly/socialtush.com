@@ -1,72 +1,274 @@
-/* SocialTush File Converter core. Everything runs in the browser; files are never uploaded.
- * Needs fflate (assets/vendor/fflate-0.8.2.js) for DOCX/XLSX/ZIP.
+/* SocialTush File Converter core. Everything runs in the visitor's browser; files are never uploaded.
  *
- * Kinds and formats:
- *   image: jpg png webp gif bmp svg ico avif  ->  jpg png webp bmp ico pdf
- *   data:  csv tsv json xml xlsx             ->  csv tsv json xml xlsx html
- *   doc:   txt md html docx                  ->  txt md html docx pdf
+ * This file holds:
+ *   - the format and route registry (the single source of truth for the page, the landing pages and the tests),
+ *   - file-type detection from the file's real signature (first bytes), not just its name,
+ *   - the image, document and data converters that need no large engine,
+ *   - a loader that fetches the bigger engines (fc-media.js, fc-docs.js, fc-sheets.js, fc-archive.js,
+ *     fc-extra.js and the vendor builds they use) only when a file needs them.
+ * Needs fflate (assets/vendor/fflate-0.8.2.js).
  */
 (function (root) {
   'use strict';
 
-  var FORMATS = {
-    jpg: { kind: 'image', label: 'JPG', mime: 'image/jpeg' },
-    png: { kind: 'image', label: 'PNG', mime: 'image/png' },
-    webp: { kind: 'image', label: 'WebP', mime: 'image/webp' },
-    gif: { kind: 'image', label: 'GIF', mime: 'image/gif', inOnly: true },
-    bmp: { kind: 'image', label: 'BMP', mime: 'image/bmp' },
-    svg: { kind: 'image', label: 'SVG', mime: 'image/svg+xml', inOnly: true },
-    ico: { kind: 'image', label: 'ICO (favicon)', mime: 'image/x-icon' },
-    avif: { kind: 'image', label: 'AVIF', mime: 'image/avif', inOnly: true },
-    csv: { kind: 'data', label: 'CSV', mime: 'text/csv' },
-    tsv: { kind: 'data', label: 'TSV', mime: 'text/tab-separated-values' },
-    json: { kind: 'data', label: 'JSON', mime: 'application/json' },
-    xml: { kind: 'data', label: 'XML', mime: 'application/xml' },
-    xlsx: { kind: 'data', label: 'Excel (XLSX)', mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
-    txt: { kind: 'doc', label: 'Text (TXT)', mime: 'text/plain' },
-    md: { kind: 'doc', label: 'Markdown (MD)', mime: 'text/markdown' },
-    html: { kind: 'doc', label: 'HTML', mime: 'text/html' },
-    docx: { kind: 'doc', label: 'Word (DOCX)', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' },
-    pdf: { kind: 'out', label: 'PDF', mime: 'application/pdf' }
+  var CATEGORIES = [
+    ['document', 'Documents'], ['image', 'Images'], ['spreadsheet', 'Spreadsheets'], ['presentation', 'Presentations'],
+    ['audio', 'Audio'], ['video', 'Video'], ['archive', 'Archives'], ['data', 'Developer formats'], ['font', 'Fonts'], ['contact', 'Contacts & calendars']
+  ];
+
+  // id: [category, label, mime, friendly name used in searches]
+  var F = {
+    jpg: ['image', 'JPG', 'image/jpeg', 'jpeg'], png: ['image', 'PNG', 'image/png'], webp: ['image', 'WebP', 'image/webp'],
+    gif: ['image', 'GIF', 'image/gif'], bmp: ['image', 'BMP', 'image/bmp'], svg: ['image', 'SVG', 'image/svg+xml'],
+    ico: ['image', 'ICO (favicon)', 'image/x-icon', 'icon favicon'], avif: ['image', 'AVIF', 'image/avif'],
+    tiff: ['image', 'TIFF', 'image/tiff', 'tif'], heic: ['image', 'HEIC', 'image/heic', 'heif iphone'], psd: ['image', 'PSD', 'image/vnd.adobe.photoshop', 'photoshop'],
+    pdf: ['document', 'PDF', 'application/pdf'], docx: ['document', 'Word (DOCX)', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'word doc'],
+    odt: ['document', 'ODT', 'application/vnd.oasis.opendocument.text', 'opendocument libreoffice writer'],
+    rtf: ['document', 'RTF', 'application/rtf', 'rich text'], txt: ['document', 'Text (TXT)', 'text/plain', 'text plain'],
+    md: ['document', 'Markdown', 'text/markdown', 'md'], html: ['document', 'HTML', 'text/html', 'web page htm'],
+    epub: ['document', 'EPUB', 'application/epub+zip', 'ebook e-book'],
+    xlsx: ['spreadsheet', 'Excel (XLSX)', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'excel spreadsheet'],
+    xlsm: ['spreadsheet', 'Excel with macros (XLSM)', 'application/vnd.ms-excel.sheet.macroEnabled.12', 'excel macro'],
+    xls: ['spreadsheet', 'Excel 97-2003 (XLS)', 'application/vnd.ms-excel', 'excel old'],
+    ods: ['spreadsheet', 'ODS', 'application/vnd.oasis.opendocument.spreadsheet', 'opendocument libreoffice calc'],
+    csv: ['spreadsheet', 'CSV', 'text/csv', 'comma separated'], tsv: ['spreadsheet', 'TSV', 'text/tab-separated-values', 'tab separated'],
+    pptx: ['presentation', 'PowerPoint (PPTX)', 'application/vnd.openxmlformats-officedocument.presentationml.presentation', 'powerpoint slides'],
+    odp: ['presentation', 'ODP', 'application/vnd.oasis.opendocument.presentation', 'opendocument impress'],
+    mp3: ['audio', 'MP3', 'audio/mpeg'], wav: ['audio', 'WAV', 'audio/wav', 'wave'], aac: ['audio', 'AAC', 'audio/aac'],
+    m4a: ['audio', 'M4A', 'audio/mp4'], flac: ['audio', 'FLAC', 'audio/flac'], ogg: ['audio', 'OGG', 'audio/ogg', 'vorbis'],
+    opus: ['audio', 'OPUS', 'audio/ogg; codecs=opus'], wma: ['audio', 'WMA', 'audio/x-ms-wma', 'windows media audio'],
+    aiff: ['audio', 'AIFF', 'audio/aiff', 'aif'], amr: ['audio', 'AMR', 'audio/amr'],
+    mp4: ['video', 'MP4', 'video/mp4'], mov: ['video', 'MOV', 'video/quicktime', 'quicktime'], avi: ['video', 'AVI', 'video/x-msvideo'],
+    mkv: ['video', 'MKV', 'video/x-matroska', 'matroska'], webm: ['video', 'WEBM', 'video/webm'], wmv: ['video', 'WMV', 'video/x-ms-wmv', 'windows media video'],
+    flv: ['video', 'FLV', 'video/x-flv', 'flash'], mpeg: ['video', 'MPEG', 'video/mpeg', 'mpg'], '3gp': ['video', '3GP', 'video/3gpp'],
+    m4v: ['video', 'M4V', 'video/x-m4v'], ts: ['video', 'TS (MPEG-TS)', 'video/mp2t', 'transport stream'],
+    zip: ['archive', 'ZIP', 'application/zip'], '7z': ['archive', '7Z', 'application/x-7z-compressed', '7-zip 7zip'],
+    rar: ['archive', 'RAR', 'application/vnd.rar'], tar: ['archive', 'TAR', 'application/x-tar'],
+    tgz: ['archive', 'TAR.GZ', 'application/gzip', 'tgz tar.gz'], tbz2: ['archive', 'TAR.BZ2', 'application/x-bzip2', 'tbz'],
+    txz: ['archive', 'TAR.XZ', 'application/x-xz'], gz: ['archive', 'GZ', 'application/gzip', 'gzip'],
+    bz2: ['archive', 'BZ2', 'application/x-bzip2', 'bzip2'], xz: ['archive', 'XZ', 'application/x-xz'],
+    iso: ['archive', 'ISO', 'application/x-iso9660-image', 'disc image'],
+    json: ['data', 'JSON', 'application/json'], yaml: ['data', 'YAML', 'application/yaml', 'yml'], xml: ['data', 'XML', 'application/xml'],
+    css: ['data', 'CSS', 'text/css', 'stylesheet'], js: ['data', 'JavaScript', 'text/javascript', 'js'], sql: ['data', 'SQL', 'application/sql'],
+    ttf: ['font', 'TTF', 'font/ttf', 'truetype'], otf: ['font', 'OTF', 'font/otf', 'opentype'], woff: ['font', 'WOFF', 'font/woff', 'web font'],
+    woff2: ['font', 'WOFF2', 'font/woff2', 'web font'], eot: ['font', 'EOT', 'application/vnd.ms-fontobject', 'embedded opentype'],
+    vcf: ['contact', 'VCF (vCard)', 'text/vcard', 'vcard contacts'], ics: ['contact', 'ICS (iCalendar)', 'text/calendar', 'calendar ical']
   };
-  var ALIASES = { jpeg: 'jpg', jpe: 'jpg', jfif: 'jpg', markdown: 'md', htm: 'html', text: 'txt', tab: 'tsv' };
-  var TARGETS = {
-    image: ['jpg', 'png', 'webp', 'pdf', 'ico', 'bmp'],
-    data: ['xlsx', 'csv', 'json', 'xml', 'tsv', 'html'],
-    doc: ['pdf', 'docx', 'html', 'txt', 'md']
+  var FORMATS = {};
+  Object.keys(F).forEach(function (k) { FORMATS[k] = { cat: F[k][0], label: F[k][1], mime: F[k][2], words: F[k][3] || '' }; });
+  // Output-only targets that are not file formats of their own.
+  var SPECIAL = {
+    'json-pretty': ['JSON (formatted)', 'json', '-formatted', 'application/json'], 'json-min': ['JSON (minified)', 'json', '.min', 'application/json'],
+    'xml-pretty': ['XML (formatted)', 'xml', '-formatted', 'application/xml'], 'xml-min': ['XML (minified)', 'xml', '.min', 'application/xml'],
+    'html-pretty': ['HTML (formatted)', 'html', '-formatted', 'text/html'], 'html-min': ['HTML (minified)', 'html', '.min', 'text/html'],
+    'css-pretty': ['CSS (formatted)', 'css', '-formatted', 'text/css'], 'css-min': ['CSS (minified)', 'css', '.min', 'text/css'],
+    'js-pretty': ['JavaScript (formatted)', 'js', '-formatted', 'text/javascript'], 'js-min': ['JavaScript (minified)', 'js', '.min', 'text/javascript'],
+    'sql-pretty': ['SQL (formatted)', 'sql', '-formatted', 'application/sql'],
+    'thumb-jpg': ['Thumbnail image (JPG)', 'jpg', '-thumbnail', 'image/jpeg'], 'thumb-png': ['Thumbnail image (PNG)', 'png', '-thumbnail', 'image/png'],
+    'extract': ['Extract files', '', '', '']
   };
+  var ALIASES = { jpeg: 'jpg', jpe: 'jpg', jfif: 'jpg', tif: 'tiff', heif: 'heic', hif: 'heic', markdown: 'md', mdown: 'md', htm: 'html', xhtml: 'html', text: 'txt',
+    tab: 'tsv', yml: 'yaml', mpg: 'mpeg', mpe: 'mpeg', m2v: 'mpeg', oga: 'ogg', aif: 'aiff', aifc: 'aiff', mjs: 'js', cjs: 'js', qt: 'mov', mts: 'ts', m2ts: 'ts',
+    vcard: 'vcf', ical: 'ics', ifb: 'ics', '3gpp': '3gp', tbz: 'tbz2', taz: 'tgz' };
   var UNSUPPORTED = {
-    pdf: 'Converting from PDF is not supported yet. You can convert images and documents to PDF.',
-    doc: 'Old .doc files are not supported. Open the file in Word and save it as .docx, then convert it here.',
-    xls: 'Old .xls files are not supported. Open the file in Excel and save it as .xlsx, then convert it here.',
-    heic: 'HEIC photos cannot be read by web browsers. On iPhone, set Camera > Formats to "Most Compatible" or share the photo as JPG.',
-    heif: 'HEIF photos cannot be read by web browsers. Export the photo as JPG first.',
-    tif: 'TIFF images cannot be read by most web browsers. Export the image as PNG or JPG first.',
-    tiff: 'TIFF images cannot be read by most web browsers. Export the image as PNG or JPG first.',
-    pptx: 'PowerPoint files are not supported yet.',
-    odt: 'OpenDocument files are not supported yet. Save the file as .docx first.',
-    rtf: 'RTF files are not supported yet. Save the file as .docx or .txt first.'
+    doc: 'Old Word 97-2003 (.doc) files need Microsoft Word or LibreOffice to read. Open the file and save it as .docx, then convert it here.',
+    ppt: 'Old PowerPoint 97-2003 (.ppt) files need PowerPoint or LibreOffice to read. Save the file as .pptx first.',
+    pps: 'Old PowerPoint (.pps) files are not supported. Save the file as .pptx first.',
+    xps: 'XPS documents are not supported. Print the file to PDF in Windows, then convert the PDF.',
+    oxps: 'OpenXPS documents are not supported. Print the file to PDF first.',
+    pages: 'Apple Pages files are not supported. In Pages, choose File > Export To > Word or PDF.',
+    numbers: 'Apple Numbers files are not supported. In Numbers, choose File > Export To > Excel or CSV.',
+    key: 'Apple Keynote files are not supported. In Keynote, choose File > Export To > PowerPoint or PDF.',
+    mobi: 'MOBI e-books are not supported. Convert them with Calibre (free) to EPUB, then convert the EPUB here.',
+    azw: 'Kindle (AZW) e-books are protected and are not supported.', azw3: 'Kindle (AZW3) e-books are not supported. Convert them to EPUB with Calibre first.',
+    php: 'PHP files are program code. They can be opened as text, but there is no safe format conversion for them here.',
+    raw: 'Camera RAW files are not supported. Export the photo as JPG or TIFF from your camera software first.',
+    cr2: 'Canon RAW (.cr2) files are not supported. Export the photo as JPG or TIFF first.', cr3: 'Canon RAW (.cr3) files are not supported. Export the photo as JPG or TIFF first.',
+    nef: 'Nikon RAW (.nef) files are not supported. Export the photo as JPG or TIFF first.', arw: 'Sony RAW (.arw) files are not supported. Export the photo as JPG or TIFF first.',
+    dng: 'DNG RAW files are not supported. Export the photo as JPG or TIFF first.', orf: 'Olympus RAW files are not supported.', rw2: 'Panasonic RAW files are not supported.',
+    bz2: 'Single .bz2 files cannot be opened in the browser yet (.tar.bz2 archives can). Use the free 7-Zip app to extract it.',
+    xz: 'Single .xz files cannot be opened in the browser yet (.tar.xz archives can). Use the free 7-Zip app to extract it.',
+    exe: 'Programs cannot be converted.', msi: 'Programs cannot be converted.', apk: 'Apps cannot be converted.', dmg: 'Disk images (.dmg) are not supported.'
   };
+
+  // ---- routes (what each format can become). Every route listed here is tested by tools/fc-tests.
+  var IMG_IN = ['jpg', 'png', 'webp', 'gif', 'bmp', 'svg', 'ico', 'avif', 'tiff', 'heic', 'psd'];
+  var IMG_OUT = ['jpg', 'png', 'webp', 'pdf', 'gif', 'tiff', 'bmp', 'ico', 'pptx'];
+  var DOC_IN = ['txt', 'md', 'html', 'docx', 'odt', 'rtf', 'epub'];
+  var DOC_OUT = ['pdf', 'docx', 'odt', 'rtf', 'epub', 'html', 'txt', 'md'];
+  var TABLE_OUT = ['xlsx', 'xls', 'ods', 'csv', 'tsv', 'json', 'xml', 'html', 'pdf'];
+  var AUD_IN = ['mp3', 'wav', 'aac', 'm4a', 'flac', 'ogg', 'opus', 'wma', 'aiff', 'amr'];
+  var AUD_OUT = ['mp3', 'wav', 'aac', 'm4a', 'flac', 'ogg', 'wma', 'aiff']; // no OPUS output: the libopus encoder crashes in the WebAssembly build
+  var VID_IN = ['mp4', 'mov', 'avi', 'mkv', 'webm', 'wmv', 'flv', 'mpeg', '3gp', 'm4v', 'ts'];
+  var VID_OUT = ['mp4', 'webm', 'mov', 'avi', 'mkv', 'wmv', 'flv', 'mpeg', '3gp', 'm4v', 'ts', 'gif', 'mp3', 'wav', 'aac', 'm4a', 'ogg', 'flac', 'thumb-jpg', 'thumb-png'];
+  var ROUTES = {};
+  function add(from, list) { var r = ROUTES[from] = ROUTES[from] || []; list.forEach(function (t) { if (t !== from && r.indexOf(t) < 0) r.push(t); }); }
+  IMG_IN.forEach(function (f) { add(f, IMG_OUT); });
+  add('gif', ['mp4', 'webm']);
+  DOC_IN.forEach(function (f) { add(f, DOC_OUT); });
+  add('html', ['html-pretty', 'html-min']);
+  add('pdf', ['docx', 'txt', 'html', 'md', 'odt', 'rtf', 'epub', 'png', 'jpg', 'pptx']);
+  ['pptx', 'odp'].forEach(function (f) { add(f, ['txt', 'md', 'html', 'docx', 'odt']); });
+  add('xlsx', TABLE_OUT); add('xlsm', ['xlsx'].concat(TABLE_OUT)); add('xls', TABLE_OUT); add('ods', TABLE_OUT);
+  add('csv', TABLE_OUT.concat(['vcf'])); add('tsv', TABLE_OUT);
+  add('json', ['csv', 'xlsx', 'xml', 'yaml', 'tsv', 'html', 'xls', 'ods', 'json-pretty', 'json-min']);
+  add('yaml', ['json', 'xml', 'csv', 'xlsx']);
+  add('xml', ['json', 'yaml', 'csv', 'xlsx', 'tsv', 'html', 'xml-pretty', 'xml-min']);
+  add('css', ['css-pretty', 'css-min']); add('js', ['js-pretty', 'js-min']); add('sql', ['sql-pretty']);
+  add('vcf', ['csv', 'json']); add('ics', ['csv', 'json']);
+  add('ttf', ['woff', 'woff2', 'eot']); add('otf', ['woff', 'woff2']);
+  add('woff', ['woff2', 'eot', 'ttf', 'otf']); add('woff2', ['woff', 'eot', 'ttf', 'otf']); add('eot', ['ttf', 'woff', 'woff2']);
+  AUD_IN.forEach(function (f) { add(f, AUD_OUT); });
+  VID_IN.forEach(function (f) { add(f, VID_OUT); });
+  ['zip', '7z', 'rar', 'tar', 'tgz', 'tbz2', 'txz', 'iso'].forEach(function (f) { add(f, ['zip', 'tar', 'tgz', 'extract']); });
+  add('gz', ['extract']);
+
+  function engineOf(from, to) {
+    var c = FORMATS[from].cat;
+    if (c === 'audio' || c === 'video' || (from === 'gif' && (to === 'mp4' || to === 'webm'))) return 'media';
+    if (c === 'archive') return 'archive';
+    if (c === 'font') return 'extra';
+    if (c === 'contact' || to === 'vcf' || to === 'yaml' || from === 'yaml' || /-(pretty|min)$/.test(to)) return 'extra';
+    if ((from === 'json' || from === 'xml') && (to === 'json' || to === 'xml')) return 'extra';
+    if (['xlsx', 'xlsm', 'xls', 'ods'].indexOf(from) >= 0 || to === 'xls' || to === 'ods' || (c === 'spreadsheet' || c === 'data') && to === 'pdf') return 'sheets';
+    if (['odt', 'rtf', 'epub', 'pdf', 'pptx', 'odp'].indexOf(from) >= 0 || ['odt', 'rtf', 'epub', 'pptx'].indexOf(to) >= 0) return 'docs';
+    return 'core';
+  }
+
+  function label(id) { return FORMATS[id] ? FORMATS[id].label : SPECIAL[id] ? SPECIAL[id][0] : String(id).toUpperCase(); }
+
+  /** Every route as {from, to, engine}. */
+  function allRoutes() {
+    var list = [];
+    Object.keys(ROUTES).forEach(function (f) { ROUTES[f].forEach(function (t) { list.push({ from: f, to: t, engine: engineOf(f, t) }); }); });
+    return list;
+  }
 
   function extOf(name) {
-    var m = /\.([a-z0-9]+)$/i.exec(name || '');
-    var e = m ? m[1].toLowerCase() : '';
+    var n = String(name || '').toLowerCase();
+    if (/\.tar\.gz$/.test(n)) return 'tgz';
+    if (/\.tar\.(bz2|bz)$/.test(n)) return 'tbz2';
+    if (/\.tar\.xz$/.test(n)) return 'txz';
+    var m = /\.([a-z0-9]+)$/.exec(n);
+    var e = m ? m[1] : '';
     return ALIASES[e] || e;
   }
-  function baseName(name) { return (name || 'file').replace(/\.[a-z0-9]+$/i, '') || 'file'; }
+  function baseName(name) {
+    return String(name || 'file').replace(/\.tar\.(gz|bz2|bz|xz)$/i, '').replace(/\.[a-z0-9]+$/i, '') || 'file';
+  }
 
-  /** {ext, kind, targets} or {error} for a File. */
-  function detect(file) {
-    var ext = extOf(file.name);
-    if (!FORMATS[ext] || FORMATS[ext].kind === 'out') {
-      var t = (file.type || '').toLowerCase();
-      var byMime = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/bmp': 'bmp', 'image/svg+xml': 'svg', 'image/avif': 'avif', 'text/csv': 'csv', 'application/json': 'json', 'text/plain': 'txt', 'text/markdown': 'md', 'text/html': 'html' }[t];
-      if (byMime && !UNSUPPORTED[ext]) ext = byMime;
+  // ---- signature detection
+  function str(b, o, n) { var s = ''; for (var i = 0; i < n && o + i < b.length; i++) s += String.fromCharCode(b[o + i]); return s; }
+  function startsWith(b, arr, o) { o = o || 0; for (var i = 0; i < arr.length; i++) if (b[o + i] !== arr[i]) return false; return true; }
+  /** The format the first bytes prove, or a family ('zip', 'ole', 'mp4', 'asf', 'mkv', 'ogg') when the bytes alone cannot decide. */
+  function sniff(b, size) {
+    if (startsWith(b, [0xFF, 0xD8, 0xFF])) return 'jpg';
+    if (startsWith(b, [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])) return 'png';
+    if (str(b, 0, 4) === 'RIFF') { var r = str(b, 8, 4); return r === 'WEBP' ? 'webp' : r === 'WAVE' ? 'wav' : r === 'AVI ' ? 'avi' : null; }
+    if (str(b, 0, 4) === 'GIF8') return 'gif';
+    if (str(b, 0, 4) === '%PDF') return 'pdf';
+    if (startsWith(b, [0x50, 0x4B, 0x03, 0x04]) || startsWith(b, [0x50, 0x4B, 0x05, 0x06])) return 'zip';
+    if (startsWith(b, [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1])) return 'ole';
+    if (str(b, 0, 4) === 'Rar!') return 'rar';
+    if (startsWith(b, [0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C])) return '7z';
+    if (startsWith(b, [0x1F, 0x8B])) return 'gz';
+    if (str(b, 0, 3) === 'BZh') return 'bz2';
+    if (startsWith(b, [0xFD, 0x37, 0x7A, 0x58, 0x5A, 0x00])) return 'xz';
+    if (str(b, 257, 5) === 'ustar') return 'tar';
+    if (str(b, 4, 4) === 'ftyp') {
+      var brand = str(b, 8, 4);
+      if (/^(heic|heix|heim|heis|hevc|hevx|mif1|msf1)$/.test(brand)) return 'heic';
+      if (/^avi[fs]$/.test(brand)) return 'avif';
+      if (/^M4A |^M4B /.test(brand)) return 'm4a';
+      if (brand === 'qt  ') return 'mov';
+      if (/^3g/.test(brand)) return '3gp';
+      if (brand === 'M4V ') return 'm4v';
+      return 'mp4';
     }
-    if (UNSUPPORTED[ext]) return { ext: ext, error: UNSUPPORTED[ext] };
-    var f = FORMATS[ext];
-    if (!f || f.kind === 'out') return { ext: ext, error: 'This file type' + (ext ? ' (.' + ext + ')' : '') + ' is not supported.' };
-    return { ext: ext, kind: f.kind, targets: TARGETS[f.kind].filter(function (x) { return x !== ext; }) };
+    if (str(b, 0, 4) === '8BPS') return 'psd';
+    if (str(b, 0, 4) === 'II*\0' || str(b, 0, 4) === 'MM\0*') return 'tiff';
+    if (str(b, 0, 4) === 'fLaC') return 'flac';
+    if (str(b, 0, 4) === 'OggS') return str(b, 28, 8) === 'OpusHead' ? 'opus' : 'ogg';
+    if (startsWith(b, [0x30, 0x26, 0xB2, 0x75, 0x8E, 0x66, 0xCF, 0x11])) return 'asf';
+    if (str(b, 0, 4) === 'FORM' && /^AIF[FC]$/.test(str(b, 8, 4))) return 'aiff';
+    if (str(b, 0, 5) === '#!AMR') return 'amr';
+    if (startsWith(b, [0x1A, 0x45, 0xDF, 0xA3])) return str(b, 0, 64).indexOf('webm') >= 0 ? 'webm' : 'mkv';
+    if (str(b, 0, 3) === 'FLV') return 'flv';
+    if (startsWith(b, [0x00, 0x00, 0x01, 0xBA]) || startsWith(b, [0x00, 0x00, 0x01, 0xB3])) return 'mpeg';
+    if (b[0] === 0x47 && b.length > 376 && b[188] === 0x47 && b[376] === 0x47) return 'ts';
+    if (str(b, 0, 3) === 'ID3') return 'mp3';
+    if (b[0] === 0xFF && (b[1] & 0xF6) === 0xF0) return 'aac';      // ADTS
+    if (b[0] === 0xFF && (b[1] & 0xE0) === 0xE0) return 'mp3';      // MPEG audio frame
+    if (str(b, 0, 4) === 'wOFF') return 'woff';
+    if (str(b, 0, 4) === 'wOF2') return 'woff2';
+    if (str(b, 0, 4) === 'OTTO') return 'otf';
+    if (startsWith(b, [0x00, 0x01, 0x00, 0x00]) || str(b, 0, 4) === 'true') return 'ttf';
+    if (b.length > 36 && b[34] === 0x4C && b[35] === 0x50) return 'eot';
+    if (startsWith(b, [0x00, 0x00, 0x01, 0x00]) && b[4] > 0) return 'ico';
+    if (str(b, 0, 2) === 'BM' && b.length > 14) return 'bmp';
+    if (str(b, 0, 5) === '{\\rtf') return 'rtf';
+    return null;
+  }
+  var FAMILY = {
+    zip: ['zip', 'docx', 'xlsx', 'xlsm', 'pptx', 'odt', 'ods', 'odp', 'epub'],
+    ole: ['xls', 'doc', 'ppt'], mp4: ['mp4', 'm4v', 'm4a', 'mov', '3gp'], m4a: ['m4a', 'mp4'], mov: ['mov', 'mp4'], '3gp': ['3gp', 'mp4'], m4v: ['m4v', 'mp4'],
+    asf: ['wma', 'wmv'], mkv: ['mkv', 'webm'], webm: ['webm', 'mkv'], ogg: ['ogg', 'opus'], opus: ['opus', 'ogg'],
+    gz: ['gz', 'tgz'], bz2: ['bz2', 'tbz2'], xz: ['xz', 'txz'], ttf: ['ttf', 'otf'], otf: ['otf', 'ttf'], mp3: ['mp3'], tar: ['tar']
+  };
+  var TEXT_FORMATS = ['txt', 'md', 'html', 'csv', 'tsv', 'json', 'yaml', 'xml', 'css', 'js', 'sql', 'vcf', 'ics', 'svg', 'rtf'];
+  var MAX = { audio: 1024, video: 1024, archive: 1024, other: 200 }; // MB
+
+  function looksText(b) {
+    var n = Math.min(b.length, 4096), ctrl = 0;
+    for (var i = 0; i < n; i++) { var c = b[i]; if (c === 0) return false; if (c < 9 || (c > 13 && c < 32 && c !== 27)) ctrl++; }
+    return ctrl <= n * 0.02;
+  }
+  function head(file, n) { return file.slice(0, n).arrayBuffer().then(function (a) { return new Uint8Array(a); }); }
+
+  /** Detect what a file really is. Resolves to {ext, cat, targets, note} or {ext, error}. */
+  function detect(file) {
+    var claimed = extOf(file.name);
+    if (UNSUPPORTED[claimed]) return Promise.resolve({ ext: claimed, error: UNSUPPORTED[claimed] });
+    return head(file, claimed === 'iso' ? 32774 : 4100).then(function (b) {
+      var sig = sniff(b, file.size), ext = claimed, note = '';
+      if (claimed === 'iso' && str(b, 32769, 5) === 'CD001') sig = 'iso';
+      if (sig === 'ole') {
+        if (claimed === 'xls') sig = 'xls';
+        else if (claimed === 'doc' || claimed === 'ppt') return { ext: claimed, error: UNSUPPORTED[claimed] };
+        else return { ext: claimed, error: 'This is an old Microsoft Office 97-2003 file. Only old Excel (.xls) files are supported; save Word and PowerPoint files as .docx or .pptx first.' };
+      }
+      if (sig) {
+        var fam = FAMILY[sig] || [sig];
+        if (fam.indexOf(claimed) < 0) {
+          // The name does not match the content: trust the content.
+          var real = sig === 'zip' ? 'zip' : sig === 'asf' ? 'wmv' : sig;
+          if (!FORMATS[real]) return { ext: claimed, error: 'This file does not match its .' + claimed + ' name and could not be identified.' };
+          if (claimed && FORMATS[claimed]) note = 'This file is really a ' + FORMATS[real].label + ' file, not ' + FORMATS[claimed].label + ', so it is converted as ' + FORMATS[real].label + '.';
+          ext = real;
+        }
+      } else if (TEXT_FORMATS.indexOf(claimed) >= 0) {
+        if (!looksText(b)) return { ext: claimed, error: 'This file is not a text file, so it cannot be a real .' + claimed + ' file.' };
+        if (claimed === 'svg' && !/<svg[\s>]/i.test(new TextDecoder().decode(b))) return { ext: claimed, error: 'This file does not contain an SVG image.' };
+      } else if (!claimed && looksText(b)) {
+        ext = 'txt';
+      } else if (FORMATS[claimed]) {
+        return { ext: claimed, error: 'This file is damaged or is not a real ' + FORMATS[claimed].label + ' file (its content does not match).' };
+      } else {
+        return { ext: claimed, error: 'This file type' + (claimed ? ' (.' + claimed + ')' : '') + ' is not supported.' };
+      }
+      var f = FORMATS[ext];
+      if (!f || !ROUTES[ext]) return { ext: ext, error: 'This file type (.' + ext + ') is not supported.' };
+      var limit = (MAX[f.cat] || MAX.other) * 1048576;
+      if (file.size > limit) return { ext: ext, error: 'This file is larger than ' + (limit / 1048576) + ' MB, the most a browser can safely convert.' };
+      var targets = ROUTES[ext].slice();
+      if (f.cat === 'font') {
+        // Outlines cannot be changed between TrueType and PostScript (CFF), so only offer the matching flavour.
+        var flavor = ext === 'ttf' || ext === 'otf' ? ext : ext === 'eot' ? 'ttf' : str(b, 4, 4) === 'OTTO' ? 'otf' : 'ttf';
+        targets = targets.filter(function (t) { return flavor === 'otf' ? t !== 'ttf' && t !== 'eot' : t !== 'otf'; });
+        if (ext === 'eot' && (b[12] & 4)) return { ext: ext, error: 'This EOT font uses MicroType compression, which is not supported.' };
+      }
+      return { ext: ext, cat: f.cat, targets: targets, note: note };
+    });
   }
 
   // ---------------------------------------------------------------- helpers
@@ -858,6 +1060,132 @@
     return zipText(files);
   }
 
+  // ---------------------------------------------------------------- engine and library loader
+  var BASE = (function () {
+    var s = document.currentScript && document.currentScript.src;
+    return s ? s.replace(/assets\/js\/[^\/]*$/, '') : '/';
+  })();
+  // Engine files share fc-core.js's ?v= version, so one version bump refreshes them all.
+  var V = (function () { var s = document.currentScript && document.currentScript.src, m = s && /[?&]v=([^&#]+)/.exec(s); return m ? m[1] : '1'; })();
+  var scripts = {};
+  function loadScript(path) {
+    if (!scripts[path]) scripts[path] = new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = BASE + path + (path.indexOf('?') < 0 ? '?v=' + V : '');
+      s.onload = resolve;
+      s.onerror = function () { delete scripts[path]; reject(new Error('A conversion component could not be downloaded. Check your internet connection and try again.')); };
+      document.head.appendChild(s);
+    });
+    return scripts[path];
+  }
+  var VENDOR = {
+    yaml: ['assets/vendor/misc/js-yaml.min.js', 'jsyaml'], utif: ['assets/vendor/misc/UTIF.js', 'UTIF'], gifenc: ['assets/vendor/misc/gifenc.js', 'gifenc'],
+    psd: ['assets/vendor/misc/ag-psd.js', 'agPsd'], heic: ['assets/vendor/heic/heic-to.js', 'HeicTo'], xlsx: ['assets/vendor/sheetjs/xlsx.full.min.js', 'XLSX'],
+    beautify: ['assets/vendor/misc/beautifier.min.js', 'beautifier'], sql: ['assets/vendor/misc/sql-formatter.min.js', 'sqlFormatter'],
+    terser: ['assets/vendor/misc/terser.min.js', 'Terser'], csso: ['assets/vendor/misc/csso.js', 'csso']
+  };
+  /** Load a third-party library once and return its global object. */
+  function lib(name) {
+    var v = VENDOR[name];
+    if (name === 'utif' && !root.pako) root.pako = { deflate: function (d) { return root.fflate.zlibSync(d); }, inflate: function (d) { return root.fflate.unzlibSync(d); } };
+    if (root[v[1]]) return Promise.resolve(root[v[1]]);
+    return loadScript(v[0]).then(function () {
+      if (!root[v[1]]) throw new Error('A conversion component failed to start. Refresh the page and try again.');
+      return root[v[1]];
+    });
+  }
+  var engines = {};
+  function engine(name) {
+    if (engines[name]) return Promise.resolve(engines[name]);
+    return loadScript('assets/js/fc-' + name + '.js').then(function () {
+      if (!engines[name]) throw new Error('A conversion component failed to start. Refresh the page and try again.');
+      return engines[name];
+    });
+  }
+
+  // ---------------------------------------------------------------- more image formats
+  function canvasFromRGBA(rgba, w, h) {
+    var c = document.createElement('canvas'); c.width = w; c.height = h;
+    c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(rgba.buffer || rgba, rgba.byteOffset || 0, w * h * 4), w, h), 0, 0);
+    return c;
+  }
+  /** Decode any supported image to {img, w, h, pages?}. TIFF can have several pages. */
+  function decodeImage(file, ext) {
+    if (ext === 'tiff') {
+      return Promise.all([lib('utif'), readBytes(file)]).then(function (r) {
+        var U = r[0], buf = r[1].buffer, ifds = U.decode(buf);
+        var pages = ifds.filter(function (i) { return i.t256 && i.t257; }).map(function (ifd) {
+          U.decodeImage(buf, ifd);
+          var rgba = U.toRGBA8(ifd), w = ifd.width, h = ifd.height;
+          return { img: canvasFromRGBA(rgba, w, h), w: w, h: h };
+        });
+        if (!pages.length) throw new Error('This TIFF file has no readable image.');
+        return Object.assign({}, pages[0], { pages: pages });
+      });
+    }
+    if (ext === 'heic') {
+      return lib('heic').then(function (H) {
+        return (H.heicTo || H)({ blob: file, type: 'image/png' });
+      }).then(function (png) { return loadImage(png, 'png'); }, function (e) {
+        throw new Error('This HEIC photo could not be decoded' + (e && e.message ? ' (' + e.message + ')' : '') + '.');
+      });
+    }
+    if (ext === 'psd') {
+      return Promise.all([lib('psd'), readBytes(file)]).then(function (r) {
+        var psd = r[0].readPsd(r[1].buffer, { skipLayerImageData: true, skipThumbnail: true, useImageData: true });
+        if (!psd.imageData) throw new Error('This PSD file has no flattened image. In Photoshop, turn on "Maximize PSD and PSB file compatibility" and save again.');
+        return { img: canvasFromRGBA(psd.imageData.data, psd.width, psd.height), w: psd.width, h: psd.height };
+      });
+    }
+    if (ext === 'png' || ext === 'jpg' || ext === 'gif' || ext === 'webp') {
+      // Browsers draw a cut-off image as blank instead of failing: check the file is complete first.
+      return readBytes(file).then(function (b) {
+        if (!imageComplete(b, ext)) throw new Error('This ' + FORMATS[ext].label + ' image is damaged or incomplete (the end of the file is missing).');
+        return loadImage(file, ext);
+      });
+    }
+    return loadImage(file, ext);
+  }
+  function imageComplete(b, ext) {
+    var n = b.length;
+    if (ext === 'png') { for (var i = Math.max(8, n - 4096); i + 8 <= n; i++) if (b[i] === 0x49 && b[i + 1] === 0x45 && b[i + 2] === 0x4E && b[i + 3] === 0x44) return true; return false; }
+    if (ext === 'jpg') { for (var j = n - 2; j >= Math.max(2, n - 65536); j--) if (b[j] === 0xFF && b[j + 1] === 0xD9) return true; return false; }
+    if (ext === 'gif') { for (var k = n - 1; k >= Math.max(6, n - 1024); k--) if (b[k] === 0x3B) return true; return false; }
+    if (ext === 'webp') return n >= 12 && (b[4] | b[5] << 8 | b[6] << 16 | b[7] << 24) + 8 <= n + 1;
+    return true;
+  }
+  /** Apply the rotation and size options. Returns a new image record backed by a canvas. */
+  function prepareImage(im, opts) {
+    var rot = ((+opts.rotate || 0) % 360 + 360) % 360, max = +opts.maxSide || 0;
+    if (!rot && !(max && Math.max(im.w, im.h) > max)) return im;
+    var k = max && Math.max(im.w, im.h) > max ? max / Math.max(im.w, im.h) : 1;
+    var w = Math.max(1, Math.round(im.w * k)), h = Math.max(1, Math.round(im.h * k)), side = rot === 90 || rot === 270;
+    var c = document.createElement('canvas'); c.width = side ? h : w; c.height = side ? w : h;
+    var x = c.getContext('2d'); x.imageSmoothingQuality = 'high';
+    x.translate(c.width / 2, c.height / 2); x.rotate(rot * Math.PI / 180);
+    x.drawImage(im.img, -w / 2, -h / 2, w, h);
+    return { img: c, w: c.width, h: c.height, url: im.url };
+  }
+  function encodeGIF(c) {
+    return lib('gifenc').then(function (G) {
+      var d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+      var alpha = false;
+      for (var i = 3; i < d.length; i += 4) if (d[i] < 128) { alpha = true; break; }
+      var pal = G.quantize(d, 256, alpha ? { format: 'rgba4444', oneBitAlpha: true } : { format: 'rgb565' });
+      var idx = G.applyPalette(d, pal, alpha ? 'rgba4444' : 'rgb565');
+      var g = G.GIFEncoder(), ti = alpha ? pal.findIndex(function (p) { return p[3] === 0; }) : -1;
+      g.writeFrame(idx, c.width, c.height, ti >= 0 ? { palette: pal, transparent: true, transparentIndex: ti } : { palette: pal });
+      g.finish();
+      return g.bytes();
+    });
+  }
+  function encodeTIFF(c) {
+    return lib('utif').then(function (U) {
+      var d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+      return new Uint8Array(U.encodeImage(d.buffer, c.width, c.height));
+    });
+  }
+
   // ---------------------------------------------------------------- convert
   function readDoc(file, ext) {
     if (ext === 'docx') return readBytes(file).then(function (b) { return { blocks: docxToBlocks(b), title: baseName(file.name) }; });
@@ -868,7 +1196,6 @@
     });
   }
   function readTables(file, ext) {
-    if (ext === 'xlsx') return readBytes(file).then(xlsxToTables);
     return readText(file).then(function (t) {
       var table;
       if (ext === 'json') table = jsonToTable(t);
@@ -877,75 +1204,109 @@
       return [{ name: baseName(file.name), table: table }];
     });
   }
+  /** Write a document (blocks) in any document format. Formats in fc-docs.js are delegated. */
+  function writeDoc(d, target, name) {
+    if (!d.blocks.length) throw new Error('No text was found in this file.');
+    if (target === 'txt') return [out(name, 'txt', utf8(blocksToText(d.blocks)))];
+    if (target === 'md') return [out(name, 'md', utf8(blocksToMd(d.blocks)))];
+    if (target === 'html') return [out(name, 'html', utf8(blocksToHtml(d.blocks, d.title)))];
+    if (target === 'docx') return [out(name, 'docx', blocksToDocx(d.blocks))];
+    if (target === 'pdf') { var pdf = docToPdf(d.blocks); return [out(name, 'pdf', pdf.bytes, pdf.note)]; }
+    return engine('docs').then(function (e) { return e.writeDoc(d, target, name); });
+  }
+  /** Write tables in any table format. Formats that need SheetJS are delegated to fc-sheets.js. */
+  function writeTables(sheets, target, name) {
+    var used = sheets.filter(function (s) { return s.table.cols.length; });
+    if (!used.length) throw new Error('No data was found in this file.');
+    if (target === 'xlsx') return [out(name, 'xlsx', tablesToXlsx(used))];
+    if (target === 'xls' || target === 'ods' || target === 'pdf') return engine('sheets').then(function (e) { return e.writeTables(used, target, name); });
+    if (target === 'vcf' || target === 'yaml') return engine('extra').then(function (e) { return e.writeTables(used, target, name); });
+    var many = used.length > 1;
+    return used.map(function (s) {
+      var nm = many ? baseName(name) + ' - ' + s.name.replace(/[\\\/:*?"<>|]/g, '_') : baseName(name), t = s.table, data;
+      if (target === 'csv') data = '﻿' + tableToDelimited(t, ',');
+      else if (target === 'tsv') data = tableToDelimited(t, '\t');
+      else if (target === 'json') data = tableToJson(t);
+      else if (target === 'xml') data = tableToXml(t);
+      else if (target === 'html') data = tableToHtml(t, many ? s.name : baseName(name));
+      else throw new Error('Cannot write ' + label(target) + '.');
+      return out(nm + '.x', target, utf8(data), t.rows.length + ' row' + (t.rows.length === 1 ? '' : 's') + ', ' + t.cols.length + ' column' + (t.cols.length === 1 ? '' : 's') + (many ? ' (sheet "' + s.name + '")' : ''));
+    });
+  }
 
-  /** Converts one file. Resolves to a list of outputs [{name, blob, note}]. */
+  function imageTo(im, target, name, opts, info) {
+    var q = (opts.quality || 90) / 100, alphaNote = '';
+    var src = info.ext;
+    if (target === 'pdf') return imagesToPdf(im.pages && src === 'tiff' ? im.pages.map(function (p) { return prepareImage(p, opts); }) : [prepareImage(im, opts)], opts).then(function (b) { return [out(name, 'pdf', b, im.pages && im.pages.length > 1 ? im.pages.length + ' pages' : '')]; });
+    if (target === 'pptx') return engine('docs').then(function (e) { return e.imagesToPptx([prepareImage(im, opts)], name, opts); });
+    im = prepareImage(im, opts);
+    var multi = im.pages && im.pages.length > 1 ? ' Only the first of the ' + im.pages.length + ' pages is converted (convert to PDF to keep every page).' : '';
+    if (src === 'gif') multi = ' Only the first frame of an animated GIF is converted (convert to MP4 or WEBM to keep the animation).';
+    if (target === 'ico') return encodeICO(im).then(function (b) { return [out(name, 'ico', b, 'Contains 16, 32, 48, 64, 128 and 256 px sizes.' + (im.w !== im.h ? ' Your image is not square, so it is centred on a transparent background.' : ''))]; });
+    var flat = target === 'jpg' || target === 'bmp';
+    if (flat && hasAlpha(canvasOf(im))) alphaNote = label(target) + ' has no transparency: transparent areas are now white.';
+    var c = canvasOf(im, 0, 0, flat ? '#ffffff' : null), note = (alphaNote + multi).trim();
+    if (target === 'bmp') return [out(name, 'bmp', encodeBMP(c), note)];
+    if (target === 'gif') return encodeGIF(c).then(function (b) { return [out(name, 'gif', b, ('GIF has at most 256 colours. ' + note).trim())]; });
+    if (target === 'tiff') return encodeTIFF(c).then(function (b) { return [out(name, 'tiff', b, note)]; });
+    return toBlob(c, FORMATS[target].mime, target === 'png' ? undefined : q).then(function (b) { return [{ name: baseName(name) + '.' + target, blob: b, note: note }]; });
+  }
+
+  /**
+   * Convert one file. Resolves to a list of outputs [{name, blob, note}].
+   * opts: quality, page, rotate, maxSide, password, audioBitrate, sampleRate, channels, resolution, fps, videoQuality, onProgress(0..1)
+   */
   function convert(file, target, opts) {
     opts = opts || {};
-    var info = detect(file);
-    if (info.error) return Promise.reject(new Error(info.error));
-    if (info.targets.indexOf(target) < 0) return Promise.reject(new Error('Cannot convert ' + FORMATS[info.ext].label + ' to ' + FORMATS[target].label + '.'));
-    var name = file.name, q = (opts.quality || 90) / 100;
-
-    if (info.kind === 'image') {
-      return loadImage(file, info.ext).then(function (im) {
-        var done = function (r) { URL.revokeObjectURL(im.url); return r; };
-        var p;
-        if (target === 'pdf') p = imagesToPdf([im], opts).then(function (b) { return [out(name, 'pdf', b)]; });
-        else if (target === 'ico') p = encodeICO(im).then(function (b) { return [out(name, 'ico', b, 'Contains 16, 32, 48, 64, 128 and 256 px sizes.' + (im.w !== im.h ? ' Your image is not square, so it is centred on a transparent background.' : ''))]; });
-        else if (target === 'bmp') { var c0 = canvasOf(im, 0, 0, '#ffffff'); p = Promise.resolve([out(name, 'bmp', encodeBMP(c0), hasAlpha(canvasOf(im)) ? 'BMP has no transparency: transparent areas are now white.' : '')]); }
-        else {
-          var mime = FORMATS[target].mime, flat = target === 'jpg', c = canvasOf(im, 0, 0, flat ? '#ffffff' : null);
-          var note = flat && hasAlpha(canvasOf(im)) ? 'JPG has no transparency: transparent areas are now white.' : '';
-          if (info.ext === 'gif') note = (note ? note + ' ' : '') + 'Only the first frame of an animated GIF is converted.';
-          p = toBlob(c, mime, target === 'png' ? undefined : q).then(function (b) { return [{ name: baseName(name) + '.' + target, blob: b, note: note }]; });
-        }
-        return p.then(done, function (e) { done(); throw e; });
-      });
-    }
-    if (info.kind === 'doc') {
-      return readDoc(file, info.ext).then(function (d) {
-        if (!d.blocks.length) throw new Error('No text was found in this file.');
-        if (target === 'txt') return [out(name, 'txt', utf8(blocksToText(d.blocks)))];
-        if (target === 'md') return [out(name, 'md', utf8(blocksToMd(d.blocks)))];
-        if (target === 'html') return [out(name, 'html', utf8(blocksToHtml(d.blocks, d.title)))];
-        if (target === 'docx') return [out(name, 'docx', blocksToDocx(d.blocks))];
-        var pdf = docToPdf(d.blocks);
-        return [out(name, 'pdf', pdf.bytes, pdf.note)];
-      });
-    }
-    return readTables(file, info.ext).then(function (sheets) {
-      var used = sheets.filter(function (s) { return s.table.cols.length; });
-      if (!used.length) throw new Error('No data was found in this file.');
-      if (target === 'xlsx') return [out(name, 'xlsx', tablesToXlsx(used))];
-      var many = used.length > 1;
-      return used.map(function (s) {
-        var nm = many ? baseName(name) + ' - ' + s.name.replace(/[\\\/:*?"<>|]/g, '_') : baseName(name), t = s.table, data;
-        if (target === 'csv') data = '﻿' + tableToDelimited(t, ',');
-        else if (target === 'tsv') data = tableToDelimited(t, '\t');
-        else if (target === 'json') data = tableToJson(t);
-        else if (target === 'xml') data = tableToXml(t);
-        else data = tableToHtml(t, many ? s.name : baseName(name));
-        return out(nm + '.x', target, utf8(data), t.rows.length + ' row' + (t.rows.length === 1 ? '' : 's') + ', ' + t.cols.length + ' column' + (t.cols.length === 1 ? '' : 's') + (many ? ' (sheet "' + s.name + '")' : ''));
-      });
+    return detect(file).then(function (info) {
+      if (info.error) throw new Error(info.error);
+      if (info.targets.indexOf(target) < 0) throw new Error('Cannot convert ' + label(info.ext) + ' to ' + label(target) + '.');
+      var name = file.name, kind = engineOf(info.ext, target);
+      var withNote = function (outs) { if (info.note && outs[0]) outs[0].note = (info.note + ' ' + (outs[0].note || '')).trim(); return outs; };
+      if (kind !== 'core') return engine(kind).then(function (e) { return e.convert(file, info, target, opts); }).then(withNote);
+      var c = info.cat;
+      if (c === 'image') {
+        return decodeImage(file, info.ext).then(function (im) {
+          var done = function (r) { if (im.url) URL.revokeObjectURL(im.url); return r; };
+          return Promise.resolve(imageTo(im, target, name, opts, info)).then(done, function (e) { done(); throw e; });
+        }).then(withNote);
+      }
+      if (c === 'document') return readDoc(file, info.ext).then(function (d) { return writeDoc(d, target, name); }).then(withNote);
+      return readTables(file, info.ext).then(function (s) { return writeTables(s, target, name); }).then(withNote);
     });
   }
 
   /** Several images in one PDF, one page each, in the given order. */
   function combinePdf(files, opts) {
     var ims = [];
+    opts = opts || {};
     return files.reduce(function (p, f) {
-      return p.then(function () { return loadImage(f, detect(f).ext).then(function (im) { ims.push(im); }); });
+      return p.then(function () { return detect(f); }).then(function (info) {
+        if (info.error) throw new Error(f.name + ': ' + info.error);
+        return decodeImage(f, info.ext);
+      }).then(function (im) { (im.pages || [im]).forEach(function (pg) { ims.push(prepareImage(pg, opts)); }); });
     }, Promise.resolve()).then(function () {
-      return imagesToPdf(ims, opts || {});
+      return imagesToPdf(ims, opts);
     }).then(function (b) {
-      ims.forEach(function (im) { URL.revokeObjectURL(im.url); });
-      return { name: 'images.pdf', blob: blob(b, 'pdf'), note: ims.length + ' pages' };
+      ims.forEach(function (im) { if (im.url) URL.revokeObjectURL(im.url); });
+      return { name: 'images.pdf', blob: blob(b, 'pdf'), note: ims.length + ' page' + (ims.length === 1 ? '' : 's') };
     });
   }
 
   root.FC = {
-    FORMATS: FORMATS, detect: detect, convert: convert, combinePdf: combinePdf, extOf: extOf,
-    // exposed for tests
-    _: { parseDelimited: parseDelimited, mdToBlocks: mdToBlocks, htmlToBlocks: htmlToBlocks, docxToBlocks: docxToBlocks, xlsxToTables: xlsxToTables, jsonToTable: jsonToTable, xmlToTable: xmlToTable, blocksToMd: blocksToMd, blocksToText: blocksToText, colName: colName, colIndex: colIndex }
+    FORMATS: FORMATS, SPECIAL: SPECIAL, CATEGORIES: CATEGORIES, ROUTES: ROUTES, UNSUPPORTED: UNSUPPORTED,
+    detect: detect, convert: convert, combinePdf: combinePdf, extOf: extOf, baseName: baseName, label: label, allRoutes: allRoutes, engineOf: engineOf,
+    engines: engines, lib: lib, loadScript: loadScript, BASE: BASE,
+    // shared building blocks for the engine modules (and the tests)
+    _: {
+      utf8: utf8, readText: readText, readBytes: readBytes, esc: esc, xmlText: xmlText, blob: blob, out: out, parseXml: parseXml, unzip: unzip, zipText: zipText,
+      loadImage: loadImage, decodeImage: decodeImage, prepareImage: prepareImage, canvasOf: canvasOf, toBlob: toBlob, imagesToPdf: imagesToPdf, PdfDoc: PdfDoc,
+      winAnsi: winAnsi, measure: measure, num: num, latin1: latin1, concat: concat, PAGE: PAGE, docToPdf: docToPdf,
+      runsText: runsText, textToBlocks: textToBlocks, mdToBlocks: mdToBlocks, htmlToBlocks: htmlToBlocks, docxToBlocks: docxToBlocks,
+      blocksToText: blocksToText, blocksToMd: blocksToMd, blocksToHtml: blocksToHtml, blocksToDocx: blocksToDocx, htmlPage: htmlPage, htmlRuns: htmlRuns,
+      parseDelimited: parseDelimited, sniffDelimiter: sniffDelimiter, rowsToTable: rowsToTable, uniqueCols: uniqueCols, jsonToTable: jsonToTable, xmlToTable: xmlToTable,
+      xlsxToTables: xlsxToTables, tablesToXlsx: tablesToXlsx, tableToDelimited: tableToDelimited, tableToJson: tableToJson, tableToXml: tableToXml, tableToHtml: tableToHtml,
+      typed: typed, cellStr: cellStr, colName: colName, colIndex: colIndex, writeDoc: writeDoc, writeTables: writeTables, readDoc: readDoc, readTables: readTables, sniff: sniff
+    }
   };
 })(typeof self !== 'undefined' ? self : this);
