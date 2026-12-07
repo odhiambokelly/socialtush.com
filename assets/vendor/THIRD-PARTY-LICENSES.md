@@ -21,5 +21,6 @@ All of these run in the visitor's browser. Files are not uploaded.
 | misc/csso.js | CSSO | 5.0.5 | MIT | https://github.com/css/csso |
 | fflate-0.8.2.js | fflate | 0.8.2 | MIT | https://github.com/101arrowdev/fflate |
 | upng-2.1.0.js | UPNG.js | 2.1.0 | MIT | https://github.com/photopea/UPNG.js |
+| pdflib/pdf-lib-1.17.1.min.js | pdf-lib | 1.17.1 | MIT | https://github.com/Hopding/pdf-lib |
 
 The licence text of each package is in its folder.
