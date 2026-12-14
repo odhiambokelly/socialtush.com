@@ -1,5 +1,5 @@
 /* SocialTush SEO checker: page UI. All text from crawled sites is inserted with textContent, never as HTML. */
-import { crawl, DEFAULTS, SEV, linkState, kindLabel, pagesCsv, linksCsv, issuesCsv, issuesPerUrl, normalizeStart } from './seo-audit.js?v=2';
+import { crawl, DEFAULTS, SEV, linkState, kindLabel, pagesCsv, linksCsv, issuesCsv, issuesPerUrl, normalizeStart } from './seo-audit.js?v=3';
 
 const $ = (id) => document.getElementById(id);
 function h(tag, attrs, ...kids) {

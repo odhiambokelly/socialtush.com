@@ -610,6 +610,8 @@ function buildIssues(rep, homeUrl) {
   if (httpV && httpV <= 2) add('http1', 'notice', 'Performance', 'The server uses HTTP/1.1', 'HTTP/2 and HTTP/3 load pages with many files noticeably faster.', 'Enable HTTP/2 (or HTTP/3) at your host or CDN; it needs HTTPS.', rep.home);
 
   /* --- crawled pages --- */
+  // pages that a linked page names as its canonical version count as linked
+  const canonTargets = new Set(pages.filter((q) => q.depth !== null && q.canonical).map((q) => String(q.canonical).replace(/#.*$/, '')));
   for (const p of pages) {
     if (p.error && p.error !== 'internal') {
       add('page-error', 'error', 'Broken', 'Pages that cannot be loaded', 'Visitors and search engines get no page at all.', 'Fix the server or DNS problem, or remove links to these addresses.', p.url, p.errorMessage);
@@ -644,7 +646,7 @@ function buildIssues(rep, homeUrl) {
     else if (!p.h1[0]) add('empty-h1', 'warning', 'Content', 'Empty H1 headings', 'The H1 has no text (often a logo image without alt text).', 'Put readable text in the H1.', url);
     if (p.headingSkip) add('heading-skip', 'notice', 'Content', 'Heading levels are skipped', 'Jumping from H1 to H3 (for example) makes the page structure harder to follow for screen readers and crawlers.', 'Use headings in order: H1, then H2, then H3.', url);
     // content
-    if (p.words < 200) add('thin', 'warning', 'Content', 'Thin content (under 200 words)', 'Pages with very little text rarely rank for anything.', 'Add useful text: explain the topic, answer common questions, describe the product or service.', url, p.words + ' words');
+    if (p.words < 200 && !p.noindex) add('thin', 'warning', 'Content', 'Thin content (under 200 words)', 'Pages with very little text rarely rank for anything.', 'Add useful text: explain the topic, answer common questions, describe the product or service.', url, p.words + ' words');
     // canonical
     if (!p.canonical) add('no-canonical', 'notice', 'SEO', 'Pages without a canonical tag', 'A canonical tag tells search engines the preferred address and prevents duplicates (e.g. with tracking parameters).', 'Add <link rel="canonical" href="' + p.finalUrl + '"> to the <head> (self-referencing).', url);
     else if (!sameUrl(p.canonical, p.finalUrl)) {
@@ -665,7 +667,7 @@ function buildIssues(rep, homeUrl) {
     const missOg = ['og:title', 'og:description', 'og:image'].filter((k) => !p.og[k]);
     if (missOg.length) add('og', 'notice', 'Social', 'Missing Open Graph tags', 'When the page is shared on Facebook, WhatsApp, LinkedIn or X, these tags control the title, text and picture.', 'Add <meta property="og:title">, og:description and og:image (1200×630 px) to the <head>.', url, 'missing ' + missOg.join(', '));
     if (!p.twitterCard) add('twitter', 'notice', 'Social', 'Missing Twitter/X card tag', 'Without it links on X show as plain text.', 'Add <meta name="twitter:card" content="summary_large_image">.', url);
-    if (!p.jsonld.count && !p.microdata) add('no-schema', 'notice', 'SEO', 'No structured data (schema.org)', 'Structured data can earn rich results (stars, FAQs, breadcrumbs, prices) in Google.', 'Add JSON-LD for your business (Organization/LocalBusiness), articles, products or FAQs. Test it with Google\'s Rich Results Test.', url);
+    if (!p.jsonld.count && !p.microdata && !p.noindex) add('no-schema', 'notice', 'SEO', 'No structured data (schema.org)', 'Structured data can earn rich results (stars, FAQs, breadcrumbs, prices) in Google.', 'Add JSON-LD for your business (Organization/LocalBusiness), articles, products or FAQs. Test it with Google\'s Rich Results Test.', url);
     if (p.jsonld.errors) add('bad-schema', 'warning', 'SEO', 'Invalid structured data (JSON-LD that cannot be read)', 'Google ignores structured data that is not valid JSON.', 'Fix the JSON syntax (missing commas, quotes or brackets).', url, p.jsonld.errors + ' broken block(s)');
     // images
     const noAlt = p.images.filter((i) => !i.hasAlt);
@@ -689,7 +691,7 @@ function buildIssues(rep, homeUrl) {
       if (url.length > 115) add('url-long', 'notice', 'SEO', 'Very long addresses (over 115 characters)', 'Long addresses are hard to share and are cut off in results.', 'Use short, descriptive addresses.', url, url.length + ' chars');
     }
     if (p.depth !== null && p.depth > 3) add('deep', 'notice', 'Links', 'Pages more than 3 clicks from the home page', 'Deep pages are crawled less often and get less link value.', 'Link to important pages from the menu, home page or category pages.', url, p.depth + ' clicks');
-    if (p.depth === null && !p.redirected) add('orphan', 'warning', 'Links', 'Orphan pages (in the sitemap but not linked)', 'No page on the site links here, so visitors cannot find it and Google gives it little weight.', 'Link to these pages from relevant pages or the menu, or remove them from the sitemap if they are obsolete.', url);
+    if (p.depth === null && !p.redirected && !canonTargets.has(p.url) && !canonTargets.has(p.finalUrl)) add('orphan', 'warning', 'Links', 'Orphan pages (in the sitemap but not linked)', 'No page on the site links here, so visitors cannot find it and Google gives it little weight.', 'Link to these pages from relevant pages or the menu, or remove them from the sitemap if they are obsolete.', url);
     if (rep.sitemapUrls.size && !p.inSitemap && !p.noindex && p.status === 200 && (!p.canonical || sameUrl(p.canonical, p.finalUrl))) add('not-in-sitemap', 'notice', 'Technical', 'Indexable pages missing from the sitemap', 'Pages not listed in the sitemap may be discovered and indexed later.', 'Add these pages to your XML sitemap.', url);
     if (!p.hasIcon && url === homeUrl) add('no-favicon', 'notice', 'Settings', 'No favicon declared', 'The small site icon shows in browser tabs and next to your site in Google mobile results.', 'Add <link rel="icon" href="/favicon.png"> (at least 48×48 px).', url);
   }
