@@ -1,5 +1,5 @@
 /* SocialTush SEO checker: page UI. All text from crawled sites is inserted with textContent, never as HTML. */
-import { crawl, DEFAULTS, SEV, linkState, kindLabel, pagesCsv, linksCsv, issuesCsv, issuesPerUrl, normalizeStart } from './seo-audit.js?v=1';
+import { crawl, DEFAULTS, SEV, linkState, kindLabel, pagesCsv, linksCsv, issuesCsv, issuesPerUrl, normalizeStart } from './seo-audit.js?v=2';
 
 const $ = (id) => document.getElementById(id);
 function h(tag, attrs, ...kids) {
@@ -56,9 +56,8 @@ form.addEventListener('submit', async (e) => {
   e.preventDefault();
   if (controller) { controller.abort(); return; }
   err.textContent = '';
-  let start;
-  try { start = normalizeStart(input.value); } catch (x) { err.textContent = x.message; input.focus(); return; }
-  input.value = start;
+  const typed = input.value.trim();
+  try { normalizeStart(typed); } catch (x) { err.textContent = x.message; input.focus(); return; }
   const opts = readSettings();
   controller = new AbortController();
   btn.textContent = 'Stop';
@@ -67,7 +66,8 @@ form.addEventListener('submit', async (e) => {
   prog.hidden = false;
   renderProgress({ phase: 'Starting', pages: 0 }, opts);
   try {
-    report = await crawl(start, opts, (p) => renderProgress(p, opts), controller.signal);
+    report = await crawl(typed, opts, (p) => renderProgress(p, opts), controller.signal);
+    if (report.home) input.value = report.home;
     renderReport(report);
   } catch (x) {
     if (x && x.name === 'AbortError') err.textContent = 'Stopped before the first page was loaded.';
