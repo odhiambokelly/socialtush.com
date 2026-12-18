@@ -18,7 +18,7 @@
 
   // Load the stylesheet that sits next to this script (works from any page depth).
   var me = document.currentScript && document.currentScript.src;
-  var cssHref = me ? me.replace(/js\/falling-stars\.js(\?.*)?$/, 'css/falling-stars.css?v=1') : '/assets/css/falling-stars.css?v=1';
+  var cssHref = me ? me.replace(/js\/falling-stars\.js(\?.*)?$/, 'css/falling-stars.css?v=2') : '/assets/css/falling-stars.css?v=2';
 
   // Small deterministic generator so the layout looks organic but stays the same on every page.
   var seed = 20261204;

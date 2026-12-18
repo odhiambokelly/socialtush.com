@@ -40,3 +40,9 @@
 @media print {
   .st-stars { display: none !important; }
 }
+
+/* Touch phones: fewer stars and no glow filter, so scrolling stays smooth on low-end devices. */
+@media (pointer: coarse), (max-width: 639.98px) {
+  .st-star:nth-child(n + 7) { display: none; }
+  .st-star svg { filter: none; }
+}
