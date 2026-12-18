@@ -457,7 +457,8 @@ if ($psi) {
     if ($status !== 200 || !is_array($d) || !isset($d['lighthouseResult'])) {
         $gmsg = is_array($d) && isset($d['error']['message']) ? (string) $d['error']['message'] : '';
         if ($key !== '') $gmsg = str_replace($key, '***', $gmsg);
-        if ($status === 429) $msg = ['busy', 'Google\'s free PageSpeed service is busy right now. Wait a minute and press Test again.'];
+        if ($keyNote === 'key_rejected') $msg = ['setup', 'Speed tests are not working on our side right now: Google rejected the site\'s PageSpeed API key. The site owner needs to replace it.'];
+        elseif ($status === 429) $msg = ['busy', 'Google\'s free PageSpeed service is busy right now. Wait a minute and press Test again.'];
         elseif (preg_match('~FAILED_DOCUMENT_REQUEST|ERRORED_DOCUMENT_REQUEST|NO_FCP|NOT_HTML|DNS~', $gmsg)) $msg = ['page', 'Google could not load this page in its test browser. Check that it opens publicly without a login, then try again.'];
         elseif ($status === 0 || $status >= 500) $msg = ['busy', 'Google\'s PageSpeed service did not answer in time. Please try again in a minute.'];
         else $msg = ['upstream', 'Google PageSpeed Insights could not test this page (code ' . $status . ').'];
