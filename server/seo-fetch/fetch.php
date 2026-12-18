@@ -429,7 +429,6 @@ if ($psi) {
     if (isset($c['error'])) reply(200, $c + ['url' => $url]);
     $cfg = is_file(__DIR__ . '/config.php') ? (include __DIR__ . '/config.php') : [];
     $key = is_array($cfg) ? (string) ($cfg['psi_key'] ?? '') : '';
-    if ($key === '') reply(200, ['error' => 'not_configured', 'message' => 'Performance checks need a Google PageSpeed Insights API key, which has not been added yet.', 'url' => $url]);
     $cacheDir = sys_get_temp_dir() . '/st-seo-psi';
     if (!is_dir($cacheDir)) @mkdir($cacheDir, 0700, true);
     $cacheFile = $cacheDir . '/' . hash('sha256', $strategy . '|' . $url) . '.json';
@@ -438,18 +437,31 @@ if ($psi) {
         if (is_array($cached)) reply(200, $cached + ['cached' => true]);
     }
     if (!bump('psi|' . $visitor, 60)) reply(429, ['error' => 'rate_limited', 'message' => 'Too many performance checks in the last hour. Please try again later.']);
-    $q = http_build_query(['url' => $url, 'strategy' => $strategy, 'key' => $key]) . '&category=performance&category=seo&category=accessibility&category=best-practices';
-    $ch = curl_init('https://www.googleapis.com/pagespeedonline/v5/runPagespeed?' . $q);
-    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 90, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_PROTOCOLS => CURLPROTO_HTTPS]);
-    set_time_limit(120);
-    $raw = curl_exec($ch);
-    $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-    curl_close($ch);
-    $d = is_string($raw) ? json_decode($raw, true) : null;
+    // With a key: the project's own quota. Without one (or if Google rejects the key): Google's shared keyless quota.
+    $runPsi = function (string $k) use ($url, $strategy) {
+        $q = http_build_query(['url' => $url, 'strategy' => $strategy] + ($k !== '' ? ['key' => $k] : [])) . '&category=performance&category=seo&category=accessibility&category=best-practices';
+        $ch = curl_init('https://www.googleapis.com/pagespeedonline/v5/runPagespeed?' . $q);
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 90, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_PROTOCOLS => CURLPROTO_HTTPS]);
+        set_time_limit(150);
+        $raw = curl_exec($ch);
+        $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        curl_close($ch);
+        return [$status, is_string($raw) ? json_decode($raw, true) : null];
+    };
+    [$status, $d] = $runPsi($key);
+    $keyNote = $key === '' ? 'keyless' : 'key';
+    if ($key !== '' && in_array($status, [400, 403], true) && preg_match('~API key|API_KEY|has not been used|is disabled|blocked~i', (string) ($d['error']['message'] ?? ''))) {
+        [$status, $d] = $runPsi('');
+        $keyNote = 'key_rejected';
+    }
     if ($status !== 200 || !is_array($d) || !isset($d['lighthouseResult'])) {
-        $msg = is_array($d) && isset($d['error']['message']) ? (string) $d['error']['message'] : 'No answer from PageSpeed Insights.';
-        $msg = str_replace($key, '***', $msg);
-        reply(200, ['error' => 'upstream', 'message' => 'PageSpeed Insights could not test this page (HTTP ' . $status . '): ' . mb_substr($msg, 0, 300), 'url' => $url]);
+        $gmsg = is_array($d) && isset($d['error']['message']) ? (string) $d['error']['message'] : '';
+        if ($key !== '') $gmsg = str_replace($key, '***', $gmsg);
+        if ($status === 429) $msg = ['busy', 'Google\'s free PageSpeed service is busy right now. Wait a minute and press Test again.'];
+        elseif (preg_match('~FAILED_DOCUMENT_REQUEST|ERRORED_DOCUMENT_REQUEST|NO_FCP|NOT_HTML|DNS~', $gmsg)) $msg = ['page', 'Google could not load this page in its test browser. Check that it opens publicly without a login, then try again.'];
+        elseif ($status === 0 || $status >= 500) $msg = ['busy', 'Google\'s PageSpeed service did not answer in time. Please try again in a minute.'];
+        else $msg = ['upstream', 'Google PageSpeed Insights could not test this page (code ' . $status . ').'];
+        reply(200, ['error' => $msg[0], 'message' => $msg[1], 'url' => $url, 'keyStatus' => $keyNote]);
     }
     $lh = $d['lighthouseResult'];
     $audit = fn(string $id) => $lh['audits'][$id] ?? [];
@@ -481,7 +493,7 @@ if ($psi) {
     $out = ['url' => $url, 'finalUrl' => $lh['finalDisplayedUrl'] ?? ($lh['finalUrl'] ?? $url), 'strategy' => $strategy,
         'fetchTime' => $lh['fetchTime'] ?? null, 'lighthouse' => $lh['lighthouseVersion'] ?? null, 'scores' => $cats, 'lab' => $lab,
         'fieldPage' => $field($d['loadingExperience'] ?? null), 'fieldOrigin' => $field($d['originLoadingExperience'] ?? null),
-        'opportunities' => array_slice($opps, 0, 10), 'source' => 'pagespeed-insights'];
+        'opportunities' => array_slice($opps, 0, 10), 'source' => 'pagespeed-insights', 'keyStatus' => $keyNote];
     @file_put_contents($cacheFile, json_encode($out, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
     reply(200, $out);
 }
