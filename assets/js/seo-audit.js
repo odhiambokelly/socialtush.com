@@ -17,9 +17,14 @@ const FILE_EXT = /\.(jpe?g|png|gif|webp|avif|svg|ico|bmp|tiff?|heic|pdf|zip|rar|
 class ServiceError extends Error {}
 export class RateLimitError extends ServiceError {}
 
+// When the audited site answers "too many requests" or a Cloudflare 52x, every request waits a little longer.
+const BUSY = new Set([429, 503, 520, 521, 522, 523, 524]);
+export const isBusyStatus = (s) => BUSY.has(s);
+let pace = 0;
 async function remote(url, mode, signal) {
   const q = ENDPOINT + '?mode=' + mode + '&url=' + encodeURIComponent(url);
   for (let attempt = 0; ; attempt++) {
+    if (pace) await sleep(pace);
     let r;
     try { r = await fetch(q, { signal, cache: 'no-store', credentials: 'omit' }); }
     catch (e) {
@@ -37,6 +42,11 @@ async function remote(url, mode, signal) {
     // one slow answer is common on busy hosts: try a timed-out page once more before reporting it
     if (d.error === 'timeout' && attempt < 1) { await sleep(1500); continue; }
     if (r.status >= 400 && d.error !== 'invalid') throw new ServiceError(d.message || 'The SEO checking service refused the request.');
+    if (BUSY.has(d.status)) {
+      pace = Math.min(4000, Math.max(600, pace * 2));
+      if (attempt < 3) { const ra = parseInt((d.headers || {})['retry-after'], 10); await sleep(ra > 0 && ra < 30 ? ra * 1000 : 2500 * (attempt + 1)); continue; }
+      d.throttled = true;
+    } else if (pace) pace = Math.max(0, pace - 100);
     return d;
   }
 }
@@ -246,6 +256,7 @@ function analyzeHtml(html, pageUrl) {
 export async function crawl(startInput, options, onProgress, signal) {
   const opts = Object.assign({}, DEFAULTS, options || {});
   const t0 = Date.now();
+  pace = 0;
   const report = {
     start: normalizeStart(startInput), startedAt: new Date().toISOString(), options: opts,
     site: {}, pages: new Map(), links: new Map(), stopped: false, stopReason: null, sitemapUrls: new Set(), robotsBlocked: new Set()
@@ -551,6 +562,7 @@ export function linkState(L) {
   if (L.error) return 'broken';
   const s = L.status;
   if (s >= 200 && s < 300) return (L.redirects && L.redirects.length) ? 'redirect' : 'ok';
+  if (BUSY.has(s)) return 'blocked';
   if (s === 401 || s === 403 || s === 405 || s === 406 || s === 429 || s === 451 || s === 999 || s === 503 && !L.internal) return L.internal ? 'broken' : 'blocked';
   if (s >= 400) return 'broken';
   return 'other';
@@ -628,7 +640,8 @@ function buildIssues(rep, homeUrl) {
       add('page-error', 'error', 'Broken', 'Pages that cannot be loaded', 'Visitors and search engines get no page at all.', 'Fix the server or DNS problem, or remove links to these addresses.', p.url, p.errorMessage);
       continue;
     }
-    if (p.status >= 500) add('page-5xx', 'error', 'Broken', 'Pages with server errors (5xx)', 'The server crashes or times out on these pages, so they cannot be indexed.', 'Check the server error log for these addresses and fix the code or configuration.', p.url, 'HTTP ' + p.status + ' · linked from ' + (foundOn(p.url).join(', ') || 'sitemap'));
+    if (BUSY.has(p.status)) add('page-busy', 'warning', 'Technical', 'Pages the server refused during the scan', 'The server answered "too many requests" or a temporary error (HTTP ' + p.status + ') even after the checker slowed down and retried. Visitors may not be affected, but Googlebot can be refused the same way.', 'Check your host or security plugin for rate limits (Wordfence, LiteSpeed, Imunify, Cloudflare rate limiting) and allow search-engine crawlers; then run the audit again with Speed set to Gentle.', p.url, 'HTTP ' + p.status);
+    else if (p.status >= 500) add('page-5xx', 'error', 'Broken', 'Pages with server errors (5xx)', 'The server crashes or times out on these pages, so they cannot be indexed.', 'Check the server error log for these addresses and fix the code or configuration.', p.url, 'HTTP ' + p.status + ' · linked from ' + (foundOn(p.url).join(', ') || 'sitemap'));
     else if (p.status >= 400) add('page-4xx', 'error', 'Broken', 'Broken internal pages (4xx)', 'Links on your own site lead to pages that do not exist. This wastes link value and frustrates visitors.', 'Update or remove the links shown under "Found on", or 301-redirect the old address to the best matching page.', p.url, 'HTTP ' + p.status + ' · found on ' + (foundOn(p.url).join(', ') || (p.inSitemap ? 'the sitemap' : 'the start address')));
     if (p.redirects && p.redirects.length) {
       const links = foundOn(p.url);

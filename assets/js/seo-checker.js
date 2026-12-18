@@ -1,5 +1,5 @@
 /* SocialTush SEO checker: page UI. All text from crawled sites is inserted with textContent, never as HTML. */
-import { crawl, DEFAULTS, SEV, linkState, kindLabel, pagesCsv, linksCsv, issuesCsv, issuesPerUrl, normalizeStart, toCsv, ENDPOINT } from './seo-audit.js?v=7';
+import { crawl, DEFAULTS, SEV, linkState, kindLabel, pagesCsv, linksCsv, issuesCsv, issuesPerUrl, normalizeStart, toCsv, ENDPOINT, isBusyStatus } from './seo-audit.js?v=8';
 import { research, pagesFor, compareTopics, ENGINES } from './seo-keywords.js?v=8';
 import { dfs, parseVolume, parseRanked, parseGap, parseSerp, parseBacklinks, trendOf, fmtN, fmtUsd, COUNTRY_NAMES } from './seo-dfs.js?v=1';
 import { fixListMarkdown, fixListJson, auditSummary } from './seo-fixlist.js?v=1';
@@ -129,7 +129,7 @@ function renderReport(rep) {
   const counts = { error: 0, warning: 0, notice: 0 };
   rep.issues.forEach((it) => { counts[it.severity] += it.items.length || 1; });
   const links = Array.from(rep.links.values());
-  const broken = links.filter((L) => { const p = rep.pages.get(L.url); return p ? (p.error || p.status >= 400) : linkState(L) === 'broken'; });
+  const broken = links.filter((L) => { const p = rep.pages.get(L.url); return p ? (p.error || (p.status >= 400 && !isBusyStatus(p.status))) : linkState(L) === 'broken'; });
 
   // header
   const head = h('div', { class: 'seo-card seo-summary' },
