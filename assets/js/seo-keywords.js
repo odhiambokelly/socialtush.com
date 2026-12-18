@@ -1,7 +1,7 @@
 /* SocialTush SEO checker: keyword research from real Google autocomplete suggestions.
    No search volume, difficulty or CPC is shown: those need a paid data provider and are never estimated here.
    Intent and clusters are rule-based labels (deterministic), not measured data. */
-import { ENDPOINT } from './seo-audit.js?v=4';
+import { ENDPOINT } from './seo-audit.js?v=5';
 
 export const QUESTION_WORDS = ['how', 'what', 'why', 'where', 'which', 'who', 'when', 'can', 'is', 'are', 'does', 'do', 'should'];
 const PREFIXES = ['how', 'what', 'why', 'where', 'which', 'who', 'when', 'can', 'is', 'best', 'top', 'cheap', 'free'];
@@ -61,8 +61,9 @@ export function pagesFor(kw, pages) {
   return Array.from(new Set(hits));
 }
 
-async function suggest(q, hl, gl, signal) {
-  const u = ENDPOINT + '?mode=suggest&q=' + encodeURIComponent(q) + '&hl=' + encodeURIComponent(hl) + '&gl=' + encodeURIComponent(gl);
+export const ENGINES = { google: 'Google', ddg: 'DuckDuckGo', youtube: 'YouTube' };
+async function suggest(q, hl, gl, signal, engine = 'google') {
+  const u = ENDPOINT + '?mode=suggest&engine=' + engine + '&q=' + encodeURIComponent(q) + '&hl=' + encodeURIComponent(hl) + '&gl=' + encodeURIComponent(gl);
   const r = await fetch(u, { signal, cache: 'no-store' });
   if (r.status === 429) throw new Error('Too many keyword lookups in the last hour. Please try again later.');
   const d = await r.json();
@@ -70,19 +71,28 @@ async function suggest(q, hl, gl, signal) {
   return d.suggestions || [];
 }
 
-/** Expand a seed keyword: seed, seed + a–z, question prefixes and common modifiers. */
+/** Expand a seed keyword: Google with seed, seed + a–z, question prefixes and modifiers;
+    DuckDuckGo and YouTube with the seed and question prefixes. A keyword suggested by several engines is a stronger signal. */
 export async function research(seed, { hl = 'en', gl = '' } = {}, onProgress, signal) {
   seed = norm(seed);
   if (!seed || seed.length > 80) throw new Error('Enter a keyword of up to 80 characters.');
-  const queries = [seed, ...'abcdefghijklmnopqrstuvwxyz'.split('').map((c) => seed + ' ' + c),
+  const gq = [seed, ...'abcdefghijklmnopqrstuvwxyz'.split('').map((c) => seed + ' ' + c),
     ...PREFIXES.map((p) => p + ' ' + seed), ...SUFFIXES.map((s) => seed + ' ' + s)];
-  const found = new Map(); // keyword -> query that returned it
+  const short = [seed, ...PREFIXES.slice(0, 9).map((p) => p + ' ' + seed), seed + ' for', seed + ' near me'];
+  const queries = [...gq.map((q) => ['google', q]), ...short.map((q) => ['ddg', q]), ...short.map((q) => ['youtube', q])];
+  const found = new Map(); // keyword -> {from, engines:Set}
   let done = 0, failed = 0, lastErr = null, i = 0;
   async function worker() {
     while (i < queries.length) {
       if (signal && signal.aborted) return;
-      const q = queries[i++];
-      try { for (const s of await suggest(q, hl, gl, signal)) { const k = norm(s); if (k && !found.has(k)) found.set(k, q); } }
+      const [engine, q] = queries[i++];
+      try {
+        for (const s of await suggest(q, hl, gl, signal, engine)) {
+          const k = norm(s); if (!k) continue;
+          if (!found.has(k)) found.set(k, { from: q, engines: new Set() });
+          found.get(k).engines.add(engine);
+        }
+      }
       catch (e) { if (e.name === 'AbortError') return; failed++; lastErr = e; if (/Too many/.test(e.message)) throw e; }
       done++;
       if (onProgress) onProgress({ done, total: queries.length, found: found.size });
@@ -91,6 +101,37 @@ export async function research(seed, { hl = 'en', gl = '' } = {}, onProgress, si
   await Promise.all([worker(), worker(), worker(), worker()]);
   if (!found.size && lastErr) throw lastErr;
   const keywords = Array.from(found.keys());
-  const rows = keywords.map((k) => ({ keyword: k, intent: intentOf(k), question: isQuestion(k), place: placeOf(k), words: tokens(k).length, from: found.get(k) }));
+  const rows = keywords.map((k) => ({ keyword: k, intent: intentOf(k), question: isQuestion(k), place: placeOf(k), words: tokens(k).length,
+    from: found.get(k).from, engines: Array.from(found.get(k).engines) }));
+  rows.sort((a, b) => b.engines.length - a.engines.length);
   return { seed, hl, gl, queries: queries.length, failed, rows, clusters: cluster(keywords, seed), fetchedAt: new Date().toISOString() };
+}
+
+/* ---------- free competitor comparison (page topics from two crawls) ---------- */
+const GENERIC = /\/(contact|about|privacy|terms|cookie|login|log-in|signin|sign-in|register|signup|account|cart|checkout|search|tag|category|author|page\/\d|feed|wp-json|404)(\b|[-_/.])/i;
+const BRAND_SPLIT = /\s+[|·•]\s+/;
+/** the topic words of a page: its title without the brand part, plus its first H1 */
+export function topicWords(p) {
+  const title = String(p.title || '').split(BRAND_SPLIT).sort((a, b) => b.length - a.length)[0] || '';
+  return Array.from(new Set(tokens(title + ' ' + ((p.h1 || [])[0] || '')).filter((t) => !STOP.has(t) && !FILLER.has(t) && t.length > 2 && !/^\d+$/.test(t))));
+}
+const FILLER = new Set('you your yours our ours their need needs every same less more into onto than then also just get gets make makes made use using used easy easily fast quick quickly simple new all any other now today here there online free best top tool tools file files page pages way ways thing things lovers lover service services website site official home welcome'.split(' '));
+const indexable = (p) => p && p.status === 200 && !p.noindex && !p.redirected && p.title && /html/.test(p.type || 'text/html');
+/** Which of the competitor's pages cover a topic none of your pages cover? (share of topic words found in your best page < threshold) */
+export function compareTopics(yours, theirs, threshold = 0.6) {
+  const mine = yours.filter(indexable).map((p) => ({ url: p.canonical || p.finalUrl || p.url, words: new Set(topicWords(p)) })).filter((x) => x.words.size);
+  const seen = new Set(), gaps = [], shared = [];
+  for (const p of theirs.filter(indexable)) {
+    const url = p.canonical || p.finalUrl || p.url;
+    if (seen.has(url) || GENERIC.test(new URL(url).pathname)) continue;
+    seen.add(url);
+    const w = topicWords(p);
+    if (w.length < 2) continue;
+    let best = null, bestScore = 0;
+    for (const m of mine) { const hit = w.filter((t) => m.words.has(t) || m.words.has(t.replace(/s$/, '')) || m.words.has(t + 's')).length / w.length; if (hit > bestScore) { bestScore = hit; best = m.url; } }
+    const row = { url, title: p.title, words: w, depth: p.depth, match: best, score: Math.round(bestScore * 100) };
+    (bestScore >= threshold ? shared : gaps).push(row);
+  }
+  const byDepth = (a, b) => (a.depth ?? 99) - (b.depth ?? 99) || a.title.localeCompare(b.title);
+  return { gaps: gaps.sort(byDepth), shared: shared.sort(byDepth) };
 }

@@ -1,6 +1,6 @@
 /* SocialTush SEO checker: page UI. All text from crawled sites is inserted with textContent, never as HTML. */
-import { crawl, DEFAULTS, SEV, linkState, kindLabel, pagesCsv, linksCsv, issuesCsv, issuesPerUrl, normalizeStart, toCsv, ENDPOINT } from './seo-audit.js?v=4';
-import { research, pagesFor } from './seo-keywords.js?v=2';
+import { crawl, DEFAULTS, SEV, linkState, kindLabel, pagesCsv, linksCsv, issuesCsv, issuesPerUrl, normalizeStart, toCsv, ENDPOINT } from './seo-audit.js?v=5';
+import { research, pagesFor, compareTopics, ENGINES } from './seo-keywords.js?v=5';
 import { dfs, parseVolume, parseRanked, parseGap, parseSerp, parseBacklinks, trendOf, fmtN, fmtUsd, COUNTRY_NAMES } from './seo-dfs.js?v=1';
 
 const $ = (id) => document.getElementById(id);
@@ -125,7 +125,8 @@ function renderReport(rep) {
       stat('Broken links', String(broken.length)),
       stat('Avg. response', avg(okPages.map((p) => p.ttfb)) + ' ms'),
       stat('Sitemap URLs', String(rep.sitemapUrls.size)),
-      stat('Blocked by robots', String(rep.robotsBlocked.size))));
+      stat('Blocked by robots', String(rep.robotsBlocked.size)),
+      (() => { const el = stat('Popularity (Tranco rank)', '…'); tranco(new URL(rep.home).hostname).then((t) => { el.querySelector('dd').textContent = trancoText(t); }); return el; })()));
   out.append(head);
 
   // export bar
@@ -403,7 +404,7 @@ function kwView(d) {
   const covered = d.rows.filter((r) => r.pages.length === 1).length;
   const q = h('input', { type: 'search', placeholder: 'Filter keywords', 'aria-label': 'Filter keywords' });
   const intentSel = sel('intent', [['', 'All intents'], ...Object.entries(INTENT)]);
-  const typeSel = sel('type', [['', 'All types'], ['question', 'Questions'], ['local', 'Local / place'], ['long', 'Long-tail (4+ words)'], ...(site ? [['gap', 'No page on your site'], ['cannibal', 'Several of your pages compete']] : [])]);
+  const typeSel = sel('type', [['', 'All types'], ['multi', 'Suggested by 2+ engines'], ['question', 'Questions'], ['local', 'Local / place'], ['long', 'Long-tail (4+ words)'], ...(site ? [['gap', 'No page on your site'], ['cannibal', 'Several of your pages compete']] : [])]);
   const clusterSel = sel('cluster', [['', 'All topics'], ...d.clusters.map((c) => [c.name, c.name + ' (' + c.keywords.length + ')'])]);
   const inCluster = new Map(); d.clusters.forEach((c) => c.keywords.forEach((k) => inCluster.set(k, c.name)));
   const M = d.metrics || null;
@@ -413,11 +414,12 @@ function kwView(d) {
   const draw = () => {
     const f = q.value.trim().toLowerCase();
     const rows = d.rows.filter((r) => (!f || r.keyword.includes(f)) && (!intentSel.value || r.intent === intentSel.value) && (!clusterSel.value || inCluster.get(r.keyword) === clusterSel.value) &&
-      (!typeSel.value || (typeSel.value === 'question' && r.question) || (typeSel.value === 'local' && (r.place || r.intent === 'local')) || (typeSel.value === 'long' && r.words >= 4) || (typeSel.value === 'gap' && !r.pages.length) || (typeSel.value === 'cannibal' && r.pages.length > 1)));
+      (!typeSel.value || (typeSel.value === 'multi' && (r.engines || []).length > 1) || (typeSel.value === 'question' && r.question) || (typeSel.value === 'local' && (r.place || r.intent === 'local')) || (typeSel.value === 'long' && r.words >= 4) || (typeSel.value === 'gap' && !r.pages.length) || (typeSel.value === 'cannibal' && r.pages.length > 1)));
     cap.textContent = rows.length + ' of ' + d.rows.length + ' keywords';
     tbody.replaceChildren(...rows.map((r) => h('tr', null, h('td', { text: r.keyword }), h('td', { text: INTENT[r.intent] }),
       h('td', { text: [r.question ? 'Question' : null, r.place ? 'Place: ' + r.place : null, r.words >= 4 ? 'Long-tail' : null].filter(Boolean).join(', ') || '–' }),
       h('td', { text: inCluster.get(r.keyword) || '' }),
+      h('td', { text: (r.engines || []).map((e) => ENGINES[e]).join(', '), title: 'Search engines that suggest this keyword' }),
       ...(M ? [h('td', { class: 'num', text: fmtN(m(r).volume) }), h('td', { class: 'num', text: fmtUsd(m(r).cpc) }),
         h('td', { class: 'num', text: m(r).difficulty == null ? '–' : String(m(r).difficulty) }),
         h('td', { class: 'num', text: (() => { const t = trendOf(m(r).monthly); return t == null ? '–' : (t > 0 ? '+' : '') + t + '%'; })() })] : []),
@@ -426,13 +428,13 @@ function kwView(d) {
   };
   [q].forEach((el) => el.addEventListener('input', draw)); [intentSel, typeSel, clusterSel].forEach((el) => el.addEventListener('change', draw));
   draw();
-  const csv = () => download(toCsv([['Keyword', 'Intent (rule-based)', 'Question', 'Place', 'Words', 'Topic', 'Found by searching',
+  const csv = () => download(toCsv([['Keyword', 'Intent (rule-based)', 'Question', 'Place', 'Words', 'Topic', 'Suggested by', 'Found by searching',
     ...(M ? ['Monthly searches (DataForSEO)', 'CPC USD', 'Competition', 'Keyword difficulty', 'Intent (DataForSEO)'] : []), ...(site ? ['Your pages'] : [])],
-    ...d.rows.map((r) => [r.keyword, INTENT[r.intent], r.question ? 'yes' : '', r.place || '', r.words, inCluster.get(r.keyword) || '', r.from,
+    ...d.rows.map((r) => [r.keyword, INTENT[r.intent], r.question ? 'yes' : '', r.place || '', r.words, inCluster.get(r.keyword) || '', (r.engines || []).map((e) => ENGINES[e]).join(' + '), r.from,
       ...(M ? [m(r).volume ?? '', m(r).cpc ?? '', m(r).competitionLevel || '', m(r).difficulty ?? '', m(r).intent || ''] : []), ...(site ? [r.pages.join(' ')] : [])])]), 'keywords-' + d.seed.replace(/[^\w]+/g, '-') + '.csv');
   return h('div', { class: 'seo-card' },
     h('h2', { class: 'psi-h', text: d.rows.length + ' keywords for "' + d.seed + '"' }),
-    h('p', { class: 'seo-muted', text: 'Source: Google autocomplete' + (d.gl ? ', country ' + d.gl.toUpperCase() : '') + ', language ' + d.hl + ', ' + d.queries + ' lookups' + (d.failed ? ' (' + d.failed + ' failed)' : '') + ', ' + new Date(d.fetchedAt).toLocaleString() + '. These are real searches people make. Search volume, difficulty and cost per click are not shown: they need a paid data provider, and we do not guess them. Intent and topics are rule-based labels.' }),
+    h('p', { class: 'seo-muted', text: 'Source: Google, DuckDuckGo and YouTube autocomplete' + (d.gl ? ', country ' + d.gl.toUpperCase() : '') + ', language ' + d.hl + ', ' + d.queries + ' lookups' + (d.failed ? ' (' + d.failed + ' failed)' : '') + ', ' + new Date(d.fetchedAt).toLocaleString() + '. These are real searches people make; keywords suggested by several engines are listed first and are the strongest signals. Autocomplete shows what people search for, not how often: search volume, difficulty and cost per click are not shown because no free source provides them accurately, and we do not guess them. Intent and topics are rule-based labels.' }),
     h('ul', { class: 'seo-counts' }, Object.entries(INTENT).filter(([k]) => counts[k]).map(([k, t]) => h('li', { class: 'c-notice' }, h('b', { text: String(counts[k]) }), ' ' + t))),
     site ? h('p', { class: cannibal.length ? 'seo-warn-line' : 'seo-muted', text: 'Compared with the audit of ' + site + ': ' + covered + ' keywords have one matching page, ' + (d.rows.length - covered - cannibal.length) + ' have no page yet' + (cannibal.length ? ', and ' + cannibal.length + ' are targeted by several pages at once (possible keyword cannibalisation).' : '.') })
       : h('p', { class: 'seo-muted', text: 'Tip: run a website audit above first, then search again to see which keywords your pages already target and where you have gaps.' }),
@@ -440,10 +442,14 @@ function kwView(d) {
     M ? h('p', { class: 'seo-muted', text: 'Monthly searches, CPC, difficulty and trend: DataForSEO estimates from Google Ads and its own index for ' + d.metricsInfo.location + ' (' + d.metricsInfo.matched + ' of ' + d.metricsInfo.asked + ' keywords had data; "–" means no data, not zero). Difficulty is 0–100.' }) : null,
     h('div', { class: 'seo-filter' }, q, intentSel, typeSel, clusterSel),
     h('div', { class: 'fc-table-wrap' }, h('table', { class: 'fc-table seo-table' }, cap,
-      h('thead', null, h('tr', null, ['Keyword', 'Intent', 'Type', 'Topic', ...(M ? ['Monthly searches', 'CPC', 'Difficulty', '3-month trend'] : []), ...(site ? ['Your page'] : [])].map((t) => h('th', { scope: 'col', text: t })))), tbody)));
+      h('thead', null, h('tr', null, ['Keyword', 'Intent', 'Type', 'Topic', 'Suggested by', ...(M ? ['Monthly searches', 'CPC', 'Difficulty', '3-month trend'] : []), ...(site ? ['Your page'] : [])].map((t) => h('th', { scope: 'col', text: t })))), tbody)));
 }
 
+let paidReady = false;
+fetch('https://wputilityhub.net/st-seo/dfs.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"action":"status"}', cache: 'no-store' })
+  .then((r) => r.json()).then((d) => { paidReady = !!d.configured; const el = $('pro-paid'); if (el) el.hidden = !paidReady; }).catch(() => {});
 function volumeButton(d) {
+  if (!paidReady) return null;
   const loc = COUNTRY_NAMES[d.gl];
   const b = h('button', { type: 'button', class: 'btn btn-primary', text: loc ? 'Add monthly searches, CPC & difficulty' : 'Pick a country to add search volumes' });
   if (!loc) { b.disabled = true; return b; }
@@ -530,6 +536,54 @@ if (proForm) {
     busy(btn, false, 'Show backlinks');
   });
 }
+/* ---------------- free competitor comparison ---------------- */
+const trancoCache = new Map();
+function tranco(domain) {
+  domain = cleanDomain(domain);
+  if (!trancoCache.has(domain)) trancoCache.set(domain, fetch(ENDPOINT + '?mode=tranco&domain=' + encodeURIComponent(domain), { cache: 'no-store' }).then((r) => r.json()).catch(() => ({ error: 'network' })));
+  return trancoCache.get(domain);
+}
+const trancoText = (t) => !t || t.error ? 'unavailable' : t.listed ? '#' + t.rank.toLocaleString('en') : 'not in top 1M';
+let freeCtl = null;
+const freeForm = $('free-comp-form');
+if (freeForm) freeForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = $('free-comp-go'), out = $('free-comp-out');
+  if (freeCtl) { freeCtl.abort(); return; }
+  const mine = cleanDomain($('free-mine').value), comp = cleanDomain($('free-comp').value), max = +$('free-pages').value;
+  if (!mine || !comp) { out.replaceChildren(errBox(new Error('Enter both websites.'))); return; }
+  if (mine === comp) { out.replaceChildren(errBox(new Error('Enter two different websites.'))); return; }
+  freeCtl = new AbortController(); btn.textContent = 'Stop'; btn.classList.add('is-stop');
+  const line = h('p', { class: 'seo-muted' }); out.replaceChildren(line);
+  const opts = Object.assign({}, DEFAULTS, { maxPages: max, maxDepth: 5, checkExternal: false, checkResources: false, checkInternalLinks: false });
+  try {
+    const mineMax = Math.min(500, max * 4);
+    const reuse = report && cleanDomain(new URL(report.home).hostname) === mine && report.pages.size >= mineMax ? report : null;
+    const yours = reuse || await crawl(mine, Object.assign({}, opts, { maxPages: mineMax, crawlSitemap: true, ignoreQuery: true }), (p) => { line.textContent = mine + ': ' + p.phase + ' (' + (p.pages || 0) + ' pages)…'; }, freeCtl.signal);
+    const theirs = await crawl(comp, opts, (p) => { line.textContent = comp + ': ' + p.phase + ' (' + (p.pages || 0) + ' pages)…'; }, freeCtl.signal);
+    if (yours.site.fatal || theirs.site.fatal) throw new Error((yours.site.fatal ? mine : comp) + ' could not be opened: ' + (yours.site.fatal || theirs.site.fatal).message);
+    const [ty, tc] = await Promise.all([tranco(mine), tranco(comp)]);
+    const cmp = compareTopics(Array.from(yours.pages.values()), Array.from(theirs.pages.values()));
+    const count = (r) => Array.from(r.pages.values()).filter((p) => p.status === 200 && !p.noindex).length;
+    const cmpRow = (label, a, b) => [label, a, b];
+    out.replaceChildren(
+      table(['', mine, comp], [
+        cmpRow('Technical SEO score (our audit)', String(yours.score), String(theirs.score)),
+        cmpRow('Indexable pages found', String(count(yours)) + (yours.pages.size >= max ? '+' : ''), String(count(theirs)) + (theirs.pages.size >= max ? '+' : '')),
+        cmpRow('Errors found', String(yours.issues.filter((i) => i.severity === 'error').reduce((s, i) => s + i.items.length, 0)), String(theirs.issues.filter((i) => i.severity === 'error').reduce((s, i) => s + i.items.length, 0))),
+        cmpRow('Average server response', avg(Array.from(yours.pages.values()).map((p) => p.ttfb)) + ' ms', avg(Array.from(theirs.pages.values()).map((p) => p.ttfb)) + ' ms'),
+        cmpRow('Popularity rank (Tranco top 1M)', trancoText(ty), trancoText(tc)),
+      ], 'Side by side'),
+      h('h3', { class: 'psi-h', text: cmp.gaps.length + ' topics ' + comp + ' has pages about and ' + mine + ' does not' }),
+      cmp.gaps.length ? table(['Their page', 'Topic words'], cmp.gaps.slice(0, 150).map((g) => [extLink(g.url, g.title), g.words.slice(0, 8).join(', ')]), 'Content ideas: consider writing your own, better page on these topics')
+        : h('p', { class: 'seo-ok-line', text: 'You already cover every topic we found on their crawled pages.' }),
+      h('details', null, h('summary', { text: 'Topics you both cover (' + cmp.shared.length + ')' }),
+        table(['Their page', 'Your closest page', 'Topic match'], cmp.shared.slice(0, 150).map((g) => [extLink(g.url, g.title), extLink(g.match, g.match.replace(/^https?:\/\/[^/]+/, '') || '/'), g.score + '%']))),
+      h('p', { class: 'seo-muted', text: 'How this works: we crawled ' + yours.pages.size + ' pages of ' + mine + ' (including its sitemap) and ' + theirs.pages.size + ' pages of ' + comp + ', and compared the main words of each page title and H1. This is a page-topic comparison, not ranking or traffic data. Tranco ranks the most popular million websites from several traffic lists; "not in top 1M" means a smaller site.' }));
+  } catch (x) { if (x.name !== 'AbortError') out.replaceChildren(errBox(x)); else line.textContent = 'Stopped.'; }
+  freeCtl = null; btn.textContent = 'Compare websites'; btn.classList.remove('is-stop');
+});
+
 function hostMatchesUi(host, dom) { host = String(host || '').replace(/^www\./, ''); return host === dom || host.endsWith('.' + dom); }
 
 window.SEOCheckerUI = { get report() { return report; }, get keywords() { return kwData; } };

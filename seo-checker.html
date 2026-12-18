@@ -29,7 +29,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/css/home.css?v=10">
-<link rel="stylesheet" href="assets/css/seo-checker.css?v=5">
+<link rel="stylesheet" href="assets/css/seo-checker.css?v=6">
 <script>document.documentElement.classList.add('js');</script>
 </head>
 <body>
@@ -130,8 +130,20 @@
 
 <section style="padding:8px 0 56px" aria-labelledby="pro-title"><div class="wrap">
   <div class="f-card seo-form-card">
-    <h2 id="pro-title" style="font-size:1.4rem;margin-bottom:.3rem">Competitors, rankings &amp; backlinks</h2>
-    <p style="margin:0 0 1rem;color:var(--muted)">Powered by DataForSEO data. Numbers such as search volume, estimated visits and domain rank are third-party estimates and are labelled as such. Free with a daily limit.</p>
+    <h2 id="pro-title" style="font-size:1.4rem;margin-bottom:.3rem">Compare with a competitor</h2>
+    <p style="margin:0 0 1rem;color:var(--muted)">We crawl both websites and compare the topics of their pages: what your competitor has pages about that you don't, which topics you share, each site's technical SEO score, and each site's popularity rank in the Tranco top-million list. All from live data.</p>
+    <form id="free-comp-form" class="pro-form" novalidate style="border-top:0;padding-top:0;margin-top:0">
+      <div class="pro-grid">
+        <label>Your website<input id="free-mine" type="text" autocomplete="off" spellcheck="false" maxlength="253" placeholder="yoursite.com"></label>
+        <label>Competitor website<input id="free-comp" type="text" autocomplete="off" spellcheck="false" maxlength="253" placeholder="competitor.com"></label>
+        <label>Pages to compare<select id="free-pages"><option value="25">25 per site</option><option value="50" selected>50 per site</option><option value="100">100 per site</option></select></label>
+        <button id="free-comp-go" class="btn btn-primary" type="submit">Compare websites</button>
+      </div>
+      <div id="free-comp-out" aria-live="polite"></div>
+    </form>
+    <div id="pro-paid" hidden>
+    <h3 style="margin:1.6rem 0 .2rem">Rankings, search volume &amp; backlinks</h3>
+    <p style="margin:0;color:var(--muted)">DataForSEO data: third-party estimates, labelled as such. Free with a daily limit.</p>
     <form id="pro-comp-form" class="pro-form" novalidate>
       <h3>Competitor keywords &amp; keyword gap</h3>
       <div class="pro-grid">
@@ -161,6 +173,7 @@
       </div>
       <div id="pro-bl-out" aria-live="polite"></div>
     </form>
+    </div>
   </div>
 </div></section>
 
@@ -274,7 +287,7 @@
 })();
 </script>
 <script src="assets/js/auth-config.js?v=2"></script>
-<script type="module" src="assets/js/seo-checker.js?v=5"></script>
+<script type="module" src="assets/js/seo-checker.js?v=6"></script>
 <script src="assets/js/auth-nav.js?v=2"></script>
 <script src="/assets/js/falling-stars.js?v=2" defer></script>
 </body>

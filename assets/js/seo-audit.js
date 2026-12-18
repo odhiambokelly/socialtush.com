@@ -486,6 +486,7 @@ export async function crawl(startInput, options, onProgress, signal) {
     let ext = 0, res = 0;
     for (const L of report.links.values()) {
       if (report.pages.has(L.url) || L.status != null) continue;
+      if ((L.kind === 'page' || L.kind === 'file') && opts.checkInternalLinks === false) continue;
       if (L.kind === 'page') {
         if (report.robotsBlocked.has(L.url)) continue;
         toCheck.push(L);  // internal pages beyond the page limit or depth: status only

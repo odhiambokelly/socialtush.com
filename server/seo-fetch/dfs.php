@@ -56,6 +56,8 @@ $login = is_array($cfg) ? (string) ($cfg['dfs_login'] ?? '') : '';
 $password = is_array($cfg) ? (string) ($cfg['dfs_password'] ?? '') : '';
 $budgetDay = is_array($cfg) ? (float) ($cfg['dfs_daily_budget_usd'] ?? 1.0) : 1.0;
 $budgetVisitor = is_array($cfg) ? (float) ($cfg['dfs_visitor_budget_usd'] ?? 0.25) : 0.25;
+// zero-cost check used by the page to decide whether to show the paid-data tools
+if ((json_decode((string) file_get_contents('php://input', false, null, 0, 4096), true)['action'] ?? '') === 'status') reply(200, ['configured' => $login !== '' && $password !== '']);
 if ($login === '' || $password === '') fail('not_configured', 'Search volume, competitor, ranking and backlink data need a DataForSEO account, which has not been connected yet.');
 
 /* ---------- input ---------- */

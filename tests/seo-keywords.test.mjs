@@ -1,6 +1,6 @@
 // Run: node tests/seo-keywords.test.mjs   (pure functions only; no network)
 import assert from 'node:assert/strict';
-import { intentOf, isQuestion, placeOf, cluster, pagesFor, tokens } from '../assets/js/seo-keywords.js';
+import { intentOf, isQuestion, placeOf, cluster, pagesFor, tokens, topicWords, compareTopics } from '../assets/js/seo-keywords.js';
 import { parseRobots, robotsAllowed } from '../assets/js/seo-audit.js';
 
 let n = 0; const t = (name, fn) => { fn(); n++; };
@@ -43,5 +43,18 @@ t('robots longest match', () => {
   assert.equal(robotsAllowed(r, 'https://a.test/private/x'), false);
   assert.equal(robotsAllowed(r, 'https://a.test/private/ok/1'), true);
   assert.equal(robotsAllowed(r, 'https://a.test/public'), true);
+});
+t('topic words drop brand', () => {
+  assert.deepEqual(topicWords({ title: 'Free Image Compressor – JPG, PNG & WebP | SocialTush', h1: [] }), ['image', 'compressor', 'jpg', 'png', 'webp']);
+  assert.deepEqual(topicWords({ title: 'SocialTush | Social Media Marketing Kenya', h1: ['Social media marketing'] }), ['social', 'media', 'marketing', 'kenya']);
+});
+t('compare topics: gaps vs shared, generic pages skipped', () => {
+  const P = (url, title, extra = {}) => ({ url, finalUrl: url, status: 200, type: 'text/html', title, h1: [], depth: 1, ...extra });
+  const yours = [P('https://me.test/seo', 'SEO Services in Kenya | Me'), P('https://me.test/web', 'Website Design | Me')];
+  const theirs = [P('https://c.test/seo-kenya', 'Affordable SEO Services Kenya | C'), P('https://c.test/google-ads', 'Google Ads Management | C'),
+    P('https://c.test/contact-us', 'Contact Us Today Please | C'), P('https://c.test/old', 'Old Page Topic', { noindex: true })];
+  const r = compareTopics(yours, theirs);
+  assert.deepEqual(r.gaps.map((x) => x.url), ['https://c.test/google-ads']);
+  assert.deepEqual(r.shared.map((x) => x.match), ['https://me.test/seo']);
 });
 console.log('ok', n, 'tests');

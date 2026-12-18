@@ -86,8 +86,14 @@ if (($_GET['mode'] ?? '') === 'suggest') {
     $hl = preg_match('~^[a-z]{2}(-[A-Za-z]{2})?$~', (string) ($_GET['hl'] ?? '')) ? $_GET['hl'] : 'en';
     $gl = preg_match('~^[a-z]{2}$~', (string) ($_GET['gl'] ?? '')) ? $_GET['gl'] : '';
     if ($q === '' || mb_strlen($q) > 120) reply(400, ['error' => 'invalid', 'message' => 'Enter a keyword (up to 120 characters).']);
-    $endpoint = 'https://suggestqueries.google.com/complete/search?' . http_build_query(
-        ['client' => 'firefox', 'q' => $q, 'hl' => $hl, 'gl' => $gl, 'ie' => 'utf-8', 'oe' => 'utf-8']);
+    $engine = in_array($_GET['engine'] ?? 'google', ['google', 'youtube', 'ddg'], true) ? $_GET['engine'] : 'google';
+    if ($engine === 'ddg') {
+        $endpoint = 'https://duckduckgo.com/ac/?' . http_build_query(['q' => $q, 'type' => 'list', 'kl' => $gl ? ($gl === 'gb' ? 'uk' : $gl) . '-' . substr($hl, 0, 2) : 'wt-wt']);
+    } else {
+        $params = ['client' => 'firefox', 'q' => $q, 'hl' => $hl, 'gl' => $gl, 'ie' => 'utf-8', 'oe' => 'utf-8'];
+        if ($engine === 'youtube') $params['ds'] = 'yt';
+        $endpoint = 'https://suggestqueries.google.com/complete/search?' . http_build_query($params);
+    }
     $ch = curl_init($endpoint);
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10, CURLOPT_CONNECTTIMEOUT => 5,
         CURLOPT_FOLLOWLOCATION => false, CURLOPT_PROTOCOLS => CURLPROTO_HTTPS, CURLOPT_USERAGENT => USER_AGENT]);
@@ -96,11 +102,37 @@ if (($_GET['mode'] ?? '') === 'suggest') {
     curl_close($ch);
     $data = is_string($raw) ? json_decode($raw, true) : null;
     if ($status !== 200 || !is_array($data) || !isset($data[1]) || !is_array($data[1])) {
-        reply(200, ['error' => 'upstream', 'message' => 'Google suggestions are not available right now (HTTP ' . $status . ').', 'q' => $q]);
+        reply(200, ['error' => 'upstream', 'message' => 'Search suggestions are not available right now (HTTP ' . $status . ').', 'q' => $q]);
     }
     $out = [];
     foreach ($data[1] as $s) if (is_string($s) && $s !== '' && mb_strlen($s) <= 200) $out[] = $s;
-    reply(200, ['q' => $q, 'hl' => $hl, 'gl' => $gl, 'source' => 'google-autocomplete', 'suggestions' => array_slice($out, 0, 20)]);
+    reply(200, ['q' => $q, 'hl' => $hl, 'gl' => $gl, 'engine' => $engine, 'source' => $engine . '-autocomplete', 'suggestions' => array_slice($out, 0, 20)]);
+}
+
+/* ---------- website popularity: Tranco list rank (fixed host, cached 24 h) ---------- */
+if (($_GET['mode'] ?? '') === 'tranco') {
+    $d = strtolower(trim((string) ($_GET['domain'] ?? '')));
+    $d = preg_replace('~^www\.~', '', $d);
+    if (!preg_match('~^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62}$~', $d) || strlen($d) > 253) reply(400, ['error' => 'invalid', 'message' => 'Enter a valid domain.']);
+    $dir = sys_get_temp_dir() . '/st-seo-tranco';
+    if (!is_dir($dir)) @mkdir($dir, 0700, true);
+    $cf = $dir . '/' . hash('sha256', $d) . '.json';
+    if (is_file($cf) && filemtime($cf) > time() - 86400) { $c = json_decode((string) file_get_contents($cf), true); if (is_array($c)) reply(200, $c + ['cached' => true]); }
+    $ch = curl_init('https://tranco-list.eu/api/ranks/domain/' . rawurlencode($d));
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 12, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_PROTOCOLS => CURLPROTO_HTTPS, CURLOPT_USERAGENT => USER_AGENT]);
+    $raw = curl_exec($ch);
+    $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    curl_close($ch);
+    $j = is_string($raw) ? json_decode($raw, true) : null;
+    if ($status !== 200 || !is_array($j) || !isset($j['ranks']) || !is_array($j['ranks'])) reply(200, ['error' => 'upstream', 'message' => 'The Tranco ranking service is not available right now (HTTP ' . $status . ').', 'domain' => $d]);
+    $ranks = [];
+    foreach ($j['ranks'] as $r) if (isset($r['date'], $r['rank']) && is_int($r['rank'])) $ranks[] = ['date' => (string) $r['date'], 'rank' => $r['rank']];
+    usort($ranks, fn($a, $b) => strcmp($b['date'], $a['date']));
+    $out = ['domain' => $d, 'source' => 'tranco', 'listed' => (bool) $ranks, 'rank' => $ranks[0]['rank'] ?? null, 'date' => $ranks[0]['date'] ?? null,
+        'history' => array_slice($ranks, 0, 30)];
+    @file_put_contents($cf, json_encode($out));
+    reply(200, $out);
 }
 
 /* ---------- input ---------- */
