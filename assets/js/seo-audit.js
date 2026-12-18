@@ -262,6 +262,14 @@ export async function crawl(startInput, options, onProgress, signal) {
     const alt = await remote(report.start.replace(/^https:/, 'http:'), 'page', signal);
     if (!alt.error) { report.httpsFailure = first.message; report.start = report.start.replace(/^https:/, 'http:'); first = alt; }
   }
+  if (!first.error && [401, 403, 429, 503].includes(first.status)) {
+    // A firewall answered instead of the website: say so rather than scoring a block page.
+    const b = String(first.body || '').slice(0, 60000), hd = first.headers || {}, sv = String(hd.server || '').toLowerCase();
+    const who = /cloudflare/.test(sv) || /challenge-platform|cf-error-details|Attention Required/i.test(b) ? 'Cloudflare'
+      : /sucuri/i.test(sv + b) ? 'Sucuri' : /wordfence/i.test(b) ? 'Wordfence' : /imunify|bitninja/i.test(b) ? 'the web host\'s firewall'
+      : /akamai|incapsula|imperva|ddos-guard|mod_security|access denied|blocked/i.test(sv + b) ? 'a firewall' : null;
+    if (who) first = { error: 'firewall', firewall: who, status: first.status, message: who + ' blocked our scanner (HTTP ' + first.status + '), so the real website could not be read.' };
+  }
   if (first.error) {
     report.site.fatal = first;
     report.finishedAt = new Date().toISOString();

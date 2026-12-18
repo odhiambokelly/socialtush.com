@@ -1,5 +1,5 @@
 /* SocialTush SEO checker: page UI. All text from crawled sites is inserted with textContent, never as HTML. */
-import { crawl, DEFAULTS, SEV, linkState, kindLabel, pagesCsv, linksCsv, issuesCsv, issuesPerUrl, normalizeStart, toCsv, ENDPOINT } from './seo-audit.js?v=6';
+import { crawl, DEFAULTS, SEV, linkState, kindLabel, pagesCsv, linksCsv, issuesCsv, issuesPerUrl, normalizeStart, toCsv, ENDPOINT } from './seo-audit.js?v=7';
 import { research, pagesFor, compareTopics, ENGINES } from './seo-keywords.js?v=8';
 import { dfs, parseVolume, parseRanked, parseGap, parseSerp, parseBacklinks, trendOf, fmtN, fmtUsd, COUNTRY_NAMES } from './seo-dfs.js?v=1';
 import { fixListMarkdown, fixListJson, auditSummary } from './seo-fixlist.js?v=1';
@@ -58,6 +58,9 @@ if (qp) input.value = qp;
 if (qp && qs.get('run') === '1') setTimeout(() => form.requestSubmit(), 0);
 if (qs.get('kw') && $('kw-seed')) { $('kw-seed').value = qs.get('kw').slice(0, 80); }
 
+// The fetcher's outgoing address (Hostinger), for firewall allow lists.
+const SCANNER_IP = '92.249.46.139';
+
 /* ---------------- run ---------------- */
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -101,7 +104,24 @@ function renderProgress(p, opts) {
 function renderReport(rep) {
   out.textContent = '';
   if (rep.site.fatal) {
-    out.append(h('div', { class: 'seo-card seo-fatal' }, h('h2', { text: 'The website could not be opened' }), h('p', { text: rep.site.fatal.message }), h('p', { class: 'seo-muted', text: rep.start })));
+    const f = rep.site.fatal;
+    if (f.error === 'firewall') {
+      const host = (() => { try { return new URL(rep.start).hostname; } catch (e) { return rep.start; } })();
+      out.append(h('div', { class: 'seo-card seo-fatal' },
+        h('h2', { text: host + ' is blocking the scanner' }),
+        h('p', null, 'The website is online, but ', h('b', { text: f.firewall }), ' answered with "blocked" (HTTP ' + f.status + ') instead of the page. Visitors in a normal browser can still see it; automated tools like this checker, and sometimes search-engine tools, are stopped.'),
+        h('h3', { class: 'psi-h', text: 'If this is your website, allow the scanner' }),
+        f.firewall === 'Cloudflare' ? h('ol', null,
+          h('li', null, 'In Cloudflare, open the site, then ', h('b', { text: 'Security → WAF → Custom rules → Create rule' }), '.'),
+          h('li', null, 'Name it "Allow SocialTush SEO checker". Field ', h('b', { text: 'IP Source Address' }), ', operator ', h('b', { text: 'equals' }), ', value ', h('code', { text: SCANNER_IP }), '.'),
+          h('li', null, 'Action ', h('b', { text: 'Skip' }), ', tick all remaining custom rules, rate limiting, managed rules and Super Bot Fight Mode, then ', h('b', { text: 'Deploy' }), '.'),
+          h('li', null, 'If Bot Fight Mode is on (Security → Bots), it cannot be skipped by a rule: turn it off, or use Super Bot Fight Mode instead.'),
+          h('li', { text: 'Run the audit again.' }))
+          : h('p', null, 'Add ', h('code', { text: SCANNER_IP }), ' to the allow list of ' + f.firewall + ' (or your hosting firewall), then run the audit again.'),
+        h('p', { class: 'seo-muted', text: 'Our scanner identifies itself as "SocialTushSEOChecker" and reads pages only; it never logs in or submits forms.' })));
+      return;
+    }
+    out.append(h('div', { class: 'seo-card seo-fatal' }, h('h2', { text: 'The website could not be opened' }), h('p', { text: f.message }), h('p', { class: 'seo-muted', text: rep.start })));
     return;
   }
   const pages = Array.from(rep.pages.values());
