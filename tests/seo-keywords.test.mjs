@@ -57,4 +57,7 @@ t('compare topics: gaps vs shared, generic pages skipped', () => {
   assert.deepEqual(r.gaps.map((x) => x.url), ['https://c.test/google-ads']);
   assert.deepEqual(r.shared.map((x) => x.match), ['https://me.test/seo']);
 });
+t('topic words drop the site name', () => {
+  assert.deepEqual(topicWords({ url: 'https://tinypng.com/', title: 'TinyPNG – Image Compressor: WebP, PNG', h1: [] }), ['image', 'compressor', 'webp', 'png']);
+});
 console.log('ok', n, 'tests');

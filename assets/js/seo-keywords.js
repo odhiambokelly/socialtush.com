@@ -113,8 +113,10 @@ const GENERIC = /\/(contact|about|privacy|terms|cookie|login|log-in|signin|sign-
 const BRAND_SPLIT = /\s+[|·•]\s+/;
 /** the topic words of a page: its title without the brand part, plus its first H1 */
 export function topicWords(p) {
+  let brand = '';
+  try { brand = new URL(p.finalUrl || p.url).hostname.replace(/^www\./, '').split('.')[0].replace(/[^a-z0-9]/g, ''); } catch (e) { /* no url */ }
   const title = String(p.title || '').split(BRAND_SPLIT).sort((a, b) => b.length - a.length)[0] || '';
-  return Array.from(new Set(tokens(title + ' ' + ((p.h1 || [])[0] || '')).filter((t) => !STOP.has(t) && !FILLER.has(t) && t.length > 2 && !/^\d+$/.test(t))));
+  return Array.from(new Set(tokens(title + ' ' + ((p.h1 || [])[0] || '')).filter((t) => !STOP.has(t) && !FILLER.has(t) && t !== brand && t.length > 2 && !/^\d+$/.test(t))));
 }
 const FILLER = new Set('you your yours our ours their need needs every same less more into onto than then also just get gets make makes made use using used easy easily fast quick quickly simple new all any other now today here there online free best top tool tools file files page pages way ways thing things lovers lover service services website site official home welcome'.split(' '));
 const indexable = (p) => p && p.status === 200 && !p.noindex && !p.redirected && p.title && /html/.test(p.type || 'text/html');
