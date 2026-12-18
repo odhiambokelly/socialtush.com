@@ -60,4 +60,11 @@ t('compare topics: gaps vs shared, generic pages skipped', () => {
 t('topic words drop the site name', () => {
   assert.deepEqual(topicWords({ url: 'https://tinypng.com/', title: 'TinyPNG – Image Compressor: WebP, PNG', h1: [] }), ['image', 'compressor', 'webp', 'png']);
 });
+t('long competitor titles still match a shorter page of yours', () => {
+  const P = (url, title) => ({ url, finalUrl: url, status: 200, type: 'text/html', title, h1: [], depth: 1 });
+  const r = compareTopics([P('https://me.test/ic', 'Free Image Compressor – JPG, PNG & WebP | Me'), P('https://me.test/blog', 'Marketing Blog | Me')],
+    [P('https://tinypng.com/', 'TinyPNG – Image Compressor: AVIF, JPEG XL, WebP, PNG, Smart Compression'), P('https://tinypng.com/bg', 'Background Remover – Remove Image Backgrounds')]);
+  assert.deepEqual(r.shared.map((x) => x.match), ['https://me.test/ic']);
+  assert.deepEqual(r.gaps.map((x) => x.url), ['https://tinypng.com/bg']);
+});
 console.log('ok', n, 'tests');

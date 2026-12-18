@@ -131,7 +131,7 @@ export function compareTopics(yours, theirs, threshold = 0.6) {
     const w = topicWords(p);
     if (w.length < 2) continue;
     let best = null, bestScore = 0;
-    for (const m of mine) { const hit = w.filter((t) => m.words.has(t) || m.words.has(t.replace(/s$/, '')) || m.words.has(t + 's')).length / w.length; if (hit > bestScore) { bestScore = hit; best = m.url; } }
+    for (const m of mine) { const hit = w.filter((t) => m.words.has(t) || m.words.has(t.replace(/s$/, '')) || m.words.has(t + 's')).length / Math.max(2, Math.min(w.length, m.words.size)); if (hit > bestScore) { bestScore = hit; best = m.url; } }
     const row = { url, title: p.title, words: w, depth: p.depth, match: best, score: Math.round(bestScore * 100) };
     (bestScore >= threshold ? shared : gaps).push(row);
   }

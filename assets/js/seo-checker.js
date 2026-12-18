@@ -1,6 +1,6 @@
 /* SocialTush SEO checker: page UI. All text from crawled sites is inserted with textContent, never as HTML. */
 import { crawl, DEFAULTS, SEV, linkState, kindLabel, pagesCsv, linksCsv, issuesCsv, issuesPerUrl, normalizeStart, toCsv, ENDPOINT } from './seo-audit.js?v=5';
-import { research, pagesFor, compareTopics, ENGINES } from './seo-keywords.js?v=7';
+import { research, pagesFor, compareTopics, ENGINES } from './seo-keywords.js?v=8';
 import { dfs, parseVolume, parseRanked, parseGap, parseSerp, parseBacklinks, trendOf, fmtN, fmtUsd, COUNTRY_NAMES } from './seo-dfs.js?v=1';
 
 const $ = (id) => document.getElementById(id);
