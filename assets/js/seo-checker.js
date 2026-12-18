@@ -51,8 +51,12 @@ form.addEventListener('change', (e) => {
 $('seo-reset').addEventListener('click', () => { try { localStorage.removeItem(SETTINGS_KEY); } catch (x) { /* ignore */ } loadSettings(); });
 loadSettings();
 
-const qp = new URLSearchParams(location.search).get('url');
+const qs = new URLSearchParams(location.search);
+const qp = qs.get('url');
 if (qp) input.value = qp;
+// from the dashboard: "Audit again" (&run=1) and "Research again" (?kw=)
+if (qp && qs.get('run') === '1') setTimeout(() => form.requestSubmit(), 0);
+if (qs.get('kw') && $('kw-seed')) { $('kw-seed').value = qs.get('kw').slice(0, 80); }
 
 /* ---------------- run ---------------- */
 form.addEventListener('submit', async (e) => {
@@ -140,7 +144,8 @@ function renderReport(rep) {
     h('button', { type: 'button', class: 'btn btn-ghost', onclick: () => download(issuesCsv(rep), 'seo-issues-' + host + '.csv') }, 'Issues (CSV)'),
     h('button', { type: 'button', class: 'btn btn-ghost', onclick: () => download(pagesCsv(rep), 'seo-pages-' + host + '.csv') }, 'Pages (CSV)'),
     h('button', { type: 'button', class: 'btn btn-ghost', onclick: () => download(linksCsv(rep), 'all-urls-' + host + '.csv') }, 'All URLs (CSV)'),
-    h('button', { type: 'button', class: 'btn btn-ghost', onclick: (e) => copyUrls(rep, e.currentTarget) }, 'Copy page URLs')));
+    h('button', { type: 'button', class: 'btn btn-ghost', onclick: (e) => copyUrls(rep, e.currentTarget) }, 'Copy page URLs'),
+    ...saveButton('Save to my dashboard', (store) => store.saveAudit(auditSummary(rep)))));
 
   // tabs
   const tabs = [['Issues to fix', () => issuesView(rep)], ['Site settings', () => siteView(rep)], ['Pages', () => pagesView(rep)], ['All URLs', () => linksView(rep)], ['Performance', () => perfView(rep)]];
@@ -315,6 +320,23 @@ function linksView(rep) {
 }
 
 /* --- helpers --- */
+/** "Save to my dashboard": loads the account library only when pressed */
+function saveButton(label, save) {
+  const msg = h('span', { class: 'seo-save-msg', role: 'status' });
+  const btn = h('button', { type: 'button', class: 'btn btn-ghost seo-save', onclick: async () => {
+    btn.disabled = true; msg.textContent = 'Saving…';
+    try {
+      const store = await import('./st-store.js?v=1');
+      const r = await save(store);
+      msg.textContent = '';
+      if (r.where === 'account') msg.append('Saved. ', h('a', { href: 'dashboard.html', text: 'Open my dashboard' }));
+      else if (r.reason === 'logged-out') msg.append('Saved on this device. ', h('a', { href: 'login.html?next=dashboard.html', text: 'Log in' }), ' or ', h('a', { href: 'signup.html', text: 'create a free account' }), ' to track it in your dashboard.');
+      else msg.append('Saved on this device (account sync is not switched on yet). ', h('a', { href: 'dashboard.html', text: 'Open my dashboard' }));
+      btn.textContent = 'Saved ✓';
+    } catch (x) { msg.textContent = 'Could not save: ' + x.message; btn.disabled = false; }
+  } }, label);
+  return [btn, msg];
+}
 function download(text, name, type = 'text/csv;charset=utf-8') {
   const a = h('a', { href: URL.createObjectURL(new Blob([text], { type })), download: name });
   document.body.append(a); a.click(); a.remove();
@@ -445,7 +467,8 @@ function kwView(d) {
     h('ul', { class: 'seo-counts' }, Object.entries(INTENT).filter(([k]) => counts[k]).map(([k, t]) => h('li', { class: 'c-notice' }, h('b', { text: String(counts[k]) }), ' ' + t))),
     site ? h('p', { class: cannibal.length ? 'seo-warn-line' : 'seo-muted', text: 'Compared with the audit of ' + site + ': ' + covered + ' keywords have one matching page, ' + (d.rows.length - covered - cannibal.length) + ' have no page yet' + (cannibal.length ? ', and ' + cannibal.length + ' are targeted by several pages at once (possible keyword cannibalisation).' : '.') })
       : h('p', { class: 'seo-muted', text: 'Tip: run a website audit above first, then search again to see which keywords your pages already target and where you have gaps.' }),
-    h('div', { class: 'seo-export' }, h('button', { type: 'button', class: 'btn btn-ghost', text: 'Download keywords CSV', onclick: csv }), M ? null : volumeButton(d)),
+    h('div', { class: 'seo-export' }, h('button', { type: 'button', class: 'btn btn-ghost', text: 'Download keywords CSV', onclick: csv }), M ? null : volumeButton(d),
+      ...saveButton('Save to my dashboard', (store) => store.saveKeywordList(d))),
     M ? h('p', { class: 'seo-muted', text: 'Monthly searches, CPC, difficulty and trend: DataForSEO estimates from Google Ads and its own index for ' + d.metricsInfo.location + ' (' + d.metricsInfo.matched + ' of ' + d.metricsInfo.asked + ' keywords had data; "–" means no data, not zero). Difficulty is 0–100.' }) : null,
     h('div', { class: 'seo-filter' }, q, intentSel, typeSel, clusterSel),
     h('div', { class: 'fc-table-wrap' }, h('table', { class: 'fc-table seo-table' }, cap,

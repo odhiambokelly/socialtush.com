@@ -107,3 +107,6 @@
 .pro-grid input, .pro-grid select { font: inherit; padding: .55rem .7rem; border: 1px solid #cfdcd8; border-radius: 8px; background: #fff; min-width: 0; }
 .seo-table td.num { text-align: right; white-space: nowrap; }
 .seo-inline { display: inline-flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+.seo-save-msg { flex-basis: 100%; font-size: .88rem; color: var(--muted, #6a7877); }
+.seo-save-msg:empty { display: none; }
+.seo-issue-dl { margin: .8rem 0 .2rem; }
