@@ -80,8 +80,32 @@ if (!bump('ip|' . $visitor, LIMIT_PER_IP) || !bump('total', LIMIT_TOTAL)) {
     reply(429, ['error' => 'rate_limited', 'message' => 'Too many checks in the last hour. Please try again later.']);
 }
 
+/* ---------- keyword suggestions (fixed host: Google autocomplete) ---------- */
+if (($_GET['mode'] ?? '') === 'suggest') {
+    $q = trim((string) ($_GET['q'] ?? ''));
+    $hl = preg_match('~^[a-z]{2}(-[A-Za-z]{2})?$~', (string) ($_GET['hl'] ?? '')) ? $_GET['hl'] : 'en';
+    $gl = preg_match('~^[a-z]{2}$~', (string) ($_GET['gl'] ?? '')) ? $_GET['gl'] : '';
+    if ($q === '' || mb_strlen($q) > 120) reply(400, ['error' => 'invalid', 'message' => 'Enter a keyword (up to 120 characters).']);
+    $endpoint = 'https://suggestqueries.google.com/complete/search?' . http_build_query(
+        ['client' => 'firefox', 'q' => $q, 'hl' => $hl, 'gl' => $gl, 'ie' => 'utf-8', 'oe' => 'utf-8']);
+    $ch = curl_init($endpoint);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10, CURLOPT_CONNECTTIMEOUT => 5,
+        CURLOPT_FOLLOWLOCATION => false, CURLOPT_PROTOCOLS => CURLPROTO_HTTPS, CURLOPT_USERAGENT => USER_AGENT]);
+    $raw = curl_exec($ch);
+    $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    curl_close($ch);
+    $data = is_string($raw) ? json_decode($raw, true) : null;
+    if ($status !== 200 || !is_array($data) || !isset($data[1]) || !is_array($data[1])) {
+        reply(200, ['error' => 'upstream', 'message' => 'Google suggestions are not available right now (HTTP ' . $status . ').', 'q' => $q]);
+    }
+    $out = [];
+    foreach ($data[1] as $s) if (is_string($s) && $s !== '' && mb_strlen($s) <= 200) $out[] = $s;
+    reply(200, ['q' => $q, 'hl' => $hl, 'gl' => $gl, 'source' => 'google-autocomplete', 'suggestions' => array_slice($out, 0, 20)]);
+}
+
 /* ---------- input ---------- */
 $url = trim((string) ($_GET['url'] ?? ''));
+$psi = ($_GET['mode'] ?? '') === 'psi';
 $mode = ($_GET['mode'] ?? 'page') === 'status' ? 'status' : 'page';
 if ($url === '' || strlen($url) > 2048) reply(400, ['error' => 'invalid', 'message' => 'Enter a web address.']);
 
@@ -223,6 +247,70 @@ function fetch_once(array $c, string $url, bool $wantBody, bool $skipChainCheck 
     }
     return ['status' => $status, 'headers' => $headers, 'body' => $body, 'truncated' => $truncated,
         'ttfb_ms' => (int) round($ttfb * 1000), 'ms' => (int) round($total * 1000), 'http' => $httpVersion];
+}
+
+/* ---------- Core Web Vitals: Google PageSpeed Insights (key kept in config.php, never sent to browsers) ---------- */
+if ($psi) {
+    $strategy = ($_GET['strategy'] ?? 'mobile') === 'desktop' ? 'desktop' : 'mobile';
+    $c = check_url($url);
+    if (isset($c['error'])) reply(200, $c + ['url' => $url]);
+    $cfg = is_file(__DIR__ . '/config.php') ? (include __DIR__ . '/config.php') : [];
+    $key = is_array($cfg) ? (string) ($cfg['psi_key'] ?? '') : '';
+    if ($key === '') reply(200, ['error' => 'not_configured', 'message' => 'Performance checks need a Google PageSpeed Insights API key, which has not been added yet.', 'url' => $url]);
+    $cacheDir = sys_get_temp_dir() . '/st-seo-psi';
+    if (!is_dir($cacheDir)) @mkdir($cacheDir, 0700, true);
+    $cacheFile = $cacheDir . '/' . hash('sha256', $strategy . '|' . $url) . '.json';
+    if (is_file($cacheFile) && filemtime($cacheFile) > time() - 6 * 3600) {
+        $cached = json_decode((string) file_get_contents($cacheFile), true);
+        if (is_array($cached)) reply(200, $cached + ['cached' => true]);
+    }
+    if (!bump('psi|' . $visitor, 60)) reply(429, ['error' => 'rate_limited', 'message' => 'Too many performance checks in the last hour. Please try again later.']);
+    $q = http_build_query(['url' => $url, 'strategy' => $strategy, 'key' => $key]) . '&category=performance&category=seo&category=accessibility&category=best-practices';
+    $ch = curl_init('https://www.googleapis.com/pagespeedonline/v5/runPagespeed?' . $q);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 90, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_PROTOCOLS => CURLPROTO_HTTPS]);
+    set_time_limit(120);
+    $raw = curl_exec($ch);
+    $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    curl_close($ch);
+    $d = is_string($raw) ? json_decode($raw, true) : null;
+    if ($status !== 200 || !is_array($d) || !isset($d['lighthouseResult'])) {
+        $msg = is_array($d) && isset($d['error']['message']) ? (string) $d['error']['message'] : 'No answer from PageSpeed Insights.';
+        $msg = str_replace($key, '***', $msg);
+        reply(200, ['error' => 'upstream', 'message' => 'PageSpeed Insights could not test this page (HTTP ' . $status . '): ' . mb_substr($msg, 0, 300), 'url' => $url]);
+    }
+    $lh = $d['lighthouseResult'];
+    $audit = fn(string $id) => $lh['audits'][$id] ?? [];
+    $lab = [];
+    foreach (['largest-contentful-paint' => 'LCP', 'cumulative-layout-shift' => 'CLS', 'total-blocking-time' => 'TBT',
+              'first-contentful-paint' => 'FCP', 'speed-index' => 'SI', 'server-response-time' => 'TTFB'] as $id => $k) {
+        $a = $audit($id);
+        if ($a) $lab[$k] = ['value' => $a['numericValue'] ?? null, 'display' => $a['displayValue'] ?? '', 'score' => $a['score'] ?? null];
+    }
+    $field = function ($le) {
+        if (!is_array($le) || empty($le['metrics'])) return null;
+        $m = [];
+        foreach (['LARGEST_CONTENTFUL_PAINT_MS' => 'LCP', 'INTERACTION_TO_NEXT_PAINT' => 'INP', 'CUMULATIVE_LAYOUT_SHIFT_SCORE' => 'CLS',
+                  'FIRST_CONTENTFUL_PAINT_MS' => 'FCP', 'EXPERIMENTAL_TIME_TO_FIRST_BYTE' => 'TTFB'] as $id => $k) {
+            if (isset($le['metrics'][$id])) $m[$k] = ['p75' => $le['metrics'][$id]['percentile'] ?? null, 'category' => $le['metrics'][$id]['category'] ?? null];
+        }
+        return ['overall' => $le['overall_category'] ?? null, 'metrics' => $m, 'originFallback' => !empty($le['origin_fallback'])];
+    };
+    $opps = [];
+    foreach ($lh['audits'] as $id => $a) {
+        $sav = $a['details']['overallSavingsMs'] ?? ($a['metricSavings']['LCP'] ?? 0);
+        if (($a['details']['type'] ?? '') === 'opportunity' && $sav > 0 && ($a['score'] ?? 1) < 0.9) {
+            $opps[] = ['id' => $id, 'title' => $a['title'] ?? $id, 'display' => $a['displayValue'] ?? '', 'savingsMs' => (int) $sav];
+        }
+    }
+    usort($opps, fn($x, $y) => $y['savingsMs'] <=> $x['savingsMs']);
+    $cats = [];
+    foreach ($lh['categories'] ?? [] as $id => $cat) $cats[$id] = isset($cat['score']) ? (int) round($cat['score'] * 100) : null;
+    $out = ['url' => $url, 'finalUrl' => $lh['finalDisplayedUrl'] ?? ($lh['finalUrl'] ?? $url), 'strategy' => $strategy,
+        'fetchTime' => $lh['fetchTime'] ?? null, 'lighthouse' => $lh['lighthouseVersion'] ?? null, 'scores' => $cats, 'lab' => $lab,
+        'fieldPage' => $field($d['loadingExperience'] ?? null), 'fieldOrigin' => $field($d['originLoadingExperience'] ?? null),
+        'opportunities' => array_slice($opps, 0, 10), 'source' => 'pagespeed-insights'];
+    @file_put_contents($cacheFile, json_encode($out, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+    reply(200, $out);
 }
 
 /* ---------- follow redirects, checking every hop ---------- */

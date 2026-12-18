@@ -1,5 +1,6 @@
 /* SocialTush SEO checker: page UI. All text from crawled sites is inserted with textContent, never as HTML. */
-import { crawl, DEFAULTS, SEV, linkState, kindLabel, pagesCsv, linksCsv, issuesCsv, issuesPerUrl, normalizeStart } from './seo-audit.js?v=3';
+import { crawl, DEFAULTS, SEV, linkState, kindLabel, pagesCsv, linksCsv, issuesCsv, issuesPerUrl, normalizeStart, toCsv, ENDPOINT } from './seo-audit.js?v=4';
+import { research, pagesFor } from './seo-keywords.js?v=2';
 
 const $ = (id) => document.getElementById(id);
 function h(tag, attrs, ...kids) {
@@ -136,7 +137,7 @@ function renderReport(rep) {
     h('button', { type: 'button', class: 'btn btn-ghost', onclick: (e) => copyUrls(rep, e.currentTarget) }, 'Copy page URLs')));
 
   // tabs
-  const tabs = [['Issues to fix', () => issuesView(rep)], ['Site settings', () => siteView(rep)], ['Pages', () => pagesView(rep)], ['All URLs', () => linksView(rep)]];
+  const tabs = [['Issues to fix', () => issuesView(rep)], ['Site settings', () => siteView(rep)], ['Pages', () => pagesView(rep)], ['All URLs', () => linksView(rep)], ['Performance', () => perfView(rep)]];
   const list = h('div', { class: 'seo-tabs', role: 'tablist', 'aria-label': 'Report sections' });
   const panel = h('div', { class: 'seo-panel', role: 'tabpanel', tabindex: '0', id: 'seo-panel' });
   const buttons = tabs.map(([name, fn], i) => h('button', { type: 'button', role: 'tab', id: 'seo-tab-' + i, 'aria-controls': 'seo-panel', 'aria-selected': i === 0 ? 'true' : 'false', tabindex: i === 0 ? '0' : '-1',
@@ -316,4 +317,120 @@ async function copyUrls(rep, b) {
   setTimeout(() => { b.textContent = 'Copy page URLs'; }, 2000);
 }
 
-window.SEOCheckerUI = { get report() { return report; } };
+/* ---------------- Performance (Google PageSpeed Insights) ---------------- */
+const psiCache = new Map();
+const CAT = { FAST: ['Good', 'c-good'], AVERAGE: ['Needs improvement', 'c-warning'], SLOW: ['Poor', 'c-error'] };
+function fmtMetric(k, v) {
+  if (v == null) return '–';
+  if (k === 'CLS') return Number(v).toFixed(2);
+  return v >= 1000 ? (v / 1000).toFixed(1) + ' s' : Math.round(v) + ' ms';
+}
+function perfView(rep) {
+  const urls = Array.from(rep.pages.values()).filter((p) => p.status === 200 && /html/.test(p.type || 'html') && !p.redirected).map((p) => p.finalUrl || p.url);
+  const list = Array.from(new Set([rep.home, ...urls])).slice(0, 300);
+  const pageSel = h('select', { 'aria-label': 'Page to test' }, list.map((u) => h('option', { value: u, text: u })));
+  const stratSel = sel('strategy', [['mobile', 'Mobile'], ['desktop', 'Desktop']]);
+  const go = h('button', { type: 'button', class: 'btn btn-primary', text: 'Test with PageSpeed Insights' });
+  const box = h('div', { 'aria-live': 'polite' });
+  go.addEventListener('click', async () => {
+    const url = pageSel.value, strategy = stratSel.value, key = strategy + '|' + url;
+    go.disabled = true; box.replaceChildren(h('p', { class: 'seo-muted', text: 'Testing ' + url + ' on ' + strategy + '. Google loads the page in a lab; this takes 15–60 seconds…' }));
+    try {
+      let d = psiCache.get(key);
+      if (!d) {
+        const r = await fetch(ENDPOINT + '?mode=psi&strategy=' + strategy + '&url=' + encodeURIComponent(url), { cache: 'no-store' });
+        d = await r.json();
+        if (!d.error) psiCache.set(key, d);
+      }
+      box.replaceChildren(d.error ? h('p', { class: 'seo-warn-line', text: d.message }) : psiResult(d));
+    } catch (e) { box.replaceChildren(h('p', { class: 'seo-warn-line', text: 'The performance service could not be reached. Please try again.' })); }
+    go.disabled = false;
+  });
+  return h('div', null,
+    h('p', { class: 'seo-muted', text: 'Core Web Vitals from Google PageSpeed Insights. "Real users" is field data that Chrome collects from actual visitors over 28 days; "Lab test" is one simulated load. Google ranks on the field data.' }),
+    h('div', { class: 'seo-filter' }, pageSel, stratSel, go), box);
+}
+function psiResult(d) {
+  const field = d.fieldPage || d.fieldOrigin;
+  const fieldNote = d.fieldPage ? 'Real users of this page (Chrome UX Report, 75th percentile, last 28 days)' :
+    d.fieldOrigin ? 'Not enough visitors for this page alone: these are real users of the whole site (Chrome UX Report, 75th percentile, 28 days)' : null;
+  const metricRow = (k, m) => {
+    const c = CAT[m.category] || ['–', ''];
+    return h('div', { class: 'psi-metric' }, h('dt', { text: k }), h('dd', null, fmtMetric(k, m.p75 != null && k === 'CLS' ? m.p75 / 100 : m.p75)), h('span', { class: 'psi-tag ' + c[1], text: c[0] }));
+  };
+  const scores = Object.entries(d.scores || {}).map(([k, v]) => stat({ performance: 'Performance', seo: 'SEO', accessibility: 'Accessibility', 'best-practices': 'Best practices' }[k] || k, v == null ? '–' : v + ' / 100'));
+  return h('div', null,
+    h('h3', { class: 'psi-h', text: 'Lighthouse scores (' + d.strategy + ')' }), h('dl', { class: 'seo-stats' }, scores),
+    h('h3', { class: 'psi-h', text: 'Core Web Vitals – real users' }),
+    field ? h('div', null, h('p', { class: 'seo-muted', text: fieldNote + (field.overall ? '. Overall: ' + (CAT[field.overall] || [field.overall])[0] : '') }),
+      h('dl', { class: 'psi-grid' }, Object.entries(field.metrics).map(([k, m]) => metricRow(k, m))))
+      : h('p', { class: 'seo-muted', text: 'Google has no real-user data for this page or site yet (it needs enough Chrome visitors). Use the lab test below as a guide.' }),
+    h('h3', { class: 'psi-h', text: 'Lab test (one simulated ' + d.strategy + ' load)' }),
+    h('dl', { class: 'psi-grid' }, Object.entries(d.lab || {}).map(([k, m]) => h('div', { class: 'psi-metric' }, h('dt', { text: k }), h('dd', { text: m.display || '–' }),
+      h('span', { class: 'psi-tag ' + (m.score >= 0.9 ? 'c-good' : m.score >= 0.5 ? 'c-warning' : 'c-error'), text: m.score >= 0.9 ? 'Good' : m.score >= 0.5 ? 'Needs improvement' : 'Poor' })))),
+    d.opportunities && d.opportunities.length ? h('div', null, h('h3', { class: 'psi-h', text: 'What to fix first (estimated time saved)' }),
+      h('ul', { class: 'psi-opps' }, d.opportunities.map((o) => h('li', null, h('b', { text: o.title }), ' – ' + (o.display || '') + ' (≈' + (o.savingsMs / 1000).toFixed(1) + ' s)')))) : null,
+    h('p', { class: 'seo-muted', text: 'Source: Google PageSpeed Insights' + (d.lighthouse ? ', Lighthouse ' + d.lighthouse : '') + (d.fetchTime ? ', tested ' + new Date(d.fetchTime).toLocaleString() : '') + (d.cached ? ' (saved result from the last 6 hours)' : '') + '.' }));
+}
+
+/* ---------------- Keyword research ---------------- */
+const INTENT = { informational: 'Informational', commercial: 'Commercial', transactional: 'Transactional', local: 'Local', navigational: 'Navigational' };
+let kwController = null, kwData = null;
+const kwForm = $('kw-form');
+if (kwForm) kwForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (kwController) { kwController.abort(); return; }
+  const kwErr = $('kw-err'), kwProg = $('kw-progress'), kwOut = $('kw-result'), kwBtn = $('kw-go');
+  kwErr.textContent = '';
+  const seed = $('kw-seed').value.trim();
+  if (!seed) { kwErr.textContent = 'Enter a keyword.'; $('kw-seed').focus(); return; }
+  kwController = new AbortController(); kwBtn.textContent = 'Stop'; kwBtn.classList.add('is-stop');
+  kwProg.hidden = false; kwProg.textContent = 'Asking Google for suggestions…'; kwOut.replaceChildren();
+  try {
+    kwData = await research(seed, { gl: $('kw-gl').value, hl: $('kw-hl').value },
+      (p) => { kwProg.textContent = 'Asking Google for suggestions: ' + p.done + ' of ' + p.total + ' lookups, ' + p.found + ' keywords found…'; }, kwController.signal);
+    kwOut.replaceChildren(kwView(kwData));
+  } catch (x) { if (x.name !== 'AbortError') kwErr.textContent = x.message; }
+  kwController = null; kwBtn.textContent = 'Find keywords'; kwBtn.classList.remove('is-stop'); kwProg.hidden = true;
+});
+function kwView(d) {
+  const pages = report ? Array.from(report.pages.values()) : [];
+  const site = report ? new URL(report.home).hostname : null;
+  d.rows.forEach((r) => { r.pages = site ? pagesFor(r.keyword, pages) : []; });
+  const counts = {}; d.rows.forEach((r) => { counts[r.intent] = (counts[r.intent] || 0) + 1; });
+  const cannibal = d.rows.filter((r) => r.pages.length > 1);
+  const covered = d.rows.filter((r) => r.pages.length === 1).length;
+  const q = h('input', { type: 'search', placeholder: 'Filter keywords', 'aria-label': 'Filter keywords' });
+  const intentSel = sel('intent', [['', 'All intents'], ...Object.entries(INTENT)]);
+  const typeSel = sel('type', [['', 'All types'], ['question', 'Questions'], ['local', 'Local / place'], ['long', 'Long-tail (4+ words)'], ...(site ? [['gap', 'No page on your site'], ['cannibal', 'Several of your pages compete']] : [])]);
+  const clusterSel = sel('cluster', [['', 'All topics'], ...d.clusters.map((c) => [c.name, c.name + ' (' + c.keywords.length + ')'])]);
+  const inCluster = new Map(); d.clusters.forEach((c) => c.keywords.forEach((k) => inCluster.set(k, c.name)));
+  const tbody = h('tbody'); const cap = h('caption');
+  const draw = () => {
+    const f = q.value.trim().toLowerCase();
+    const rows = d.rows.filter((r) => (!f || r.keyword.includes(f)) && (!intentSel.value || r.intent === intentSel.value) && (!clusterSel.value || inCluster.get(r.keyword) === clusterSel.value) &&
+      (!typeSel.value || (typeSel.value === 'question' && r.question) || (typeSel.value === 'local' && (r.place || r.intent === 'local')) || (typeSel.value === 'long' && r.words >= 4) || (typeSel.value === 'gap' && !r.pages.length) || (typeSel.value === 'cannibal' && r.pages.length > 1)));
+    cap.textContent = rows.length + ' of ' + d.rows.length + ' keywords';
+    tbody.replaceChildren(...rows.map((r) => h('tr', null, h('td', { text: r.keyword }), h('td', { text: INTENT[r.intent] }),
+      h('td', { text: [r.question ? 'Question' : null, r.place ? 'Place: ' + r.place : null, r.words >= 4 ? 'Long-tail' : null].filter(Boolean).join(', ') || '–' }),
+      h('td', { text: inCluster.get(r.keyword) || '' }),
+      site ? h('td', null, r.pages.length ? (r.pages.length > 1 ? h('span', { class: 'seo-warn-line', text: r.pages.length + ' pages compete: ' }) : null) : h('span', { class: 'seo-muted', text: 'No page yet' }),
+        ...r.pages.slice(0, 3).map((u) => h('div', null, extLink(u, u.replace(/^https?:\/\/[^/]+/, '') || '/')))) : null)));
+  };
+  [q].forEach((el) => el.addEventListener('input', draw)); [intentSel, typeSel, clusterSel].forEach((el) => el.addEventListener('change', draw));
+  draw();
+  const csv = () => download(toCsv([['Keyword', 'Intent (rule-based)', 'Question', 'Place', 'Words', 'Topic', 'Found by searching', ...(site ? ['Your pages'] : [])],
+    ...d.rows.map((r) => [r.keyword, INTENT[r.intent], r.question ? 'yes' : '', r.place || '', r.words, inCluster.get(r.keyword) || '', r.from, ...(site ? [r.pages.join(' ')] : [])])]), 'keywords-' + d.seed.replace(/[^\w]+/g, '-') + '.csv');
+  return h('div', { class: 'seo-card' },
+    h('h2', { class: 'psi-h', text: d.rows.length + ' keywords for "' + d.seed + '"' }),
+    h('p', { class: 'seo-muted', text: 'Source: Google autocomplete' + (d.gl ? ', country ' + d.gl.toUpperCase() : '') + ', language ' + d.hl + ', ' + d.queries + ' lookups' + (d.failed ? ' (' + d.failed + ' failed)' : '') + ', ' + new Date(d.fetchedAt).toLocaleString() + '. These are real searches people make. Search volume, difficulty and cost per click are not shown: they need a paid data provider, and we do not guess them. Intent and topics are rule-based labels.' }),
+    h('ul', { class: 'seo-counts' }, Object.entries(INTENT).filter(([k]) => counts[k]).map(([k, t]) => h('li', { class: 'c-notice' }, h('b', { text: String(counts[k]) }), ' ' + t))),
+    site ? h('p', { class: cannibal.length ? 'seo-warn-line' : 'seo-muted', text: 'Compared with the audit of ' + site + ': ' + covered + ' keywords have one matching page, ' + (d.rows.length - covered - cannibal.length) + ' have no page yet' + (cannibal.length ? ', and ' + cannibal.length + ' are targeted by several pages at once (possible keyword cannibalisation).' : '.') })
+      : h('p', { class: 'seo-muted', text: 'Tip: run a website audit above first, then search again to see which keywords your pages already target and where you have gaps.' }),
+    h('div', { class: 'seo-export' }, h('button', { type: 'button', class: 'btn btn-ghost', text: 'Download keywords CSV', onclick: csv })),
+    h('div', { class: 'seo-filter' }, q, intentSel, typeSel, clusterSel),
+    h('div', { class: 'fc-table-wrap' }, h('table', { class: 'fc-table seo-table' }, cap,
+      h('thead', null, h('tr', null, ['Keyword', 'Intent', 'Type', 'Topic', ...(site ? ['Your page'] : [])].map((t) => h('th', { scope: 'col', text: t })))), tbody)));
+}
+
+window.SEOCheckerUI = { get report() { return report; }, get keywords() { return kwData; } };

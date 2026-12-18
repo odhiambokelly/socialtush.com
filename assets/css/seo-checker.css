@@ -85,3 +85,17 @@
   .seo-card { padding: 1.1rem; }
   .seo-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* performance + keywords */
+.psi-h { font-size: 1.1rem; margin: 1.2rem 0 .5rem; }
+.psi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .7rem; margin: 0; }
+.psi-metric { background: var(--bg-soft); border-radius: 10px; padding: .65rem .8rem; }
+.psi-metric dt { font-size: .78rem; color: var(--muted); font-weight: 700; }
+.psi-metric dd { margin: .1rem 0 .3rem; font-weight: 800; font-size: 1.2rem; color: var(--ink); }
+.psi-tag { display: inline-block; font-size: .75rem; padding: .1rem .5rem; border-radius: 99px; }
+.c-good { background: #e3f6ea; color: #13703f; }
+.psi-opps { padding-left: 1.1rem; } .psi-opps li { margin: .3rem 0; }
+.kw-opts { display: flex; gap: 1rem; flex-wrap: wrap; margin-top: .8rem; font-size: .93rem; }
+.kw-opts select { font: inherit; padding: .4rem .55rem; border: 1px solid #cfdcd8; border-radius: 8px; background: #fff; margin-left: .3rem; }
+.seo-filter select, .seo-filter input { max-width: 100%; min-width: 0; }
+.seo-filter select { text-overflow: ellipsis; }
