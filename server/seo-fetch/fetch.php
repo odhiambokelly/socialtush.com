@@ -88,7 +88,7 @@ if (($_GET['mode'] ?? '') === 'suggest') {
     if ($q === '' || mb_strlen($q) > 120) reply(400, ['error' => 'invalid', 'message' => 'Enter a keyword (up to 120 characters).']);
     $engine = in_array($_GET['engine'] ?? 'google', ['google', 'youtube', 'ddg'], true) ? $_GET['engine'] : 'google';
     if ($engine === 'ddg') {
-        $endpoint = 'https://duckduckgo.com/ac/?' . http_build_query(['q' => $q, 'type' => 'list', 'kl' => $gl ? ($gl === 'gb' ? 'uk' : $gl) . '-' . substr($hl, 0, 2) : 'wt-wt']);
+        $endpoint = 'https://duckduckgo.com/ac/?' . http_build_query(['q' => $q, 'type' => 'list', 'kl' => 'wt-wt']);
     } else {
         $params = ['client' => 'firefox', 'q' => $q, 'hl' => $hl, 'gl' => $gl, 'ie' => 'utf-8', 'oe' => 'utf-8'];
         if ($engine === 'youtube') $params['ds'] = 'yt';

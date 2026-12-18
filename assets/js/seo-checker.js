@@ -1,6 +1,6 @@
 /* SocialTush SEO checker: page UI. All text from crawled sites is inserted with textContent, never as HTML. */
 import { crawl, DEFAULTS, SEV, linkState, kindLabel, pagesCsv, linksCsv, issuesCsv, issuesPerUrl, normalizeStart, toCsv, ENDPOINT } from './seo-audit.js?v=5';
-import { research, pagesFor, compareTopics, ENGINES } from './seo-keywords.js?v=5';
+import { research, pagesFor, compareTopics, ENGINES } from './seo-keywords.js?v=6';
 import { dfs, parseVolume, parseRanked, parseGap, parseSerp, parseBacklinks, trendOf, fmtN, fmtUsd, COUNTRY_NAMES } from './seo-dfs.js?v=1';
 
 const $ = (id) => document.getElementById(id);
@@ -434,7 +434,7 @@ function kwView(d) {
       ...(M ? [m(r).volume ?? '', m(r).cpc ?? '', m(r).competitionLevel || '', m(r).difficulty ?? '', m(r).intent || ''] : []), ...(site ? [r.pages.join(' ')] : [])])]), 'keywords-' + d.seed.replace(/[^\w]+/g, '-') + '.csv');
   return h('div', { class: 'seo-card' },
     h('h2', { class: 'psi-h', text: d.rows.length + ' keywords for "' + d.seed + '"' }),
-    h('p', { class: 'seo-muted', text: 'Source: Google, DuckDuckGo and YouTube autocomplete' + (d.gl ? ', country ' + d.gl.toUpperCase() : '') + ', language ' + d.hl + ', ' + d.queries + ' lookups' + (d.failed ? ' (' + d.failed + ' failed)' : '') + ', ' + new Date(d.fetchedAt).toLocaleString() + '. These are real searches people make; keywords suggested by several engines are listed first and are the strongest signals. Autocomplete shows what people search for, not how often: search volume, difficulty and cost per click are not shown because no free source provides them accurately, and we do not guess them. Intent and topics are rule-based labels.' }),
+    h('p', { class: 'seo-muted', text: 'Source: ' + (d.gl ? 'Google and YouTube autocomplete (DuckDuckGo is used only for worldwide searches, as it does not localise by country)' : 'Google, DuckDuckGo and YouTube autocomplete') + (d.gl ? ', country ' + d.gl.toUpperCase() : '') + ', language ' + d.hl + ', ' + d.queries + ' lookups' + (d.failed ? ' (' + d.failed + ' failed)' : '') + ', ' + new Date(d.fetchedAt).toLocaleString() + '. These are real searches people make; keywords suggested by several engines are listed first and are the strongest signals. Autocomplete shows what people search for, not how often: search volume, difficulty and cost per click are not shown because no free source provides them accurately, and we do not guess them. Intent and topics are rule-based labels.' }),
     h('ul', { class: 'seo-counts' }, Object.entries(INTENT).filter(([k]) => counts[k]).map(([k, t]) => h('li', { class: 'c-notice' }, h('b', { text: String(counts[k]) }), ' ' + t))),
     site ? h('p', { class: cannibal.length ? 'seo-warn-line' : 'seo-muted', text: 'Compared with the audit of ' + site + ': ' + covered + ' keywords have one matching page, ' + (d.rows.length - covered - cannibal.length) + ' have no page yet' + (cannibal.length ? ', and ' + cannibal.length + ' are targeted by several pages at once (possible keyword cannibalisation).' : '.') })
       : h('p', { class: 'seo-muted', text: 'Tip: run a website audit above first, then search again to see which keywords your pages already target and where you have gaps.' }),
@@ -568,6 +568,7 @@ if (freeForm) freeForm.addEventListener('submit', async (e) => {
     const cmpRow = (label, a, b) => [label, a, b];
     out.replaceChildren(
       table(['', mine, comp], [
+        cmpRow('Pages crawled', String(yours.pages.size), String(theirs.pages.size)),
         cmpRow('Technical SEO score (our audit)', String(yours.score), String(theirs.score)),
         cmpRow('Indexable pages found', String(count(yours)) + (yours.pages.size >= max ? '+' : ''), String(count(theirs)) + (theirs.pages.size >= max ? '+' : '')),
         cmpRow('Errors found', String(yours.issues.filter((i) => i.severity === 'error').reduce((s, i) => s + i.items.length, 0)), String(theirs.issues.filter((i) => i.severity === 'error').reduce((s, i) => s + i.items.length, 0))),

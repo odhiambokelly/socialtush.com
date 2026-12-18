@@ -79,7 +79,8 @@ export async function research(seed, { hl = 'en', gl = '' } = {}, onProgress, si
   const gq = [seed, ...'abcdefghijklmnopqrstuvwxyz'.split('').map((c) => seed + ' ' + c),
     ...PREFIXES.map((p) => p + ' ' + seed), ...SUFFIXES.map((s) => seed + ' ' + s)];
   const short = [seed, ...PREFIXES.slice(0, 9).map((p) => p + ' ' + seed), seed + ' for', seed + ' near me'];
-  const queries = [...gq.map((q) => ['google', q]), ...short.map((q) => ['ddg', q]), ...short.map((q) => ['youtube', q])];
+  // DuckDuckGo does not localise reliably by country (tested: 'ke-en' = worldwide, 'us-en' returned Indian localities), so it is used only for worldwide searches
+  const queries = [...gq.map((q) => ['google', q]), ...(gl ? [] : short.map((q) => ['ddg', q])), ...short.map((q) => ['youtube', q])];
   const found = new Map(); // keyword -> {from, engines:Set}
   let done = 0, failed = 0, lastErr = null, i = 0;
   async function worker() {
