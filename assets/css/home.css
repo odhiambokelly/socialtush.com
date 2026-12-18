@@ -721,3 +721,23 @@ section { padding: 88px 0; }
   .hero h1 { font-size: 1.75rem; }
   .btn { padding-left: 1rem; padding-right: 1rem; }
 }
+
+/* ---- pages moved from the old site builder: team, blog, articles, account ---- */
+.team-card { display: grid; grid-template-columns: minmax(0, 340px) 1fr; gap: 2.5rem; align-items: center; max-width: 900px; margin: 0 auto; }
+.team-card img { width: 100%; height: auto; border-radius: 20px; box-shadow: var(--shadow); }
+.team-card h2 { font-size: clamp(1.5rem, 3vw, 2rem); }
+.team-role { font-weight: 700; color: var(--teal); text-transform: uppercase; letter-spacing: .08em; font-size: .85rem; margin: .4rem 0 .8rem; }
+.post h2 { font-size: 1.1rem; margin: .3rem 0 .4rem; }
+.blog-tags { margin: 0 0 1.5rem; }
+.post-meta { margin: 0; color: var(--muted); font-size: .92rem; }
+.post-body img { max-width: 100%; height: auto; border-radius: 14px; }
+.post-body .post-cover { display: block; width: 100%; max-width: 560px; margin: 0 auto 1.5rem; }
+.post-body figure { margin: 1.5rem auto; max-width: 560px; }
+.auth-section { padding-top: 40px; }
+.auth-section .st-auth { border-color: var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+@media (max-width: 700px) {
+  .team-card { grid-template-columns: 1fr; gap: 1.5rem; text-align: center; }
+  .team-card img { max-width: 260px; margin: 0 auto; }
+  .auth-section { padding: 24px 0 44px; }
+  .auth-section .st-auth { padding: 1.5rem 1.1rem; margin-bottom: 0; }
+}
