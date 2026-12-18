@@ -3,6 +3,7 @@
 return [
     // Google Cloud API key with only the "PageSpeed Insights API" enabled.
     'psi_key' => '',
+    'cf_radar_token' => '',   // free Cloudflare API token with "User Details: Read" (for country ranks and site categories)
     // DataForSEO API login and API password (dashboard > API Access; not the account password).
     'dfs_login' => '',
     'dfs_password' => '',

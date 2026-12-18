@@ -109,6 +109,147 @@ if (($_GET['mode'] ?? '') === 'suggest') {
     reply(200, ['q' => $q, 'hl' => $hl, 'gl' => $gl, 'engine' => $engine, 'source' => $engine . '-autocomplete', 'suggestions' => array_slice($out, 0, 20)]);
 }
 
+/* ---------- Google Trends: real relative search interest (fixed host, cached 24 h) ----------
+ * mode=trends&kw=<keyword>&geo=<CC or empty>   12-month interest, interest by country (or region), related searches
+ * mode=trendscmp&kws=<a|b|c|d|e>&geo=<CC>       average interest of up to 5 keywords on one shared 0-100 scale
+ * Values are Google's own index: 100 = the highest point for that request; they are not search counts. */
+function st_cache(string $name, string $key, int $ttl, ?array $put = null): ?array
+{
+    $dir = sys_get_temp_dir() . '/st-seo-' . $name;
+    if (!is_dir($dir)) @mkdir($dir, 0700, true);
+    $f = $dir . '/' . hash('sha256', $key) . '.json';
+    if ($put !== null) { @file_put_contents($f, json_encode($put)); return $put; }
+    if (is_file($f) && filemtime($f) > time() - $ttl) { $c = json_decode((string) file_get_contents($f), true); if (is_array($c)) return $c; }
+    return null;
+}
+function gt_get(string $url, ?int &$status = null): ?string
+{
+    $jar = sys_get_temp_dir() . '/st-seo-gt-cookies.txt';
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_PROTOCOLS => CURLPROTO_HTTPS, CURLOPT_COOKIEJAR => $jar, CURLOPT_COOKIEFILE => $jar,
+        CURLOPT_USERAGENT => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36',
+        CURLOPT_HTTPHEADER => ['Accept-Language: en-US,en;q=0.9']]);
+    $raw = curl_exec($ch);
+    $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    curl_close($ch);
+    return is_string($raw) ? $raw : null;
+}
+function gt_json(string $path, array $q): ?array
+{
+    $raw = gt_get('https://trends.google.com/trends/api/' . $path . '?' . http_build_query($q), $st);
+    if ($st === 429 || $st === 0 || $raw === null) {
+        // first visit or expired cookie: open the Trends home page once to get a session cookie, then retry
+        gt_get('https://trends.google.com/trends/?geo=US');
+        usleep(400000);
+        $raw = gt_get('https://trends.google.com/trends/api/' . $path . '?' . http_build_query($q), $st);
+    }
+    if ($st !== 200 || $raw === null) { $GLOBALS['gt_status'] = $st; return null; }
+    $p = strpos($raw, '{');
+    $j = $p === false ? null : json_decode(substr($raw, $p), true);
+    return is_array($j) ? $j : null;
+}
+function gt_explore(array $kws, string $geo): ?array
+{
+    $items = [];
+    foreach ($kws as $k) $items[] = ['keyword' => $k, 'geo' => $geo, 'time' => 'today 12-m'];
+    $j = gt_json('explore', ['hl' => 'en-US', 'tz' => '0', 'req' => json_encode(['comparisonItem' => $items, 'category' => 0, 'property' => ''], JSON_UNESCAPED_UNICODE)]);
+    if (!$j || !isset($j['widgets'])) return null;
+    $w = [];
+    foreach ($j['widgets'] as $x) if (isset($x['id'], $x['request'], $x['token'])) $w[$x['id']] = $x;
+    return $w;
+}
+function gt_widget(array $w, string $ep): ?array
+{
+    // PHP decodes Google's empty "geo":{} (worldwide) as an empty list; Google rejects "geo":[] with HTTP 400
+    $req = str_replace('"geo":[]', '"geo":{}', (string) json_encode($w['request'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    return gt_json('widgetdata/' . $ep, ['hl' => 'en-US', 'tz' => '0', 'req' => $req, 'token' => $w['token']]);
+}
+function gt_fail(): void
+{
+    $st = (int) ($GLOBALS['gt_status'] ?? 0);
+    reply(200, ['error' => $st === 429 ? 'busy' : 'upstream', 'message' => $st === 429
+        ? 'Google Trends is limiting requests right now. Please try again in a few minutes.'
+        : 'Google Trends is not available right now (HTTP ' . $st . ').']);
+}
+if (in_array($_GET['mode'] ?? '', ['trends', 'trendscmp'], true)) {
+    $geo = strtoupper((string) ($_GET['geo'] ?? ''));
+    if (!preg_match('~^([A-Z]{2})?$~', $geo)) $geo = '';
+    $cmp = $_GET['mode'] === 'trendscmp';
+    $kws = [];
+    foreach (explode('|', (string) ($_GET[$cmp ? 'kws' : 'kw'] ?? '')) as $k) { $k = trim(preg_replace('~\s+~u', ' ', $k)); if ($k !== '' && mb_strlen($k) <= 100) $kws[] = mb_strtolower($k); }
+    $kws = array_values(array_unique($kws));
+    if (!$kws || count($kws) > 5 || (!$cmp && count($kws) > 1)) reply(400, ['error' => 'invalid', 'message' => $cmp ? 'Send 1 to 5 keywords.' : 'Enter one keyword.']);
+    $ck = $_GET['mode'] . '|' . $geo . '|' . implode('|', $kws);
+    if ($c = st_cache('gt', $ck, 86400)) reply(200, $c + ['cached' => true]);
+    if (!bump('gt|' . $visitor, $cmp ? 120 : 40)) reply(429, ['error' => 'rate_limited', 'message' => 'Too many Google Trends lookups in the last hour. Please try again later.']);
+    $w = gt_explore($kws, $geo);
+    if (!$w || !isset($w['TIMESERIES'])) gt_fail();
+    $ts = gt_widget($w['TIMESERIES'], 'multiline');
+    if (!$ts || !isset($ts['default']['timelineData'])) gt_fail();
+    $points = $ts['default']['timelineData'];
+    $source = ['name' => 'Google Trends', 'url' => 'https://trends.google.com/trends/explore?' . http_build_query(['q' => implode(',', $kws), 'geo' => $geo, 'date' => 'today 12-m'])];
+    if ($cmp) {
+        $avg = array_fill(0, count($kws), 0.0);
+        foreach ($points as $p) foreach ($kws as $i => $_) $avg[$i] += (float) ($p['value'][$i] ?? 0);
+        $n = max(1, count($points));
+        $out = ['mode' => 'trendscmp', 'geo' => $geo, 'keywords' => $kws, 'average' => array_map(fn($v) => round($v / $n, 2), $avg), 'source' => $source];
+        reply(200, st_cache('gt', $ck, 0, $out));
+    }
+    $timeline = [];
+    foreach ($points as $p) $timeline[] = ['t' => (int) ($p['time'] ?? 0), 'label' => (string) ($p['formattedAxisTime'] ?? ''), 'v' => (int) ($p['value'][0] ?? 0)];
+    $places = [];
+    if (isset($w['GEO_MAP']) && ($g = gt_widget($w['GEO_MAP'], 'comparedgeo')) && isset($g['default']['geoMapData'])) {
+        foreach ($g['default']['geoMapData'] as $r) if (!empty($r['hasData'][0]) && (int) ($r['value'][0] ?? 0) > 0) $places[] = ['code' => (string) ($r['geoCode'] ?? ''), 'name' => (string) ($r['geoName'] ?? ''), 'v' => (int) $r['value'][0]];
+        usort($places, fn($a, $b) => $b['v'] <=> $a['v']);
+    }
+    $related = ['top' => [], 'rising' => []];
+    foreach ($w as $id => $x) if (str_starts_with($id, 'RELATED_QUERIES')) {
+        if ($r = gt_widget($x, 'relatedsearches')) foreach (($r['default']['rankedList'] ?? []) as $li => $list) foreach (($list['rankedKeyword'] ?? []) as $q)
+            if (isset($q['query'])) $related[$li === 0 ? 'top' : 'rising'][] = ['q' => (string) $q['query'], 'v' => (int) ($q['value'] ?? 0), 'label' => (string) ($q['formattedValue'] ?? '')];
+        break;
+    }
+    $vals = array_column($timeline, 'v');
+    $half = intdiv(count($vals), 2);
+    $first = $half ? array_sum(array_slice($vals, 0, $half)) / $half : 0;
+    $last = $half ? array_sum(array_slice($vals, -$half)) / $half : 0;
+    $out = ['mode' => 'trends', 'keyword' => $kws[0], 'geo' => $geo, 'placeType' => $geo === '' ? 'country' : 'region',
+        'timeline' => $timeline, 'average' => $vals ? round(array_sum($vals) / count($vals), 1) : 0,
+        'change' => $first > 0 ? round(($last - $first) / $first * 100) : null,
+        'places' => array_slice($places, 0, 15), 'related' => ['top' => array_slice($related['top'], 0, 15), 'rising' => array_slice($related['rising'], 0, 15)], 'source' => $source];
+    reply(200, st_cache('gt', $ck, 0, $out));
+}
+
+/* ---------- Cloudflare Radar: real domain popularity by country and site category (token in config.php, cached 24 h) ---------- */
+if (($_GET['mode'] ?? '') === 'radar') {
+    $d = preg_replace('~^www\.~', '', strtolower(trim((string) ($_GET['domain'] ?? ''))));
+    if (!preg_match('~^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62}$~', $d) || strlen($d) > 253) reply(400, ['error' => 'invalid', 'message' => 'Enter a valid domain.']);
+    $cfg = is_file(__DIR__ . '/config.php') ? (include __DIR__ . '/config.php') : [];
+    $tok = is_array($cfg) ? (string) ($cfg['cf_radar_token'] ?? '') : '';
+    if ($tok === '') reply(200, ['error' => 'not_configured', 'message' => 'Country ranks and site categories need a free Cloudflare Radar token, which has not been added yet.', 'domain' => $d]);
+    if ($c = st_cache('radar', $d, 86400)) reply(200, $c + ['cached' => true]);
+    if (!bump('radar|' . $visitor, 60)) reply(429, ['error' => 'rate_limited', 'message' => 'Too many domain lookups in the last hour. Please try again later.']);
+    $ch = curl_init('https://api.cloudflare.com/client/v4/radar/ranking/domain/' . rawurlencode($d) . '?includeTopLocations=true&limit=10&format=json');
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 12, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_PROTOCOLS => CURLPROTO_HTTPS, CURLOPT_USERAGENT => USER_AGENT, CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $tok]]);
+    $raw = curl_exec($ch);
+    $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    curl_close($ch);
+    $j = is_string($raw) ? json_decode($raw, true) : null;
+    $det = $j['result']['details_0'] ?? null;
+    if ($status === 404 || ($status === 400 && is_array($j) && empty($j['success']))) {
+        reply(200, st_cache('radar', $d, 0, ['domain' => $d, 'source' => 'cloudflare-radar', 'listed' => false, 'categories' => [], 'locations' => []]));
+    }
+    if ($status !== 200 || !is_array($det)) reply(200, ['error' => 'upstream', 'message' => 'Cloudflare Radar is not available right now (HTTP ' . $status . ').', 'domain' => $d]);
+    $cats = []; foreach (($det['categories'] ?? []) as $c) if (isset($c['name'])) $cats[] = (string) $c['name'];
+    $locs = []; foreach (($det['top_locations'] ?? []) as $l) if (isset($l['locationCode'], $l['rank'])) $locs[] = ['code' => (string) $l['locationCode'], 'name' => (string) ($l['locationName'] ?? $l['locationCode']), 'rank' => (int) $l['rank']];
+    usort($locs, fn($a, $b) => $a['rank'] <=> $b['rank']);
+    $out = ['domain' => $d, 'source' => 'cloudflare-radar', 'listed' => isset($det['rank']) || isset($det['bucket']) || $locs,
+        'rank' => isset($det['rank']) ? (int) $det['rank'] : null, 'bucket' => isset($det['bucket']) ? (string) $det['bucket'] : null,
+        'categories' => $cats, 'locations' => array_slice($locs, 0, 10), 'date' => $j['result']['meta']['dateRange'][0]['endTime'] ?? null];
+    reply(200, st_cache('radar', $d, 0, $out));
+}
+
 /* ---------- website popularity: Tranco list rank (fixed host, cached 24 h) ---------- */
 if (($_GET['mode'] ?? '') === 'tranco') {
     $d = strtolower(trim((string) ($_GET['domain'] ?? '')));

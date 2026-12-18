@@ -132,7 +132,7 @@ function renderReport(rep) {
       stat('Sitemap URLs', String(rep.sitemapUrls.size)),
       stat('Blocked by robots', String(rep.robotsBlocked.size)),
       (() => { const el = stat('Popularity (Tranco rank)', '…'); tranco(new URL(rep.home).hostname).then((t) => { el.querySelector('dd').textContent = trancoText(t); }); return el; })()));
-  out.append(head);
+  out.append(head, domainPanel(new URL(rep.home).hostname));
 
   // export bar
   const host = new URL(rep.home).hostname.replace(/[^a-z0-9.-]/gi, '_');
@@ -420,7 +420,8 @@ if (kwForm) kwForm.addEventListener('submit', async (e) => {
   try {
     kwData = await research(seed, { gl: $('kw-gl').value, hl: $('kw-hl').value },
       (p) => { kwProg.textContent = 'Asking Google for suggestions: ' + p.done + ' of ' + p.total + ' lookups, ' + p.found + ' keywords found…'; }, kwController.signal);
-    kwOut.replaceChildren(kwView(kwData));
+    kwData.trendsGeo = ($('kw-gl').value || '').toUpperCase();
+    kwOut.replaceChildren(kwView(kwData), trendsPanel(kwData));
   } catch (x) { if (x.name !== 'AbortError') kwErr.textContent = x.message; }
   kwController = null; kwBtn.textContent = 'Find keywords'; kwBtn.classList.remove('is-stop'); kwProg.hidden = true;
 });
@@ -444,11 +445,13 @@ function kwView(d) {
     const f = q.value.trim().toLowerCase();
     const rows = d.rows.filter((r) => (!f || r.keyword.includes(f)) && (!intentSel.value || r.intent === intentSel.value) && (!clusterSel.value || inCluster.get(r.keyword) === clusterSel.value) &&
       (!typeSel.value || (typeSel.value === 'multi' && (r.engines || []).length > 1) || (typeSel.value === 'question' && r.question) || (typeSel.value === 'local' && (r.place || r.intent === 'local')) || (typeSel.value === 'long' && r.words >= 4) || (typeSel.value === 'gap' && !r.pages.length) || (typeSel.value === 'cannibal' && r.pages.length > 1)));
-    cap.textContent = rows.length + ' of ' + d.rows.length + ' keywords';
+    if (d.pop && d.pop.size) { const pv = (r) => norm(r.keyword) === norm(d.seed) ? 1e9 : (d.pop.get(r.keyword) ?? -1); rows.sort((a, b) => pv(b) - pv(a)); }
+    cap.textContent = rows.length + ' of ' + d.rows.length + ' keywords' + (d.pop && d.pop.size ? ', most searched first' : '');
     tbody.replaceChildren(...rows.map((r) => h('tr', null, h('td', { text: r.keyword }), h('td', { text: INTENT[r.intent] }),
       h('td', { text: [r.question ? 'Question' : null, r.place ? 'Place: ' + r.place : null, r.words >= 4 ? 'Long-tail' : null].filter(Boolean).join(', ') || '–' }),
       h('td', { text: inCluster.get(r.keyword) || '' }),
       h('td', { text: (r.engines || []).map((e) => ENGINES[e]).join(', '), title: 'Search engines that suggest this keyword' }),
+      popCell(d, r),
       ...(M ? [h('td', { class: 'num', text: fmtN(m(r).volume) }), h('td', { class: 'num', text: fmtUsd(m(r).cpc) }),
         h('td', { class: 'num', text: m(r).difficulty == null ? '–' : String(m(r).difficulty) }),
         h('td', { class: 'num', text: (() => { const t = trendOf(m(r).monthly); return t == null ? '–' : (t > 0 ? '+' : '') + t + '%'; })() })] : []),
@@ -457,13 +460,14 @@ function kwView(d) {
   };
   [q].forEach((el) => el.addEventListener('input', draw)); [intentSel, typeSel, clusterSel].forEach((el) => el.addEventListener('change', draw));
   draw();
-  const csv = () => download(toCsv([['Keyword', 'Intent (rule-based)', 'Question', 'Place', 'Words', 'Topic', 'Suggested by', 'Found by searching',
+  d.redraw = draw;
+  const csv = () => download(toCsv([['Keyword', 'Intent (rule-based)', 'Question', 'Place', 'Words', 'Topic', 'Suggested by', 'Found by searching', 'Google search interest (% of "' + d.seed + '", ' + (d.trendsGeo || 'worldwide') + ', 12 months)',
     ...(M ? ['Monthly searches (DataForSEO)', 'CPC USD', 'Competition', 'Keyword difficulty', 'Intent (DataForSEO)'] : []), ...(site ? ['Your pages'] : [])],
-    ...d.rows.map((r) => [r.keyword, INTENT[r.intent], r.question ? 'yes' : '', r.place || '', r.words, inCluster.get(r.keyword) || '', (r.engines || []).map((e) => ENGINES[e]).join(' + '), r.from,
+    ...d.rows.map((r) => [r.keyword, INTENT[r.intent], r.question ? 'yes' : '', r.place || '', r.words, inCluster.get(r.keyword) || '', (r.engines || []).map((e) => ENGINES[e]).join(' + '), r.from, popValue(d, r),
       ...(M ? [m(r).volume ?? '', m(r).cpc ?? '', m(r).competitionLevel || '', m(r).difficulty ?? '', m(r).intent || ''] : []), ...(site ? [r.pages.join(' ')] : [])])]), 'keywords-' + d.seed.replace(/[^\w]+/g, '-') + '.csv');
   return h('div', { class: 'seo-card' },
     h('h2', { class: 'psi-h', text: d.rows.length + ' keywords for "' + d.seed + '"' }),
-    h('p', { class: 'seo-muted', text: 'Source: ' + (d.gl ? 'Google and YouTube autocomplete (DuckDuckGo is used only for worldwide searches, as it does not localise by country)' : 'Google, DuckDuckGo and YouTube autocomplete') + (d.gl ? ', country ' + d.gl.toUpperCase() : '') + ', language ' + d.hl + ', ' + d.queries + ' lookups' + (d.failed ? ' (' + d.failed + ' failed)' : '') + ', ' + new Date(d.fetchedAt).toLocaleString() + '. These are real searches people make; keywords suggested by several engines are listed first and are the strongest signals. Autocomplete shows what people search for, not how often: search volume, difficulty and cost per click are not shown because no free source provides them accurately, and we do not guess them. Intent and topics are rule-based labels.' }),
+    h('p', { class: 'seo-muted', text: 'Source: ' + (d.gl ? 'Google and YouTube autocomplete (DuckDuckGo is used only for worldwide searches, as it does not localise by country)' : 'Google, DuckDuckGo and YouTube autocomplete') + (d.gl ? ', country ' + d.gl.toUpperCase() : '') + ', language ' + d.hl + ', ' + d.queries + ' lookups' + (d.failed ? ' (' + d.failed + ' failed)' : '') + ', ' + new Date(d.fetchedAt).toLocaleString() + '. These are real searches people make; keywords suggested by several engines are listed first and are the strongest signals. Autocomplete shows what people search for, not how often: exact monthly search counts, difficulty and cost per click are not shown because no free source provides them accurately, and we do not guess them. "Google search interest" is Google Trends\' own figure for the last 12 months, shown as a percentage of the searches for "' + d.seed + '" in the same place: 50% means half as many searches, 0% means too few searches for Google to report. Intent and topics are rule-based labels.' }),
     h('ul', { class: 'seo-counts' }, Object.entries(INTENT).filter(([k]) => counts[k]).map(([k, t]) => h('li', { class: 'c-notice' }, h('b', { text: String(counts[k]) }), ' ' + t))),
     site ? h('p', { class: cannibal.length ? 'seo-warn-line' : 'seo-muted', text: 'Compared with the audit of ' + site + ': ' + covered + ' keywords have one matching page, ' + (d.rows.length - covered - cannibal.length) + ' have no page yet' + (cannibal.length ? ', and ' + cannibal.length + ' are targeted by several pages at once (possible keyword cannibalisation).' : '.') })
       : h('p', { class: 'seo-muted', text: 'Tip: run a website audit above first, then search again to see which keywords your pages already target and where you have gaps.' }),
@@ -472,7 +476,95 @@ function kwView(d) {
     M ? h('p', { class: 'seo-muted', text: 'Monthly searches, CPC, difficulty and trend: DataForSEO estimates from Google Ads and its own index for ' + d.metricsInfo.location + ' (' + d.metricsInfo.matched + ' of ' + d.metricsInfo.asked + ' keywords had data; "–" means no data, not zero). Difficulty is 0–100.' }) : null,
     h('div', { class: 'seo-filter' }, q, intentSel, typeSel, clusterSel),
     h('div', { class: 'fc-table-wrap' }, h('table', { class: 'fc-table seo-table' }, cap,
-      h('thead', null, h('tr', null, ['Keyword', 'Intent', 'Type', 'Topic', 'Suggested by', ...(M ? ['Monthly searches', 'CPC', 'Difficulty', '3-month trend'] : []), ...(site ? ['Your page'] : [])].map((t) => h('th', { scope: 'col', text: t })))), tbody)));
+      h('thead', null, h('tr', null, ['Keyword', 'Intent', 'Type', 'Topic', 'Suggested by', 'Google search interest', ...(M ? ['Monthly searches', 'CPC', 'Difficulty', '3-month trend'] : []), ...(site ? ['Your page'] : [])].map((t) => h('th', { scope: 'col', text: t })))), tbody)));
+}
+
+/* ---------------- Google Trends (free, real, relative interest) ---------------- */
+const trendsCache = new Map();
+function trends(params) {
+  const k = new URLSearchParams(params).toString();
+  if (!trendsCache.has(k)) trendsCache.set(k, fetch(ENDPOINT + '?' + k, { cache: 'no-store' }).then((r) => r.json()).catch(() => ({ error: 'network', message: 'Google Trends could not be reached.' })));
+  return trendsCache.get(k);
+}
+const placeName = (geo) => geo ? (($('kw-gl') && $('kw-gl').selectedOptions[0] && $('kw-gl').value.toUpperCase() === geo) ? $('kw-gl').selectedOptions[0].textContent : geo) : 'worldwide';
+function popValue(d, r) { const v = d.pop && d.pop.get(r.keyword); return v == null ? '' : v; }
+function popCell(d, r) {
+  if (norm(r.keyword) === norm(d.seed)) return h('td', null, h('div', { class: 'gt-pop' }, h('span', { class: 'gt-pop-bar' }, h('i', { style: 'width:100%' })), h('b', { text: '100%' })), h('small', { class: 'seo-muted', text: 'reference' }));
+  const v = d.pop ? d.pop.get(r.keyword) : undefined;
+  if (v === undefined) return h('td', { class: 'seo-muted', text: d.popBusy && d.popBusy.has(r.keyword) ? 'measuring…' : '–', title: 'Not measured yet' });
+  if (v === null) return h('td', { class: 'seo-muted', text: 'not available' });
+  const w = Math.min(100, v);
+  return h('td', { title: v + '% as many Google searches as "' + d.seed + '" (' + placeName(d.trendsGeo) + ', last 12 months, Google Trends)' },
+    h('div', { class: 'gt-pop' }, h('span', { class: 'gt-pop-bar' }, h('i', { style: 'width:' + Math.max(w, v > 0 ? 2 : 0) + '%' })), h('b', { text: v === 0 ? '<1%' : v + '%' })));
+}
+function norm(s) { return String(s || '').toLowerCase().replace(/\s+/g, ' ').trim(); }
+async function measurePopularity(d, count) {
+  d.pop = d.pop || new Map(); d.popBusy = d.popBusy || new Set();
+  const seed = norm(d.seed);
+  // shorter keywords first: they are the ones with enough searches for Google Trends to measure; then Google's own top related searches
+  const related = new Set(((d.trendsTop || [])).map(norm));
+  const todo = d.rows.map((r, i) => ({ k: r.keyword, i, w: r.words || r.keyword.split(' ').length, rel: related.has(norm(r.keyword)) }))
+    .filter((x) => norm(x.k) !== seed && !d.pop.has(x.k) && !d.popBusy.has(x.k) && x.k.length <= 100)
+    .sort((a, b) => (b.rel - a.rel) || (a.w - b.w) || (a.i - b.i)).slice(0, count).map((x) => x.k);
+  todo.forEach((k) => d.popBusy.add(k)); d.redraw && d.redraw();
+  for (let i = 0; i < todo.length; i += 4) {
+    const batch = todo.slice(i, i + 4);
+    const res = await trends({ mode: 'trendscmp', kws: [seed, ...batch].join('|'), geo: d.trendsGeo || '' });
+    batch.forEach((k, j) => {
+      d.popBusy.delete(k);
+      if (res.error || !res.average || !(res.average[0] > 0)) { d.pop.set(k, null); d.popError = res.message || d.popError; return; }
+      const idx = res.keywords.indexOf(norm(k));
+      d.pop.set(k, idx < 0 ? null : Math.round(res.average[idx] / res.average[0] * 100));
+    });
+    d.redraw && d.redraw();
+    if (res.error === 'busy' || res.error === 'rate_limited') { todo.slice(i + 4).forEach((k) => d.popBusy.delete(k)); d.redraw && d.redraw(); break; }
+  }
+  const more = $('gt-more');
+  if (more) { const left = d.rows.filter((r) => norm(r.keyword) !== seed && !d.pop.has(r.keyword)).length; more.hidden = !left; more.textContent = 'Measure 16 more keywords (' + left + ' left)'; more.disabled = false; }
+  const msg = $('gt-pop-msg'); if (msg) msg.textContent = d.popError ? 'Some keywords could not be measured: ' + d.popError : '';
+}
+function svgEl(tag, attrs) { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; }
+function trendChart(points) {
+  const W = 600, H = 120, n = points.length;
+  const svg = svgEl('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'gt-chart', role: 'img', 'aria-label': 'Search interest over the last 12 months' });
+  if (n < 2) return svg;
+  const xy = points.map((p, i) => [i / (n - 1) * W, H - 6 - p.v / 100 * (H - 12)]);
+  svg.append(svgEl('path', { d: 'M0,' + H + ' L' + xy.map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' L') + ' L' + W + ',' + H + ' Z', class: 'gt-area' }),
+    svgEl('polyline', { points: xy.map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' '), class: 'gt-line' }));
+  return svg;
+}
+function barList(items, label) {
+  return h('ol', { class: 'gt-bars' }, items.map((it) => h('li', null, h('span', { class: 'gt-name', text: it.name }),
+    h('span', { class: 'gt-pop-bar' }, h('i', { style: 'width:' + Math.max(2, it.v) + '%' })), h('b', { text: String(it.v), title: label }))));
+}
+function trendsPanel(d) {
+  const box = h('div', { class: 'seo-card gt-card', 'aria-live': 'polite' }, h('h2', { class: 'psi-h', text: 'Google search interest for "' + d.seed + '"' }), h('p', { class: 'seo-muted', text: 'Loading Google Trends…' }));
+  trends({ mode: 'trends', kw: norm(d.seed), geo: d.trendsGeo || '' }).then((t) => {
+    const where = placeName(d.trendsGeo);
+    d.trendsTop = t.error ? [] : t.related.top.map((x) => x.q);
+    measurePopularity(d, 16);
+    if (t.error) { box.replaceChildren(box.firstChild, h('p', { class: 'seo-warn-line', text: t.message || 'Google Trends is not available right now.' })); return; }
+    const research = (q) => h('button', { type: 'button', class: 'gt-link', text: q, title: 'Research this keyword', onclick: () => { $('kw-seed').value = q; kwForm.requestSubmit(); window.scrollTo({ top: kwForm.getBoundingClientRect().top + scrollY - 90, behavior: 'smooth' }); } });
+    const relList = (list, rising) => list.length ? h('ol', { class: 'gt-rel' }, list.slice(0, 10).map((x) => h('li', null, research(x.q), h('span', { class: 'seo-muted', text: ' ' + (rising ? x.label : x.v) })))) : h('p', { class: 'seo-muted', text: 'Not enough data.' });
+    const more = h('button', { type: 'button', id: 'gt-more', class: 'btn btn-ghost', hidden: true, text: 'Measure 16 more keywords', onclick: () => { more.disabled = true; more.textContent = 'Measuring…'; measurePopularity(d, 16); } });
+    box.replaceChildren(
+      h('h2', { class: 'psi-h', text: 'Google search interest for "' + d.seed + '" (' + where + ')' }),
+      h('ul', { class: 'seo-counts' },
+        h('li', { class: 'c-notice' }, h('b', { text: String(t.average) }), ' / 100 average interest, last 12 months'),
+        t.change == null ? null : h('li', { class: t.change >= 10 ? 'c-good' : t.change <= -10 ? 'c-warning' : 'c-notice' }, h('b', { text: (t.change > 0 ? '+' : '') + t.change + '%' }), ' last 6 months vs the 6 before')),
+      trendChart(t.timeline),
+      h('p', { class: 'seo-muted gt-axis', text: (t.timeline[0] || {}).label + ' – ' + (t.timeline[t.timeline.length - 1] || {}).label }),
+      h('div', { class: 'gt-grid' },
+        h('div', null, h('h3', { class: 'psi-h', text: t.placeType === 'country' ? 'Top countries searching for it' : 'Top regions in ' + where }),
+          t.places.length ? barList(t.places.slice(0, 10), '100 = the place where it is most searched, relative to all searches there') : h('p', { class: 'seo-muted', text: 'Google has not enough data to compare places for this keyword.' })),
+        h('div', null, h('h3', { class: 'psi-h', text: 'Top related searches' }), relList(t.related.top, false)),
+        h('div', null, h('h3', { class: 'psi-h', text: 'Rising related searches' }), relList(t.related.rising, true))),
+      h('p', { class: 'seo-muted', text: 'What these numbers mean: Google Trends scores interest from 0 to 100, where 100 is the busiest week (chart) or the place with the highest share of searches for this keyword (places, adjusted for population of searchers). They are real Google data but relative, not search counts. Rising: % growth over the period; "Breakout" means more than +5000%. The "Google search interest" column in the table compares each keyword with "' + d.seed + '" in the same place.' }),
+      h('div', { class: 'seo-export' }, more, h('a', { class: 'btn btn-ghost', href: t.source.url, target: '_blank', rel: 'noopener', text: 'Open in Google Trends' }), h('span', { id: 'gt-pop-msg', class: 'seo-muted' })));
+    const left = d.rows.filter((r) => norm(r.keyword) !== norm(d.seed) && !(d.pop && d.pop.has(r.keyword)) && !(d.popBusy && d.popBusy.has(r.keyword))).length;
+    more.hidden = !left; more.textContent = 'Measure 16 more keywords (' + left + ' left)';
+  });
+  return box;
 }
 
 let paidReady = false;
@@ -574,6 +666,92 @@ function tranco(domain) {
   return trancoCache.get(domain);
 }
 const trancoText = (t) => !t || t.error ? 'unavailable' : t.listed ? '#' + t.rank.toLocaleString('en') : 'not in top 1M';
+/* ---------------- Domain overview (free, real sources) ---------------- */
+function brandOf(host) {
+  const l = cleanDomain(host).split('.');
+  if (l.length < 2) return l[0];
+  return l.length > 2 && l[l.length - 2].length <= 3 && l[l.length - 1].length === 2 ? l[l.length - 3] : l[l.length - 2];
+}
+async function suggestList(q) {
+  try { const r = await (await fetch(ENDPOINT + '?mode=suggest&engine=google&hl=en&gl=us&q=' + encodeURIComponent(q), { cache: 'no-store' })).json(); return r.suggestions || []; } catch (e) { return []; }
+}
+function competitorsFrom(brand, list) {
+  const stop = /\b(reddit|fees?|review|reviews|which is better|better|cheaper|comparison|price|app|wallet|2\d{3})\b.*$/;
+  const out = new Map();
+  for (const s of list) {
+    const m = s.toLowerCase().match(/\bvs\.? (.+)$/); if (!m) continue;
+    let n = m[1].replace(stop, '').replace(/\bvs\b.*$/, '').trim().split(' ').slice(0, 3).join(' ');
+    if (!n || n === brand || n.startsWith(brand + ' ') || n.length < 2) continue;
+    if (!out.has(n)) out.set(n, s);
+  }
+  return Array.from(out.entries()).map(([name, from]) => ({ name, from }));
+}
+const bucketText = (b) => { const n = +b; return n ? 'Top ' + n.toLocaleString('en') + ' worldwide' : b; };
+function domainPanel(host) {
+  const domain = cleanDomain(host), brand = brandOf(domain);
+  const rankBox = h('div', { class: 'gt-cell' }, h('h3', { class: 'psi-h', text: 'Global rank' }), h('p', { class: 'seo-muted', text: 'Loading…' }));
+  const radarBox = h('div', { class: 'gt-cell' }, h('h3', { class: 'psi-h', text: 'Category and rank by country' }), h('p', { class: 'seo-muted', text: 'Loading…' }));
+  const brandBox = h('div', { class: 'gt-cell' }, h('h3', { class: 'psi-h', text: 'Where people search for "' + brand + '"' }), h('p', { class: 'seo-muted', text: 'Loading…' }));
+  const compBox = h('div', { class: 'gt-cell' }, h('h3', { class: 'psi-h', text: 'Competitors people compare it with' }), h('p', { class: 'seo-muted', text: 'Loading…' }));
+  const kwBox = h('div', { class: 'gt-cell' }, h('h3', { class: 'psi-h', text: 'What people search about "' + brand + '"' }), h('p', { class: 'seo-muted', text: 'Loading…' }));
+  const setBody = (box, ...kids) => box.replaceChildren(box.firstChild, ...kids);
+
+  tranco(domain).then((t) => {
+    if (!t || t.error) return setBody(rankBox, h('p', { class: 'seo-muted', text: 'The Tranco ranking is not available right now.' }));
+    if (!t.listed) return setBody(rankBox, h('p', { class: 'gt-big', text: 'Not in the top 1 million' }), h('p', { class: 'seo-muted', text: 'Tranco lists the 1 million most popular websites; smaller sites are not ranked.' }));
+    const old = (t.history || [])[t.history.length - 1];
+    const diff = old ? old.rank - t.rank : 0;
+    setBody(rankBox, h('p', { class: 'gt-big', text: '#' + t.rank.toLocaleString('en') }),
+      h('p', { class: diff > 0 ? 'seo-ok-line' : diff < 0 ? 'seo-warn-line' : 'seo-muted', text: old && old.date !== t.date ? (diff === 0 ? 'Same as on ' + old.date : (diff > 0 ? 'Up ' : 'Down ') + Math.abs(diff).toLocaleString('en') + ' places since ' + old.date) : '' }),
+      h('p', { class: 'seo-muted', text: 'Tranco research ranking of ' + t.date + ', built from several traffic and DNS lists (lower is more popular).' }));
+  });
+
+  fetch(ENDPOINT + '?mode=radar&domain=' + encodeURIComponent(domain), { cache: 'no-store' }).then((r) => r.json()).catch(() => ({ error: 'network' })).then((d) => {
+    if (d.error === 'not_configured') return setBody(radarBox, h('p', { class: 'seo-muted', text: 'Not available yet: this needs Cloudflare Radar to be connected to the checker.' }));
+    if (d.error) return setBody(radarBox, h('p', { class: 'seo-muted', text: d.message || 'Cloudflare Radar is not available right now.' }));
+    if (!d.listed) return setBody(radarBox, h('p', { class: 'seo-muted', text: 'Cloudflare Radar does not rank this domain yet (it ranks the most visited domains seen by its 1.1.1.1 resolver).' }),
+      d.categories.length ? h('p', null, h('b', { text: 'Category: ' }), d.categories.join(', ')) : null);
+    setBody(radarBox,
+      h('p', null, h('b', { text: 'Category: ' }), d.categories.length ? d.categories.join(', ') : 'not classified'),
+      h('p', null, h('b', { text: 'Worldwide: ' }), d.rank ? '#' + d.rank : d.bucket ? bucketText(d.bucket) : 'not ranked'),
+      d.locations.length ? h('ol', { class: 'gt-rel' }, d.locations.map((l) => h('li', null, h('b', { text: '#' + l.rank.toLocaleString('en') }), ' in ' + l.name))) : h('p', { class: 'seo-muted', text: 'Not in any country top list.' }),
+      h('p', { class: 'seo-muted', text: 'Source: Cloudflare Radar domain ranking' + (d.date ? ', ' + d.date.slice(0, 10) : '') + '. Ranks are by number of visitors\' DNS lookups; "#5 in Kenya" means the 5th most popular domain there.' }));
+  });
+
+  trends({ mode: 'trends', kw: brand, geo: '' }).then((t) => {
+    if (t.error) return setBody(brandBox, h('p', { class: 'seo-muted', text: t.message || 'Google Trends is not available right now.' }));
+    if (!t.places.length) return setBody(brandBox, h('p', { class: 'seo-muted', text: 'Too few Google searches for "' + brand + '" for Google Trends to compare countries.' }));
+    setBody(brandBox, barList(t.places.slice(0, 10), 'Google Trends: 100 = the country where this name takes the largest share of all searches'),
+      h('p', { class: 'seo-muted', text: 'Google Trends, last 12 months, top 10 countries. 100 = the country where "' + brand + '" is the biggest share of all searches. This shows where the name is searched most, not visitor counts; a common word may also match other meanings.' }));
+  });
+
+  Promise.all([suggestList(brand + ' vs'), suggestList(brand + ' vs '), suggestList(brand + ' alternative'), suggestList(brand + ' ')]).then(([a, b, c, all]) => {
+    const comps = competitorsFrom(brand, [...a, ...b, ...c]);
+    const pick = (name) => {
+      const mine = $('free-mine'), comp = $('free-comp'); if (!mine || !comp) return;
+      mine.value = domain; comp.value = name.includes('.') ? name : name.replace(/\s+/g, '') + '.com';
+      comp.focus(); comp.select(); comp.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
+    setBody(compBox, comps.length ? h('ul', { class: 'gt-chips' }, comps.slice(0, 10).map((c) => h('li', null,
+      h('button', { type: 'button', class: 'gt-link', text: c.name, title: 'People search: "' + c.from + '". Click to compare their pages with yours.', onclick: () => pick(c.name) }))))
+      : h('p', { class: 'seo-muted', text: 'Google has no "' + brand + ' vs …" searches yet, so no competitors could be found this way.' }),
+      h('p', { class: 'seo-muted', text: 'From real Google searches in the United States such as "' + brand + ' vs …". Click one to fill in the competitor comparison below, check its address, then press Compare to see the topics they have pages for and you do not.' }));
+    const rest = all.filter((s) => s.toLowerCase() !== brand);
+    setBody(kwBox, rest.length ? h('ol', { class: 'gt-rel' }, rest.slice(0, 10).map((s) => h('li', { text: s }))) : h('p', { class: 'seo-muted', text: 'Google has no searches that start with "' + brand + '" yet.' }),
+      h('p', { class: 'seo-muted', text: 'Google autocomplete for the United States. These are searches people type with the brand name.' }));
+  });
+
+  return h('div', { class: 'seo-card gt-card' },
+    h('h2', { class: 'psi-h', text: 'Domain overview: ' + domain }),
+    h('div', { class: 'gt-grid gt-grid-wide' }, rankBox, radarBox, brandBox, compBox, kwBox),
+    h('details', { class: 'gt-howto' }, h('summary', { text: 'How to use this, and what free data cannot show' }),
+      h('ul', null,
+        h('li', { text: 'Countries: if the countries where people search for you, or rank you, are not the ones you sell to, write pages and ads for your real markets (prices, places, language).' }),
+        h('li', { text: 'Competitors: compare with each one below. Every topic they have a page about and you do not is a keyword you can win with a better page.' }),
+        h('li', { text: 'Brand searches: answer each common question (for example "' + brand + ' fees", "' + brand + ' login") on its own page, so Google sends those searches to you instead of to forums or competitors.' }),
+        h('li', { text: 'Not shown: exact visitor numbers per country, the exact Google position of every keyword, and a competitor\'s full list of ranking keywords. Only the site owner\'s Google Search Console and Analytics have the real numbers; paid tools (Semrush, Ahrefs, Similarweb) sell estimates. We show only real data.' }))));
+}
+
 let freeCtl = null;
 const freeForm = $('free-comp-form');
 if (freeForm) freeForm.addEventListener('submit', async (e) => {
