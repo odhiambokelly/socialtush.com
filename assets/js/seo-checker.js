@@ -712,9 +712,10 @@ function domainPanel(host) {
     if (!d.listed) return setBody(radarBox, h('p', { class: 'seo-muted', text: 'Cloudflare Radar does not rank this domain yet (it ranks the most visited domains seen by its 1.1.1.1 resolver).' }),
       d.categories.length ? h('p', null, h('b', { text: 'Category: ' }), d.categories.join(', ')) : null);
     setBody(radarBox,
-      h('p', null, h('b', { text: 'Category: ' }), d.categories.length ? d.categories.join(', ') : 'not classified'),
-      h('p', null, h('b', { text: 'Worldwide: ' }), d.rank ? '#' + d.rank : d.bucket ? bucketText(d.bucket) : 'not ranked'),
-      d.locations.length ? h('ol', { class: 'gt-rel' }, d.locations.map((l) => h('li', null, h('b', { text: '#' + l.rank.toLocaleString('en') }), ' in ' + l.name))) : h('p', { class: 'seo-muted', text: 'Not in any country top list.' }),
+      h('p', null, h('b', { text: 'Worldwide: ' }), d.rank ? '#' + d.rank : d.bucket ? (d.bucket.startsWith('>') ? 'beyond the top ' + (+d.bucket.slice(1)).toLocaleString('en') : bucketText(d.bucket)) : 'not ranked'),
+      d.categories.length ? h('p', null, h('b', { text: 'Category: ' }), d.categories.join(', ')) : null,
+      d.locations.length ? h('ol', { class: 'gt-rel' }, d.locations.map((l) => h('li', null, h('b', { text: '#' + l.rank.toLocaleString('en') }), ' in ' + l.name)))
+        : h('p', { class: 'seo-muted', text: 'Cloudflare publishes the category and the rank in each country only for the top 100 domains in the world, so they are not available for this one.' }),
       h('p', { class: 'seo-muted', text: 'Source: Cloudflare Radar domain ranking' + (d.date ? ', ' + d.date.slice(0, 10) : '') + '. Ranks are by number of visitors\' DNS lookups; "#5 in Kenya" means the 5th most popular domain there.' }));
   });
 
