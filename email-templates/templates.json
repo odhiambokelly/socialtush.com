@@ -1,0 +1,58 @@
+[
+  {
+    "file": "confirm-signup.html",
+    "subject": "Confirm your SocialTush account",
+    "subject_field": "mailer_subjects_confirmation",
+    "content_field": "mailer_templates_confirmation_content",
+    "enable_field": null
+  },
+  {
+    "file": "reset-password.html",
+    "subject": "Reset your SocialTush password",
+    "subject_field": "mailer_subjects_recovery",
+    "content_field": "mailer_templates_recovery_content",
+    "enable_field": null
+  },
+  {
+    "file": "change-email.html",
+    "subject": "Confirm your new SocialTush email address",
+    "subject_field": "mailer_subjects_email_change",
+    "content_field": "mailer_templates_email_change_content",
+    "enable_field": null
+  },
+  {
+    "file": "magic-link.html",
+    "subject": "Your SocialTush log-in link",
+    "subject_field": "mailer_subjects_magic_link",
+    "content_field": "mailer_templates_magic_link_content",
+    "enable_field": null
+  },
+  {
+    "file": "invite.html",
+    "subject": "You're invited to SocialTush",
+    "subject_field": "mailer_subjects_invite",
+    "content_field": "mailer_templates_invite_content",
+    "enable_field": null
+  },
+  {
+    "file": "reauthentication.html",
+    "subject": "Your SocialTush verification code: {{ .Token }}",
+    "subject_field": "mailer_subjects_reauthentication",
+    "content_field": "mailer_templates_reauthentication_content",
+    "enable_field": null
+  },
+  {
+    "file": "password-changed.html",
+    "subject": "Your SocialTush password was changed",
+    "subject_field": "mailer_subjects_password_changed_notification",
+    "content_field": "mailer_templates_password_changed_notification_content",
+    "enable_field": "mailer_notifications_password_changed_enabled"
+  },
+  {
+    "file": "email-changed.html",
+    "subject": "Your SocialTush email address was changed",
+    "subject_field": "mailer_subjects_email_changed_notification",
+    "content_field": "mailer_templates_email_changed_notification_content",
+    "enable_field": "mailer_notifications_email_changed_enabled"
+  }
+]

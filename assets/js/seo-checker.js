@@ -2,6 +2,7 @@
 import { crawl, DEFAULTS, SEV, linkState, kindLabel, pagesCsv, linksCsv, issuesCsv, issuesPerUrl, normalizeStart, toCsv, ENDPOINT } from './seo-audit.js?v=5';
 import { research, pagesFor, compareTopics, ENGINES } from './seo-keywords.js?v=8';
 import { dfs, parseVolume, parseRanked, parseGap, parseSerp, parseBacklinks, trendOf, fmtN, fmtUsd, COUNTRY_NAMES } from './seo-dfs.js?v=1';
+import { fixListMarkdown, fixListJson, auditSummary } from './seo-fixlist.js?v=1';
 
 const $ = (id) => document.getElementById(id);
 function h(tag, attrs, ...kids) {
@@ -133,6 +134,9 @@ function renderReport(rep) {
   const host = new URL(rep.home).hostname.replace(/[^a-z0-9.-]/gi, '_');
   out.append(h('div', { class: 'seo-export' },
     h('span', { text: 'Download:' }),
+    h('button', { type: 'button', class: 'btn btn-primary', title: 'Every issue with how to fix it and each affected page, ready to give to an AI assistant or developer',
+      onclick: () => download(fixListMarkdown(rep), 'seo-fix-list-' + host + '.md', 'text/markdown;charset=utf-8') }, 'Fix list for AI (.md)'),
+    h('button', { type: 'button', class: 'btn btn-ghost', onclick: () => download(fixListJson(rep), 'seo-fix-list-' + host + '.json', 'application/json;charset=utf-8') }, 'Fix list (JSON)'),
     h('button', { type: 'button', class: 'btn btn-ghost', onclick: () => download(issuesCsv(rep), 'seo-issues-' + host + '.csv') }, 'Issues (CSV)'),
     h('button', { type: 'button', class: 'btn btn-ghost', onclick: () => download(pagesCsv(rep), 'seo-pages-' + host + '.csv') }, 'Pages (CSV)'),
     h('button', { type: 'button', class: 'btn btn-ghost', onclick: () => download(linksCsv(rep), 'all-urls-' + host + '.csv') }, 'All URLs (CSV)'),
@@ -190,9 +194,12 @@ function issueCard(it, rep) {
     h('span', { class: 'seo-issue-t', text: it.title }),
     h('span', { class: 'seo-cat', text: it.category }),
     n ? h('span', { class: 'seo-n', text: String(n) }) : null));
+  const host = new URL(rep.home).hostname.replace(/[^a-z0-9.-]/gi, '_');
   const body = h('div', { class: 'seo-issue-b' },
     h('p', null, h('strong', { text: 'Why it matters: ' }), it.why),
-    h('div', { class: 'seo-fix' }, h('strong', { text: 'How to fix: ' }), h('span', { class: 'seo-pre', text: it.fix })));
+    h('div', { class: 'seo-fix' }, h('strong', { text: 'How to fix: ' }), h('span', { class: 'seo-pre', text: it.fix })),
+    h('p', { class: 'seo-issue-dl' }, h('button', { type: 'button', class: 'btn btn-ghost',
+      onclick: () => download(fixListMarkdown(rep, [it]), 'seo-fix-' + it.id + '-' + host + '.md', 'text/markdown;charset=utf-8') }, 'Download this fix for AI (.md)')));
   if (n) {
     const ul = h('ul', { class: 'seo-urls' });
     let shown = 0;
@@ -308,8 +315,8 @@ function linksView(rep) {
 }
 
 /* --- helpers --- */
-function download(text, name) {
-  const a = h('a', { href: URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' })), download: name });
+function download(text, name, type = 'text/csv;charset=utf-8') {
+  const a = h('a', { href: URL.createObjectURL(new Blob([text], { type })), download: name });
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }

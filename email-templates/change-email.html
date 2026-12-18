@@ -4,82 +4,41 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="x-apple-disable-message-reformatting">
-<meta name="color-scheme" content="light">
+<meta name="color-scheme" content="light only">
+<meta name="supported-color-schemes" content="light">
 <title>Confirm your new email address</title>
+<style>@media (max-width:480px){.st-px{padding:28px 22px 10px !important}.st-wrap{padding:20px 8px !important}}</style>
 </head>
-<body style="margin:0;padding:0;background:#f2f4f7;-webkit-text-size-adjust:100%;">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;">Confirm the new email address for your SocialTush account.</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f2f4f7;">
-<tr><td align="center" style="padding:24px 12px;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;background:#ffffff;border-radius:12px;overflow:hidden;font-family:Arial,Helvetica,sans-serif;color:#1f2937;">
-
-  <!-- Header -->
-  <tr><td align="center" style="background:#151313;padding:28px 24px;">
-    <a href="https://socialtush.com" style="text-decoration:none;"><img src="https://socialtush.com/assets/images/400_640c7883f383c.png" width="88" height="88" alt="SocialTush" style="display:block;border:0;width:88px;height:88px;border-radius:50%;background:#ffffff;"></a>
-    <div style="color:#ffffff;font-size:20px;font-weight:bold;letter-spacing:1px;margin-top:12px;">SocialTush</div>
-    <div style="color:#2eb872;font-size:13px;margin-top:4px;">Moving you closer to your clients</div>
-  </td></tr>
-  <tr><td style="height:4px;background:#2eb872;line-height:4px;font-size:0;">&nbsp;</td></tr>
-
-  <!-- Body -->
-  <tr><td style="padding:36px 36px 12px;">
-    <h1 style="margin:0 0 16px;font-size:24px;line-height:1.3;color:#1f2937;">Confirm your new email address</h1>
-    <p style="margin:0 0 14px;font-size:16px;line-height:1.6;">{{ if .Data.full_name }}Hi {{ .Data.full_name }},{{ else }}Hi there,{{ end }}</p>
-    <p style="margin:0 0 14px;font-size:16px;line-height:1.6;">You asked to change your SocialTush account email from <strong>{{ .Email }}</strong> to <strong>{{ .NewEmail }}</strong>. Click below to confirm the change.</p>
-  </td></tr>
-  <tr><td align="center" style="padding:12px 36px 8px;">
-    <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-      <td align="center" style="border-radius:8px;background:#2eb872;">
-        <a href="{{ .ConfirmationURL }}" style="display:inline-block;padding:15px 34px;font-size:16px;font-weight:bold;color:#ffffff;text-decoration:none;border-radius:8px;">Confirm new email</a>
-      </td>
-    </tr></table>
-  </td></tr>
-  <tr><td style="padding:16px 36px 32px;">
-    <p style="margin:0;font-size:14px;line-height:1.6;color:#6b7280;">If you didn't request this change, ignore this email and contact support@socialtush.com right away.</p>
-    <p style="margin:18px 0 0;font-size:13px;line-height:1.6;color:#6b7280;">Button not working? Copy and paste this link into your browser:<br>
-    <a href="{{ .ConfirmationURL }}" style="color:#23935a;word-break:break-all;">{{ .ConfirmationURL }}</a></p>
-  </td></tr>
-
-  <!-- What we offer -->
-  <tr><td style="padding:28px 36px;background:#f7faf8;border-top:1px solid #e6efe9;">
-    <div style="font-size:15px;font-weight:bold;color:#1f2937;margin-bottom:12px;">What SocialTush offers</div>
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size:14px;line-height:1.5;color:#374151;">
-      <tr>
-        <td width="50%" valign="top" style="padding:4px 8px 4px 0;"><span style="color:#2eb872;">&#10003;</span> Social media marketing</td>
-        <td width="50%" valign="top" style="padding:4px 0;"><span style="color:#2eb872;">&#10003;</span> Search engine optimization (SEO)</td>
-      </tr>
-      <tr>
-        <td valign="top" style="padding:4px 8px 4px 0;"><span style="color:#2eb872;">&#10003;</span> Backlink building</td>
-        <td valign="top" style="padding:4px 0;"><span style="color:#2eb872;">&#10003;</span> Live website building</td>
-      </tr>
-      <tr>
-        <td valign="top" style="padding:4px 8px 4px 0;"><span style="color:#2eb872;">&#10003;</span> Custom logo design</td>
-        <td valign="top" style="padding:4px 0;"><span style="color:#2eb872;">&#10003;</span> Articles &amp; content writing</td>
-      </tr>
-      <tr>
-        <td valign="top" style="padding:4px 8px 4px 0;"><span style="color:#2eb872;">&#10003;</span> Custom email addresses</td>
-        <td valign="top" style="padding:4px 0;"><span style="color:#2eb872;">&#10003;</span> Social media ad consulting</td>
-      </tr>
-    </table>
-    <p style="margin:14px 0 0;font-size:14px;line-height:1.6;color:#374151;">Custom pricing from <strong>$7</strong> to $5,000, based on exactly what you need.</p>
-    <p style="margin:14px 0 0;font-size:14px;">
-      <a href="https://socialtush.com/services" style="color:#23935a;font-weight:bold;text-decoration:none;">Services</a> &nbsp;&middot;&nbsp;
-      <a href="https://socialtush.com/pricing" style="color:#23935a;font-weight:bold;text-decoration:none;">Pricing</a> &nbsp;&middot;&nbsp;
-      <a href="https://socialtush.com/schedule-booking" style="color:#23935a;font-weight:bold;text-decoration:none;">Book a consultation</a>
-    </p>
-  </td></tr>
-
-  <!-- Footer -->
-  <tr><td align="center" style="padding:24px 36px;background:#151313;color:#c7c9cc;font-size:12px;line-height:1.7;">
-    <div style="color:#ffffff;font-weight:bold;font-size:14px;">SocialTush</div>
-    A brand of Kokombo Fast &middot; 20 Nyangweso, Homa Bay 40311, Kenya<br>
-    <a href="tel:+254727424569" style="color:#2eb872;text-decoration:none;">+254-727424569</a> &middot;
-    <a href="mailto:support@socialtush.com" style="color:#2eb872;text-decoration:none;">support@socialtush.com</a><br>
-    <a href="https://socialtush.com/terms-and-conditions" style="color:#c7c9cc;">Terms</a> &middot; <a href="https://socialtush.com/refund-policy" style="color:#c7c9cc;">Refund Policy</a><br>
-    <span style="color:#8b8f94;">This email was sent to {{ .Email }} because of activity on your SocialTush account.</span>
-  </td></tr>
-
-</table>
+<body style="margin:0;padding:0;background:#f4f8f7;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%;">
+<div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;mso-hide:all;">Confirm the new email address for your SocialTush account.&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f4f8f7" style="background:#f4f8f7;">
+<tr><td class="st-wrap" align="center" style="padding:32px 12px;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;">
+    <tr><td align="left" style="padding:0 6px 18px;">
+      <a href="https://socialtush.com" target="_blank" style="text-decoration:none;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:19px;font-weight:800;color:#14201f;">
+        <img src="https://socialtush.com/assets/images/400_640c7883f383c.png" width="36" height="36" alt="" style="display:inline-block;vertical-align:middle;border:0;width:36px;height:36px;border-radius:50%;margin-right:8px;">SocialTush</a>
+    </td></tr>
+    <tr><td bgcolor="#ffffff" style="background:#ffffff;border:1px solid #e2ebe8;border-radius:20px;overflow:hidden;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+        <tr><td style="height:5px;line-height:5px;font-size:0;background:#0b7f7c;border-radius:20px 20px 0 0;">&nbsp;</td></tr>
+        <tr><td class="st-px" style="padding:34px 36px 14px;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 18px;"><tr>
+            <td align="center" valign="middle" width="52" height="52" bgcolor="#e3f4f1" style="width:52px;height:52px;background:#e3f4f1;border-radius:50%;font-size:24px;line-height:52px;color:#0b7f7c;">&#8644;</td>
+          </tr></table>
+          <h1 style="margin:0 0 18px;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:24px;line-height:1.3;font-weight:800;color:#14201f;">Confirm your new email address</h1>
+          <p style="margin:0 0 16px;font-size:16px;line-height:1.65;color:#3d4b4a;">{{ if .Data.full_name }}Hi {{ .Data.full_name }},{{ else }}Hi there,{{ end }}</p><p style="margin:0 0 16px;font-size:16px;line-height:1.65;color:#3d4b4a;">You asked to change the email address on your SocialTush account from <strong>{{ .Email }}</strong> to <strong>{{ .NewEmail }}</strong>. Confirm the change below.</p><table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px;"><tr>
+  <td align="center" bgcolor="#0b7f7c" style="border-radius:999px;background:#0b7f7c;">
+    <a href="{{ .ConfirmationURL }}" target="_blank" style="display:inline-block;padding:15px 34px;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;font-weight:700;line-height:1;color:#ffffff;text-decoration:none;border-radius:999px;">Confirm new email</a>
+  </td></tr></table><p style="margin:0 0 8px;font-size:13px;line-height:1.6;color:#6a7877;">Button not working? Copy this link into your browser:</p><p style="margin:0 0 20px;font-size:12px;line-height:1.5;word-break:break-all;"><a href="{{ .ConfirmationURL }}" style="color:#0b7f7c;">{{ .ConfirmationURL }}</a></p><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 8px;"><tr><td style="background:#fff7e6;border:1px solid #f3d9a4;border-radius:12px;padding:14px 16px;font-size:14px;line-height:1.6;color:#3d4b4a;">If you didn't ask for this change, ignore this email and your address stays the same.</td></tr></table>
+        </td></tr>
+      </table>
+    </td></tr>
+    <tr><td align="center" style="padding:22px 18px 0;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.7;color:#6a7877;">
+      SocialTush &middot; Digital marketing for growing businesses &middot; Homa Bay, Kenya<br>
+      <a href="mailto:support@socialtush.com" style="color:#6a7877;">support@socialtush.com</a> &middot; <a href="tel:+254727424569" style="color:#6a7877;">+254 727 424 569</a> &middot; <a href="https://socialtush.com" style="color:#6a7877;">socialtush.com</a><br>
+      You received this email because of activity on your SocialTush account.
+    </td></tr>
+  </table>
 </td></tr>
 </table>
 </body>
