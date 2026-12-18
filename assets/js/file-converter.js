@@ -9,7 +9,10 @@
   var go = $('fc-go'), stopBtn = $('fc-stop'), zipBtn = $('fc-zip'), packSel = $('fc-pack'), allSel = $('fc-all'), status = $('fc-status'), summary = $('fc-summary');
   var search = $('fc-search'), sugg = $('fc-sugg'), hint = $('fc-hint'), dlList = $('fc-downloads'), dlBox = $('fc-dl-box'), recentBox = $('fc-recent');
   var items = [], busy = false, stopped = false, uid = 0, combined = null;
+  // ?from=png&to=jpg (old links) or #from=png&to=jpg (one crawlable address for search engines)
   var qs = new URLSearchParams(location.search);
+  if (!qs.get('from') && /from=/.test(location.hash)) qs = new URLSearchParams(location.hash.slice(1));
+  window.addEventListener('hashchange', function () { if (/from=/.test(location.hash)) location.reload(); });
   var pageFrom = app.getAttribute('data-from') || (qs.get('from') || '').toLowerCase(), pageTo = app.getAttribute('data-to') || '';
   if (pageFrom && !FC.ROUTES[pageFrom]) pageFrom = '';
   var wantTo = pageTo || (qs.get('to') || '').toLowerCase();

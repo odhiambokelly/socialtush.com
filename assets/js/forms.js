@@ -55,6 +55,7 @@
 
     // prefill from the URL (?service=...) and the logged-in account
     var params = new URLSearchParams(location.search);
+    if (!params.get('service') && /service=/.test(location.hash)) params = new URLSearchParams(location.hash.slice(1));
     var svc = form.querySelector('[name=service]');
     if (svc && params.get('service')) {
       var want = params.get('service').toLowerCase();

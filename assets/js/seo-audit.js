@@ -34,6 +34,8 @@ async function remote(url, mode, signal) {
       if (attempt < 2) { await sleep(800 * (attempt + 1)); continue; }
       throw new ServiceError('The SEO checking service returned an unexpected answer (HTTP ' + r.status + ').');
     }
+    // one slow answer is common on busy hosts: try a timed-out page once more before reporting it
+    if (d.error === 'timeout' && attempt < 1) { await sleep(1500); continue; }
     if (r.status >= 400 && d.error !== 'invalid') throw new ServiceError(d.message || 'The SEO checking service refused the request.');
     return d;
   }
