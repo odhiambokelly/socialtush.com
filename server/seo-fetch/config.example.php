@@ -1,7 +1,12 @@
 <?php
-// Copy to config.php next to fetch.php on the server (never commit config.php).
-// psi_key: a Google Cloud API key with "PageSpeed Insights API" enabled,
-// restricted to that API. Create it at https://console.cloud.google.com/apis/credentials
+// Copy to config.php next to fetch.php and dfs.php on the server. Never commit config.php.
 return [
+    // Google Cloud API key with only the "PageSpeed Insights API" enabled.
     'psi_key' => '',
+    // DataForSEO API login and API password (dashboard > API Access; not the account password).
+    'dfs_login' => '',
+    'dfs_password' => '',
+    // Spending caps in US dollars per UTC day: whole site, and each visitor.
+    'dfs_daily_budget_usd' => 1.00,
+    'dfs_visitor_budget_usd' => 0.25,
 ];

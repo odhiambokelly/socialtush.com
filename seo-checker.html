@@ -29,7 +29,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/css/home.css?v=9">
-<link rel="stylesheet" href="assets/css/seo-checker.css?v=4">
+<link rel="stylesheet" href="assets/css/seo-checker.css?v=5">
 <script>document.documentElement.classList.add('js');</script>
 </head>
 <body>
@@ -126,6 +126,42 @@
     <div id="kw-progress" class="seo-progress" hidden aria-live="polite"></div>
   </div>
   <div id="kw-result"></div>
+</div></section>
+
+<section style="padding:8px 0 56px" aria-labelledby="pro-title"><div class="wrap">
+  <div class="f-card seo-form-card">
+    <h2 id="pro-title" style="font-size:1.4rem;margin-bottom:.3rem">Competitors, rankings &amp; backlinks</h2>
+    <p style="margin:0 0 1rem;color:var(--muted)">Powered by DataForSEO data. Numbers such as search volume, estimated visits and domain rank are third-party estimates and are labelled as such. Free with a daily limit.</p>
+    <form id="pro-comp-form" class="pro-form" novalidate>
+      <h3>Competitor keywords &amp; keyword gap</h3>
+      <div class="pro-grid">
+        <label>Competitor domain<input id="pro-comp" type="text" autocomplete="off" spellcheck="false" maxlength="253" placeholder="competitor.com"></label>
+        <label>Your domain (optional, for the gap)<input id="pro-mine" type="text" autocomplete="off" spellcheck="false" maxlength="253" placeholder="yoursite.com"></label>
+        <label>Country<select id="pro-comp-loc"><option>Kenya</option><option>Uganda</option><option>Tanzania</option><option>Rwanda</option><option>Nigeria</option><option>Ghana</option><option>South Africa</option><option>Egypt</option><option>United States</option><option>United Kingdom</option><option>Canada</option><option>Australia</option><option>India</option><option>Pakistan</option><option>United Arab Emirates</option><option>Germany</option><option>France</option><option>Spain</option><option>Brazil</option></select></label>
+        <button id="pro-comp-go" class="btn btn-primary" type="submit">Analyse competitor</button>
+      </div>
+      <div id="pro-comp-out" aria-live="polite"></div>
+    </form>
+    <form id="pro-rank-form" class="pro-form" novalidate>
+      <h3>Google rank check</h3>
+      <div class="pro-grid">
+        <label>Keyword<input id="pro-rank-kw" type="text" autocomplete="off" maxlength="80" placeholder="seo services nairobi"></label>
+        <label>Your domain<input id="pro-rank-dom" type="text" autocomplete="off" spellcheck="false" maxlength="253" placeholder="yoursite.com"></label>
+        <label>Country<select id="pro-rank-loc"><option>Kenya</option><option>Uganda</option><option>Tanzania</option><option>Rwanda</option><option>Nigeria</option><option>Ghana</option><option>South Africa</option><option>Egypt</option><option>United States</option><option>United Kingdom</option><option>Canada</option><option>Australia</option><option>India</option><option>Pakistan</option><option>United Arab Emirates</option><option>Germany</option><option>France</option><option>Spain</option><option>Brazil</option></select></label>
+        <label>Device<select id="pro-rank-dev"><option value="mobile">Mobile</option><option value="desktop">Desktop</option></select></label>
+        <button id="pro-rank-go" class="btn btn-primary" type="submit">Check ranking</button>
+      </div>
+      <div id="pro-rank-out" aria-live="polite"></div>
+    </form>
+    <form id="pro-bl-form" class="pro-form" novalidate>
+      <h3>Backlinks</h3>
+      <div class="pro-grid">
+        <label>Domain<input id="pro-bl-dom" type="text" autocomplete="off" spellcheck="false" maxlength="253" placeholder="yoursite.com"></label>
+        <button id="pro-bl-go" class="btn btn-primary" type="submit">Show backlinks</button>
+      </div>
+      <div id="pro-bl-out" aria-live="polite"></div>
+    </form>
+  </div>
 </div></section>
 
 <section class="alt"><div class="wrap prose">
@@ -238,7 +274,7 @@
 })();
 </script>
 <script src="assets/js/auth-config.js?v=2"></script>
-<script type="module" src="assets/js/seo-checker.js?v=4"></script>
+<script type="module" src="assets/js/seo-checker.js?v=5"></script>
 <script src="assets/js/auth-nav.js?v=2"></script>
 <script src="/assets/js/falling-stars.js?v=1" defer></script>
 </body>

@@ -99,3 +99,11 @@
 .kw-opts select { font: inherit; padding: .4rem .55rem; border: 1px solid #cfdcd8; border-radius: 8px; background: #fff; margin-left: .3rem; }
 .seo-filter select, .seo-filter input { max-width: 100%; min-width: 0; }
 .seo-filter select { text-overflow: ellipsis; }
+
+.pro-form { border-top: 1px solid var(--line); padding-top: 1rem; margin-top: 1rem; }
+.pro-form h3 { font-size: 1.05rem; margin: 0 0 .6rem; }
+.pro-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: .7rem; align-items: end; }
+.pro-grid label { display: flex; flex-direction: column; gap: .3rem; font-size: .9rem; }
+.pro-grid input, .pro-grid select { font: inherit; padding: .55rem .7rem; border: 1px solid #cfdcd8; border-radius: 8px; background: #fff; min-width: 0; }
+.seo-table td.num { text-align: right; white-space: nowrap; }
+.seo-inline { display: inline-flex; gap: .5rem; align-items: center; flex-wrap: wrap; }

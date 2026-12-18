@@ -1,6 +1,7 @@
 /* SocialTush SEO checker: page UI. All text from crawled sites is inserted with textContent, never as HTML. */
 import { crawl, DEFAULTS, SEV, linkState, kindLabel, pagesCsv, linksCsv, issuesCsv, issuesPerUrl, normalizeStart, toCsv, ENDPOINT } from './seo-audit.js?v=4';
 import { research, pagesFor } from './seo-keywords.js?v=2';
+import { dfs, parseVolume, parseRanked, parseGap, parseSerp, parseBacklinks, trendOf, fmtN, fmtUsd, COUNTRY_NAMES } from './seo-dfs.js?v=1';
 
 const $ = (id) => document.getElementById(id);
 function h(tag, attrs, ...kids) {
@@ -405,6 +406,9 @@ function kwView(d) {
   const typeSel = sel('type', [['', 'All types'], ['question', 'Questions'], ['local', 'Local / place'], ['long', 'Long-tail (4+ words)'], ...(site ? [['gap', 'No page on your site'], ['cannibal', 'Several of your pages compete']] : [])]);
   const clusterSel = sel('cluster', [['', 'All topics'], ...d.clusters.map((c) => [c.name, c.name + ' (' + c.keywords.length + ')'])]);
   const inCluster = new Map(); d.clusters.forEach((c) => c.keywords.forEach((k) => inCluster.set(k, c.name)));
+  const M = d.metrics || null;
+  const m = (r) => (M ? M.get(r.keyword) : null) || {};
+  if (M) d.rows.sort((a, b) => (m(b).volume || -1) - (m(a).volume || -1));
   const tbody = h('tbody'); const cap = h('caption');
   const draw = () => {
     const f = q.value.trim().toLowerCase();
@@ -414,23 +418,118 @@ function kwView(d) {
     tbody.replaceChildren(...rows.map((r) => h('tr', null, h('td', { text: r.keyword }), h('td', { text: INTENT[r.intent] }),
       h('td', { text: [r.question ? 'Question' : null, r.place ? 'Place: ' + r.place : null, r.words >= 4 ? 'Long-tail' : null].filter(Boolean).join(', ') || '–' }),
       h('td', { text: inCluster.get(r.keyword) || '' }),
+      ...(M ? [h('td', { class: 'num', text: fmtN(m(r).volume) }), h('td', { class: 'num', text: fmtUsd(m(r).cpc) }),
+        h('td', { class: 'num', text: m(r).difficulty == null ? '–' : String(m(r).difficulty) }),
+        h('td', { class: 'num', text: (() => { const t = trendOf(m(r).monthly); return t == null ? '–' : (t > 0 ? '+' : '') + t + '%'; })() })] : []),
       site ? h('td', null, r.pages.length ? (r.pages.length > 1 ? h('span', { class: 'seo-warn-line', text: r.pages.length + ' pages compete: ' }) : null) : h('span', { class: 'seo-muted', text: 'No page yet' }),
         ...r.pages.slice(0, 3).map((u) => h('div', null, extLink(u, u.replace(/^https?:\/\/[^/]+/, '') || '/')))) : null)));
   };
   [q].forEach((el) => el.addEventListener('input', draw)); [intentSel, typeSel, clusterSel].forEach((el) => el.addEventListener('change', draw));
   draw();
-  const csv = () => download(toCsv([['Keyword', 'Intent (rule-based)', 'Question', 'Place', 'Words', 'Topic', 'Found by searching', ...(site ? ['Your pages'] : [])],
-    ...d.rows.map((r) => [r.keyword, INTENT[r.intent], r.question ? 'yes' : '', r.place || '', r.words, inCluster.get(r.keyword) || '', r.from, ...(site ? [r.pages.join(' ')] : [])])]), 'keywords-' + d.seed.replace(/[^\w]+/g, '-') + '.csv');
+  const csv = () => download(toCsv([['Keyword', 'Intent (rule-based)', 'Question', 'Place', 'Words', 'Topic', 'Found by searching',
+    ...(M ? ['Monthly searches (DataForSEO)', 'CPC USD', 'Competition', 'Keyword difficulty', 'Intent (DataForSEO)'] : []), ...(site ? ['Your pages'] : [])],
+    ...d.rows.map((r) => [r.keyword, INTENT[r.intent], r.question ? 'yes' : '', r.place || '', r.words, inCluster.get(r.keyword) || '', r.from,
+      ...(M ? [m(r).volume ?? '', m(r).cpc ?? '', m(r).competitionLevel || '', m(r).difficulty ?? '', m(r).intent || ''] : []), ...(site ? [r.pages.join(' ')] : [])])]), 'keywords-' + d.seed.replace(/[^\w]+/g, '-') + '.csv');
   return h('div', { class: 'seo-card' },
     h('h2', { class: 'psi-h', text: d.rows.length + ' keywords for "' + d.seed + '"' }),
     h('p', { class: 'seo-muted', text: 'Source: Google autocomplete' + (d.gl ? ', country ' + d.gl.toUpperCase() : '') + ', language ' + d.hl + ', ' + d.queries + ' lookups' + (d.failed ? ' (' + d.failed + ' failed)' : '') + ', ' + new Date(d.fetchedAt).toLocaleString() + '. These are real searches people make. Search volume, difficulty and cost per click are not shown: they need a paid data provider, and we do not guess them. Intent and topics are rule-based labels.' }),
     h('ul', { class: 'seo-counts' }, Object.entries(INTENT).filter(([k]) => counts[k]).map(([k, t]) => h('li', { class: 'c-notice' }, h('b', { text: String(counts[k]) }), ' ' + t))),
     site ? h('p', { class: cannibal.length ? 'seo-warn-line' : 'seo-muted', text: 'Compared with the audit of ' + site + ': ' + covered + ' keywords have one matching page, ' + (d.rows.length - covered - cannibal.length) + ' have no page yet' + (cannibal.length ? ', and ' + cannibal.length + ' are targeted by several pages at once (possible keyword cannibalisation).' : '.') })
       : h('p', { class: 'seo-muted', text: 'Tip: run a website audit above first, then search again to see which keywords your pages already target and where you have gaps.' }),
-    h('div', { class: 'seo-export' }, h('button', { type: 'button', class: 'btn btn-ghost', text: 'Download keywords CSV', onclick: csv })),
+    h('div', { class: 'seo-export' }, h('button', { type: 'button', class: 'btn btn-ghost', text: 'Download keywords CSV', onclick: csv }), M ? null : volumeButton(d)),
+    M ? h('p', { class: 'seo-muted', text: 'Monthly searches, CPC, difficulty and trend: DataForSEO estimates from Google Ads and its own index for ' + d.metricsInfo.location + ' (' + d.metricsInfo.matched + ' of ' + d.metricsInfo.asked + ' keywords had data; "–" means no data, not zero). Difficulty is 0–100.' }) : null,
     h('div', { class: 'seo-filter' }, q, intentSel, typeSel, clusterSel),
     h('div', { class: 'fc-table-wrap' }, h('table', { class: 'fc-table seo-table' }, cap,
-      h('thead', null, h('tr', null, ['Keyword', 'Intent', 'Type', 'Topic', ...(site ? ['Your page'] : [])].map((t) => h('th', { scope: 'col', text: t })))), tbody)));
+      h('thead', null, h('tr', null, ['Keyword', 'Intent', 'Type', 'Topic', ...(M ? ['Monthly searches', 'CPC', 'Difficulty', '3-month trend'] : []), ...(site ? ['Your page'] : [])].map((t) => h('th', { scope: 'col', text: t })))), tbody)));
 }
+
+function volumeButton(d) {
+  const loc = COUNTRY_NAMES[d.gl];
+  const b = h('button', { type: 'button', class: 'btn btn-primary', text: loc ? 'Add monthly searches, CPC & difficulty' : 'Pick a country to add search volumes' });
+  if (!loc) { b.disabled = true; return b; }
+  const note = h('span', { class: 'seo-muted', 'aria-live': 'polite' });
+  b.addEventListener('click', async () => {
+    b.disabled = true; note.textContent = 'Getting data from DataForSEO…';
+    const asked = d.rows.slice(0, 300).map((r) => r.keyword).filter((k) => k.length <= 80 && k.split(' ').length <= 10);
+    try {
+      const res = await dfs('volume', { keywords: asked, location: loc, language: d.hl });
+      d.metrics = parseVolume(res);
+      d.metricsInfo = { location: loc, asked: asked.length, matched: Array.from(d.metrics.values()).filter((x) => x.volume != null).length };
+      $('kw-result').replaceChildren(kwView(d));
+    } catch (e) { note.textContent = e.message; b.disabled = false; }
+  });
+  return h('span', { class: 'seo-inline' }, b, ' ', note);
+}
+
+/* ---------------- Competitors, rank check, backlinks (DataForSEO) ---------------- */
+function proBox(id) { return $(id); }
+function busy(btn, on, label) { btn.disabled = on; if (label) btn.textContent = label; }
+function table(cols, rows, caption) {
+  return h('div', { class: 'fc-table-wrap' }, h('table', { class: 'fc-table seo-table' }, caption ? h('caption', { text: caption }) : null,
+    h('thead', null, h('tr', null, cols.map((c) => h('th', { scope: 'col', text: c })))), h('tbody', null, rows.map((r) => h('tr', null, r.map((c) => h('td', null, c)))))));
+}
+const srcLine = (res, extra) => h('p', { class: 'seo-muted', text: 'Source: DataForSEO' + (extra ? ' (' + extra + ')' : '') + ', ' + res.location + (res.fetchedAt ? ', ' + new Date(res.fetchedAt).toLocaleString() : '') + (res.cached ? ', saved result' : '') + '. Third-party estimates, not Google Search Console data.' });
+const errBox = (e) => h('p', { class: 'seo-warn-line', text: e.message });
+const cleanDomain = (v) => v.trim().toLowerCase().replace(/^[a-z]+:\/\//, '').replace(/[/?#].*$/, '').replace(/^www\./, '');
+const proForm = $('pro-comp-form');
+if (proForm) {
+  proForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = $('pro-comp-go'), out = $('pro-comp-out'), comp = cleanDomain($('pro-comp').value), mine = cleanDomain($('pro-mine').value), loc = $('pro-comp-loc').value;
+    if (!comp) { out.replaceChildren(errBox(new Error('Enter a competitor domain.'))); return; }
+    busy(btn, true, 'Loading…'); out.replaceChildren(h('p', { class: 'seo-muted', text: 'Getting ' + comp + '\'s Google rankings…' }));
+    try {
+      const res = await dfs('ranked', { domain: comp, location: loc, language: 'en' });
+      const R = parseRanked(res);
+      const parts = [h('h3', { class: 'psi-h', text: comp + ' ranks for ' + fmtN(R.total) + ' keywords in ' + loc }),
+        h('dl', { class: 'seo-stats' }, stat('Top 3 positions', fmtN(R.metrics.top3)), stat('Top 10 positions', fmtN(R.metrics.top10)), stat('Estimated monthly visits', fmtN(R.metrics.etv == null ? null : Math.round(R.metrics.etv)))),
+        table(['Keyword', 'Position', 'Monthly searches', 'CPC', 'Page'], R.rows.map((r) => [r.keyword, String(r.position ?? '–'), fmtN(r.volume), fmtUsd(r.cpc), r.url ? extLink(r.url, r.url.replace(/^https?:\/\/[^/]+/, '') || '/') : '']), 'Top ' + R.rows.length + ' by search volume'),
+        srcLine(res, 'organic rankings, estimated visits')];
+      if (mine) {
+        const g = parseGap(await dfs('gap', { domain: mine, competitor: comp, location: loc, language: 'en' }));
+        parts.push(h('h3', { class: 'psi-h', text: 'Keyword gap: ' + fmtN(g.total) + ' keywords where ' + comp + ' ranks and ' + mine + ' does not' }),
+          table(['Keyword', 'Monthly searches', 'CPC', comp + ' position', 'Their page'], g.rows.map((r) => [r.keyword, fmtN(r.volume), fmtUsd(r.cpc), String(r.competitorPosition ?? '–'), r.competitorUrl ? extLink(r.competitorUrl, r.competitorUrl.replace(/^https?:\/\/[^/]+/, '') || '/') : '']), 'Biggest opportunities first'));
+      }
+      out.replaceChildren(...parts);
+    } catch (x) { out.replaceChildren(errBox(x)); }
+    busy(btn, false, 'Analyse competitor');
+  });
+  $('pro-rank-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = $('pro-rank-go'), out = $('pro-rank-out'), kw = $('pro-rank-kw').value.trim(), dom = cleanDomain($('pro-rank-dom').value), loc = $('pro-rank-loc').value, dev = $('pro-rank-dev').value;
+    if (!kw || !dom) { out.replaceChildren(errBox(new Error('Enter a keyword and your domain.'))); return; }
+    busy(btn, true, 'Checking…'); out.replaceChildren(h('p', { class: 'seo-muted', text: 'Searching Google (' + loc + ', ' + dev + ') for "' + kw + '"…' }));
+    try {
+      const res = await dfs('serp', { keyword: kw, domain: dom, location: loc, language: 'en', device: dev });
+      const S = parseSerp(res, dom);
+      out.replaceChildren(
+        h('p', { class: S.position ? 'seo-ok-line' : 'seo-warn-line', text: S.position ? dom + ' is #' + S.position + ' in the organic results' + (S.absolute && S.absolute !== S.position ? ' (#' + S.absolute + ' counting ads, maps and other boxes)' : '') + '.' : dom + ' is not in the top 100 organic results.' }),
+        S.url ? h('p', null, 'Ranking page: ', extLink(S.url)) : null,
+        S.features.length ? h('p', { class: 'seo-muted', text: 'Search features on this page: ' + S.features.map((f) => f.replace(/_/g, ' ')).join(', ') + (S.features.includes('featured_snippet') ? (S.snippetOwned ? ' (you own the featured snippet)' : ' (the featured snippet belongs to someone else)') : '') + '.' }) : null,
+        table(['#', 'Site', 'Title'], S.top.map((t) => [String(t.position), hostMatchesUi(t.domain, dom) ? h('b', { text: t.domain }) : t.domain, t.url ? extLink(t.url, t.title || t.url) : t.title]), 'Top 10 organic results'),
+        srcLine(res, 'live Google results'));
+    } catch (x) { out.replaceChildren(errBox(x)); }
+    busy(btn, false, 'Check ranking');
+  });
+  $('pro-bl-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = $('pro-bl-go'), out = $('pro-bl-out'), dom = cleanDomain($('pro-bl-dom').value);
+    if (!dom) { out.replaceChildren(errBox(new Error('Enter a domain.'))); return; }
+    busy(btn, true, 'Loading…'); out.replaceChildren(h('p', { class: 'seo-muted', text: 'Getting backlinks for ' + dom + '…' }));
+    try {
+      const res = await dfs('backlinks', { domain: dom });
+      const B = parseBacklinks(res), s = B.summary;
+      out.replaceChildren(
+        h('dl', { class: 'seo-stats' }, stat('Backlinks', fmtN(s.backlinks)), stat('Referring domains', fmtN(s.referringDomains)), stat('Nofollow domains', fmtN(s.nofollowDomains)),
+          stat('Referring IPs', fmtN(s.referringIps)), stat('Broken backlinks', fmtN(s.brokenBacklinks)), stat('Domain rank (0–100)', s.rank == null ? '–' : String(s.rank)), stat('Spam score', s.spamScore == null ? '–' : s.spamScore + '%')),
+        s.brokenBacklinks ? h('p', { class: 'seo-warn-line', text: s.brokenBacklinks + ' links from other sites point to pages that no longer work on ' + dom + '. Redirect those pages (301) to win the links back.' }) : null,
+        table(['Referring domain', 'Rank', 'Backlinks', 'Spam score', 'First seen'], B.domains.map((r) => [r.domain, String(r.rank ?? '–'), fmtN(r.backlinks), r.spam == null ? '–' : r.spam + '%', r.firstSeen ? r.firstSeen.slice(0, 10) : '–']), 'Strongest ' + B.domains.length + ' referring domains'),
+        table(['Anchor text', 'Backlinks', 'Domains'], B.anchors.map((a) => [a.anchor || '(no text / image)', fmtN(a.backlinks), fmtN(a.domains)]), 'Most used anchor texts'),
+        h('p', { class: 'seo-muted', text: 'Source: DataForSEO Backlinks index' + (res.fetchedAt ? ', ' + new Date(res.fetchedAt).toLocaleString() : '') + (res.cached ? ', saved result' : '') + '. Rank and spam score are DataForSEO metrics, not Google\'s.' }));
+    } catch (x) { out.replaceChildren(errBox(x)); }
+    busy(btn, false, 'Show backlinks');
+  });
+}
+function hostMatchesUi(host, dom) { host = String(host || '').replace(/^www\./, ''); return host === dom || host.endsWith('.' + dom); }
 
 window.SEOCheckerUI = { get report() { return report; }, get keywords() { return kwData; } };
