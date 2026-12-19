@@ -282,6 +282,32 @@ tool(slug='url-extractor', key='url-extractor', cat='links', name='URL & Sitemap
      faqs=[('Where does it look for sitemaps?', 'In the Sitemap lines of robots.txt, then /sitemap.xml.'), ('Are duplicate links removed?', 'Yes, and #fragments are stripped.'), ('Can it crawl the whole site?', 'For a full crawl use the Website SEO Checker or the sitemap generator.'), ('What can I do with the list?', 'Check status codes in bulk, compare with your sitemap or plan redirects for a migration.')],
      related=['bulk-url-status-checker', 'link-analyzer', 'sitemap-validator', 'sitemap-generator'])
 
+
+SHORT = {
+    'meta-tag-checker': 'Meta Title & Description Checker, SERP Preview',
+    'keyword-density-checker': 'Keyword Density Checker: 1, 2 & 3-Word Phrases',
+    'keyword-combination-generator': 'Free Keyword Combination Generator',
+    'keyword-clustering-tool': 'Free Keyword Clustering Tool by Topic',
+    'redirect-checker': 'Redirect Checker: 301, 302 & Redirect Chains',
+    'canonical-checker': 'Canonical Tag Checker: rel=canonical Validator',
+    'robots-txt-tester': 'Robots.txt Tester & Validator for Googlebot',
+    'sitemap-generator': 'Free XML Sitemap Generator (Up to 500 Pages)',
+    'schema-generator': 'Free Schema Markup Generator (JSON-LD)',
+    'schema-validator': 'Free Schema Markup Validator for JSON-LD',
+    'favicon-checker': 'Favicon Checker: Google, Apple & Manifest Icons',
+    'image-seo-checker': 'Image SEO Checker: Alt Text, Size & Format',
+    'ssl-checker': 'SSL Certificate Checker: Expiry & HTTPS',
+    'mobile-seo-test': 'Free Mobile SEO Test with Phone Preview',
+    'page-speed-test': 'Page Speed Test: Core Web Vitals & Lighthouse',
+    'link-analyzer': 'Link Analyzer: Internal, External & Nofollow',
+    'hreflang-checker': 'Hreflang Checker: Codes & Return Links',
+    'utm-builder': 'Free UTM Builder for Google Analytics 4',
+    'readability-checker': 'Readability Checker: Flesch & Grade Level',
+    'content-similarity-checker': 'Content Similarity Checker: Compare 2 Texts',
+    'url-extractor': 'URL Extractor: All Links From a Page or Sitemap',
+}
+for t in T:
+    if t['slug'] in SHORT: t['title'] = SHORT[t['slug']]
 BY = {t['slug']: t for t in T}
 ALL_NAMES = {**{t['slug']: t['name'] for t in T}, 'seo-checker': 'Website SEO Checker', 'word-counter': 'Word Counter', 'image-compressor': 'Image Compressor', 'qr-code-generator': 'QR Code Generator'}
 
@@ -363,7 +389,7 @@ def tool_page(t):
   <ul class="stt-related">{rel}<li><a href="seo-tools">All free SEO tools</a></li></ul>
 </div></section>
 
-</main>''' + FOOTER + f'''<script type="module" src="assets/js/seo-tools.js?v=4"></script>
+</main>''' + FOOTER + f'''<script type="module" src="assets/js/seo-tools.js?v=6"></script>
 <script src="assets/js/auth-nav.js?v=3"></script>
 <script src="/assets/js/falling-stars.js?v=2" defer></script>
 </body>
@@ -374,7 +400,7 @@ def hub_page():
     url = SITE + 'seo-tools'
     items = [dict(slug=t['slug'], href=t['slug'], cat=t['cat'], name=t['name'], blurb=t['desc'].split('. ')[0].rstrip('.') + '.') for t in T]
     items += [dict(slug=e['slug'], href=e.get('href', e['slug']), cat=e['cat'], name=e['name'], blurb=e['blurb']) for e in EXISTING]
-    title = 'Free SEO Tools: 28 Checkers, Generators & Validators'
+    title = 'Free SEO Tools: 28 Checkers & Generators'
     desc = 'Free SEO tools with no sign-up: site audit, broken links, meta tags, keyword density, redirects, robots.txt, sitemaps, schema, SSL, page speed and more.'
     ld = {'@context': 'https://schema.org', '@graph': [
         {'@type': 'CollectionPage', 'name': 'Free SEO Tools', 'url': url, 'description': desc, 'publisher': {'@type': 'Organization', 'name': 'SocialTush', 'url': SITE}},
@@ -430,7 +456,7 @@ def hub_page():
 
 # ------------------------------------------------------------------ write
 for t in T:
-    assert len(t['title'] + ' | SocialTush') <= 75, t['slug']
+    assert len(t['title'] + ' | SocialTush') <= 60, (t['slug'], len(t['title']) + 13)
     assert 110 <= len(t['desc']) <= 165, (t['slug'], len(t['desc']))
     for s in t['related']: assert s in ALL_NAMES, s
     (ROOT / (t['slug'] + '.html')).write_text(tool_page(t), encoding='utf-8')

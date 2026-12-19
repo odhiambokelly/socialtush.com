@@ -40,7 +40,7 @@ export function metricCard(k, v, g) {
     h('span', { class: 'psi-tag c-' + (g || 'none'), text: g ? GRADE_TEXT[g] : '–' }));
 }
 export function psiError(d, retry) {
-  const title = { setup: 'Speed tests are being set up', busy: 'Google is busy right now', page: 'Google could not open this page', rate_limited: 'Too many tests this hour', blocked: 'This address cannot be tested', invalid: 'This address cannot be tested' }[d.error] || 'The speed test did not finish';
+  const title = { setup: 'Speed tests are being set up', busy: 'Google is busy right now', page: 'Google could not open this page', rate_limited: 'Too many tests this hour', blocked: 'This address cannot be tested', invalid: 'This address cannot be tested', dns: 'This domain was not found', connect: 'Google could not open this page' }[d.error] || 'The speed test did not finish';
   return h('div', { class: 'psi-alert', role: 'alert' },
     h('span', { class: 'psi-alert-i', 'aria-hidden': 'true', text: '!' }),
     h('div', null, h('b', { text: title }), h('p', { text: d.message || 'Please try again in a minute.' }),

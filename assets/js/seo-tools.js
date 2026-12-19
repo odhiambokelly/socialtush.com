@@ -1,9 +1,9 @@
 /* SocialTush free SEO tools: one module renders whichever tool the page names in <div id="tool-root" data-tool="…">.
    Pages are downloaded through the SocialTush fetcher (public addresses only, rate-limited); text tools run in the browser. */
-import * as C from './seo-tools-core.js?v=2';
+import * as C from './seo-tools-core.js?v=3';
 import { remote, crawl, normalizeStart } from './seo-audit.js?v=9';
 import { h } from './seo-dom.js?v=1';
-import { psiResult, psiError, psiLoading, rankGuide, runPsi } from './seo-perf.js?v=1';
+import { psiResult, psiError, psiLoading, rankGuide, runPsi } from './seo-perf.js?v=2';
 
 const root = document.getElementById('tool-root');
 const TOOL = root && root.dataset.tool;
@@ -25,7 +25,7 @@ function table(head, rows, cls = '') {
 }
 function stat(label, value, sev) { return h('div', { class: 'stt-stat' + (sev ? ' sev-' + sev : '') }, h('span', { class: 'stt-stat-v', text: String(value) }), h('span', { class: 'stt-stat-l', text: label })); }
 function stats(...s) { return h('div', { class: 'stt-stats' }, s); }
-function link(u, text) { return h('a', { href: u, target: '_blank', rel: 'noopener nofollow', class: 'stt-url', text: text || u }); }
+function link(u, text) { return /^https?:\/\//i.test(String(u || '')) ? h('a', { href: u, target: '_blank', rel: 'noopener nofollow', class: 'stt-url', text: text || u }) : h('span', { class: 'stt-url', text: text || String(u || '') }); }
 function code(t) { return h('code', { text: t }); }
 function statusBadge(s, err) {
   if (err) return h('span', { class: 'stt-badge sev-error', text: err });
@@ -642,7 +642,7 @@ TOOLS['images'] = () => {
     doc.querySelectorAll('img').forEach((im) => {
       const raw = im.getAttribute('src') || im.getAttribute('data-src') || im.getAttribute('data-lazy-src') || (im.getAttribute('srcset') || '').split(',')[0].trim().split(/\s+/)[0];
       const src = raw && !/^data:/.test(raw) ? absUrl(raw, base) : null;
-      imgs.push({ src, raw: raw || '', alt: im.hasAttribute('alt') ? im.getAttribute('alt') : null, w: im.getAttribute('width'), h: im.getAttribute('height'), lazy: im.getAttribute('loading') === 'lazy' || im.hasAttribute('data-src'), inLink: !!im.closest('a'), dataUri: /^data:/.test(raw || '') });
+      imgs.push({ src, raw: raw || '', alt: im.hasAttribute('alt') ? im.getAttribute('alt') : null, w: im.getAttribute('width'), h: im.getAttribute('height'), lazy: im.getAttribute('loading') === 'lazy' || im.hasAttribute('data-src'), inLink: !!im.closest('a'), linkNamed: (() => { const a = im.closest('a'); if (!a) return true; if ((a.getAttribute('aria-label') || a.getAttribute('title') || '').trim()) return true; const c = a.cloneNode(true); c.querySelectorAll('img,svg,script,style').forEach((e) => e.remove()); return !!c.textContent.trim() || Array.from(a.querySelectorAll('img')).some((x) => (x.getAttribute('alt') || '').trim()); })(), dataUri: /^data:/.test(raw || '') });
     });
     const list = imgs.slice(0, 100);
     const check = list.filter((x) => x.src).slice(0, 60);
@@ -651,7 +651,8 @@ TOOLS['images'] = () => {
     const prob = [];
     const noAlt = list.filter((x) => x.alt === null), emptyAlt = list.filter((x) => x.alt === '');
     if (noAlt.length) prob.push({ sev: 'warning', msg: noAlt.length + ' image(s) have no alt attribute. Describe informative images; use alt="" for decorative ones.' });
-    if (emptyAlt.filter((x) => x.inLink).length) prob.push({ sev: 'warning', msg: emptyAlt.filter((x) => x.inLink).length + ' linked image(s) have empty alt text, so the link has no name for screen readers or search engines.' });
+    const unnamed = list.filter((x) => x.inLink && !x.linkNamed && x.alt !== null);
+    if (unnamed.length) prob.push({ sev: 'warning', msg: unnamed.length + ' image link(s) have no text and empty alt text, so the link has no name for screen readers or search engines.' });
     const big = check.filter((x) => x.st && x.st.size > 200 * 1024);
     if (big.length) prob.push({ sev: 'warning', msg: big.length + ' image file(s) are over 200 KB. Compress or resize them.' });
     const broken = check.filter((x) => x.st && (x.st.error || x.st.status >= 400));
@@ -706,7 +707,7 @@ TOOLS['ssl'] = () => {
       card('Result for ' + host, issues(list)),
       card('Certificate', table(['Field', 'Value'], [['Issued to', c.subject || '—'], ['Also covers', (c.san || []).slice(0, 30).join(', ') + (c.sanCount > 30 ? ' … (' + c.sanCount + ' names)' : '')], ['Issuer', c.issuer], ['Valid from', new Date(c.validFrom).toUTCString()], ['Valid until', new Date(c.validTo).toUTCString()], ['Key', c.key], ['Signature', c.signature || '—'], ['Cipher', c.cipher || '—'], ['Server IP', c.ip], ['Serial', c.serial || '—']])),
       c.chain && c.chain.length ? card('Certificate chain sent by the server', table(['#', 'Certificate', 'Issued by', 'Expires'], c.chain.map((x, i) => [String(i + 1), x.subject, x.issuer, new Date(x.validTo).toISOString().slice(0, 10)]))) : null);
-  }), out);
+  }), out, limitNote('Up to 120 certificate checks per hour per visitor. Checked from our server in India.'));
 };
 
 /* ---- 21 Mobile SEO ---- */
@@ -847,7 +848,7 @@ TOOLS['utm'] = () => {
     mk('term', 'Term (utm_term, optional)', 'paid keyword'), mk('content', 'Content (utm_content, optional)', 'banner_a'), mk('id', 'Campaign ID (utm_id, optional)', '')),
     h('h3', { class: 'stt-h3', text: 'Your tagged link' }), res, actions(copyBtn(() => res.textContent, 'Copy link')), warn,
     limitNote('Built in your browser; nothing is sent anywhere. Google Analytics 4 reads utm_source, utm_medium, utm_campaign, utm_term, utm_content and utm_id.')));
-  Object.values(f).forEach((x) => x.addEventListener('input', run)); f.id.parentElement.id = 'stt-utm-base'; run();
+  Object.values(f).forEach((x) => x.addEventListener('input', run)); run();
 };
 
 /* ---- 27 Readability ---- */
