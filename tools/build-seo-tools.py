@@ -579,6 +579,51 @@ def extension_page(ver, size):
     return (head(title, desc, url, ld) + HEADER + body + FOOTER +
             '<script src="assets/js/auth-nav.js?v=3"></script>\n<script src="/assets/js/falling-stars.js?v=2" defer></script>\n</body>\n</html>\n')
 
+
+# ------------------------------------------------------------------ monitoring page
+# Not in the sitemap or hub yet, and noindex, until the backend has been deployed and has sent a real alert.
+MONITOR_LIVE = False
+
+def monitor_page():
+    url = SITE + 'seo-monitor'
+    title = 'Free Website Monitoring: SEO Change Alerts'
+    desc = 'Free website monitoring: we check your pages daily and email you when the status, title, description, canonical, noindex, robots.txt or SSL certificate changes.'
+    assert len(title + ' | SocialTush') <= 60 and 110 <= len(desc) <= 165, (len(title), len(desc))
+    ld = {'@context': 'https://schema.org', '@graph': [
+        {'@type': 'WebApplication', 'name': 'SocialTush Website Monitoring', 'url': url, 'applicationCategory': 'BusinessApplication', 'operatingSystem': 'Any', 'offers': {'@type': 'Offer', 'price': '0', 'priceCurrency': 'USD'}, 'description': desc},
+        {'@type': 'BreadcrumbList', 'itemListElement': [{'@type': 'ListItem', 'position': 1, 'name': 'Home', 'item': SITE}, {'@type': 'ListItem', 'position': 2, 'name': 'SEO Tools', 'item': SITE + 'seo-tools'}, {'@type': 'ListItem', 'position': 3, 'name': 'Website Monitoring', 'item': url}]}]}
+    page = head(title, desc, url, ld)
+    if not MONITOR_LIVE:
+        page = page.replace('<meta name="description"', '<meta name="robots" content="noindex">\n<meta name="description"', 1)
+    body = '''<main id="main">
+<section class="page-hero"><div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="./">Home</a> / <a href="seo-tools">SEO Tools</a> / Website Monitoring</nav>
+  <h1>Free Website Monitoring</h1>
+  <p class="lead" style="margin:0">Add up to 5 pages. We check them every day (or week) and email you only when something that affects Google changes.</p>
+</div></section>
+<section class="stt-wrap"><div class="wrap">
+  <div id="mon-root"><p class="stt-limit">Loading…</p></div>
+  <noscript><p class="stt-err">Monitoring needs JavaScript.</p></noscript>
+</div></section>
+<section class="alt"><div class="wrap prose">
+  <h2>What we watch</h2>
+  <ul>
+    <li><b>Is the page up?</b> HTTP status and where redirects end. A failure is re-checked before we email you.</li>
+    <li><b>Indexing:</b> a noindex tag or X-Robots-Tag header appearing, and robots.txt starting to block the page.</li>
+    <li><b>Search snippet:</b> title, meta description and canonical URL changes.</li>
+    <li><b>SSL certificate:</b> a warning at 30, 14 and 7 days before it expires, and if it stops being trusted.</li>
+    <li><b>robots.txt edits</b> anywhere in the file.</li>
+  </ul>
+  <h2>What it does not do</h2>
+  <p>It does not re-run the full <a href="seo-checker">SEO audit</a> or page speed test, and it checks once a day at most, so it is not a minute-by-minute uptime monitor. If your firewall blocks our checker, we skip that check instead of sending a false alarm; you will see the reason next to the page.</p>
+  <h2>Emails and privacy</h2>
+  <p>Alerts go only to your account's confirmed email address, at most one per page per day. Pause or delete a monitor here at any time. Checks run from our server in India and read pages the same way the <a href="seo-checker">SEO Checker</a> does.</p>
+</div></section>
+</main>'''
+    return (page + HEADER + body + FOOTER +
+            '<script src="assets/js/auth-config.js?v=2"></script>\n<script type="module" src="assets/js/seo-monitor.js?v=1"></script>\n'
+            '<script src="assets/js/auth-nav.js?v=3"></script>\n<script src="/assets/js/falling-stars.js?v=2" defer></script>\n</body>\n</html>\n')
+
 # ------------------------------------------------------------------ write
 for t in T:
     assert len(t['title'] + ' | SocialTush') <= 60, (t['slug'], len(t['title']) + 13)
@@ -590,6 +635,7 @@ for t in T:
 _ver, _size = build_extension()
 (ROOT / 'seo-chrome-extension.html').write_text(extension_page(_ver, _size), encoding='utf-8')
 print('extension', _ver, _size, 'bytes')
+(ROOT / 'seo-monitor.html').write_text(monitor_page(), encoding='utf-8')
 print('wrote', len(T), 'tools + hub')
 
 # menu: add "All SEO tools" at the top of the Free tools submenu on every page
