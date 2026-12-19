@@ -27,6 +27,7 @@ EXISTING = [
     dict(slug='seo-checker', cat='audit', name='Website SEO Checker', blurb='Crawl up to 500 pages: broken links, titles, canonicals, sitemaps, speed and a fix list.'),
     dict(slug='seo-checker#broken', cat='links', name='Broken Link Checker', blurb='Find broken internal, external and image links across your whole site (part of the SEO Checker).', href='seo-checker'),
     dict(slug='seo-checklist', cat='audit', name='SEO Checklist', blurb='42 steps for technical, on-page, content, speed, local SEO and launches, each with a free tool to check it.'),
+    dict(slug='seo-chrome-extension', cat='audit', name='SEO Chrome Extension', blurb='Check the SEO of any page you visit with one click: tags, headings, indexing, images, links and schema.'),
     dict(slug='word-counter', cat='keywords', name='Word Counter', blurb='Count words, characters and reading time as you type.'),
 ]
 
@@ -342,7 +343,7 @@ def head(title, desc, url, ld, extra_css=''):
 <meta name="twitter:description" content="{E(desc)}">
 <meta name="twitter:image" content="{OG_IMAGE}">
 <script type="application/ld+json">{json.dumps(ld, ensure_ascii=False)}</script>
-{HEAD_TAIL}{extra_css}<link rel="stylesheet" href="assets/css/seo-tools.css?v=3">
+{HEAD_TAIL}{extra_css}<link rel="stylesheet" href="assets/css/seo-tools.css?v=4">
 <script>document.documentElement.classList.add('js');</script>
 </head>
 <body>'''
@@ -418,7 +419,7 @@ def hub_page():
 <section class="page-hero"><div class="wrap">
   <nav class="crumbs" aria-label="Breadcrumb"><a href="./">Home</a> / SEO Tools</nav>
   <h1>Free SEO Tools</h1>
-  <p class="lead" style="margin:0">{n - 1} free tools and an SEO checklist to audit, fix and grow your website’s search traffic. No sign-up, no paywall: every result comes from your real pages, live servers or Google’s own data.</p>
+  <p class="lead" style="margin:0">{n - 2} free tools, a Chrome extension and an SEO checklist to audit, fix and grow your website’s search traffic. No sign-up, no paywall: every result comes from your real pages, live servers or Google’s own data.</p>
   <div class="hub-search" role="search"><label for="hub-q" class="tl-vh">Search the tools</label><input id="hub-q" type="search" placeholder="Search tools, e.g. sitemap, redirect, schema" autocomplete="off"></div>
 </div></section>
 
@@ -508,6 +509,76 @@ def checklist_page():
             '<script src="assets/js/seo-checklist.js?v=1" defer></script>\n<script src="assets/js/auth-nav.js?v=3"></script>\n'
             '<script src="/assets/js/falling-stars.js?v=2" defer></script>\n</body>\n</html>\n')
 
+
+# ------------------------------------------------------------------ chrome extension
+import shutil, zipfile, json as _json
+def build_extension():
+    ext = ROOT / 'extension'
+    shutil.copyfile(ROOT / 'assets/js/seo-tools-core.js', ext / 'seo-tools-core.js')
+    ver = _json.loads((ext / 'manifest.json').read_text(encoding='utf-8'))['version']
+    (ROOT / 'downloads').mkdir(exist_ok=True)
+    zpath = ROOT / 'downloads' / 'socialtush-seo-extension.zip'
+    files = sorted(p for p in ext.rglob('*') if p.is_file() and p.name != 'test.html')
+    with zipfile.ZipFile(zpath, 'w', zipfile.ZIP_DEFLATED) as z:
+        for p in files:
+            zi = zipfile.ZipInfo(p.relative_to(ext).as_posix(), (2026, 12, 1, 0, 0, 0))
+            zi.compress_type = zipfile.ZIP_DEFLATED
+            z.writestr(zi, p.read_bytes())
+    return ver, zpath.stat().st_size
+
+def extension_page(ver, size):
+    url = SITE + 'seo-chrome-extension'
+    title = 'Free SEO Chrome Extension: Check Any Page'
+    desc = 'A free Chrome extension that checks the SEO of the page you are on: title, description, headings, canonical, indexing, images, links and schema. No account.'
+    assert len(title + ' | SocialTush') <= 60 and 110 <= len(desc) <= 165, (len(title), len(desc))
+    ld = {'@context': 'https://schema.org', '@graph': [
+        {'@type': 'SoftwareApplication', 'name': 'SocialTush SEO Checker for Chrome', 'operatingSystem': 'Windows, macOS, Linux, ChromeOS', 'applicationCategory': 'BrowserApplication', 'softwareVersion': ver, 'offers': {'@type': 'Offer', 'price': '0', 'priceCurrency': 'USD'}, 'url': url, 'description': desc},
+        {'@type': 'BreadcrumbList', 'itemListElement': [{'@type': 'ListItem', 'position': 1, 'name': 'Home', 'item': SITE}, {'@type': 'ListItem', 'position': 2, 'name': 'SEO Tools', 'item': SITE + 'seo-tools'}, {'@type': 'ListItem', 'position': 3, 'name': 'SEO Chrome Extension', 'item': url}]}]}
+    kb = max(1, round(size / 1024))
+    body = f'''<main id="main">
+<section class="page-hero"><div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="./">Home</a> / <a href="seo-tools">SEO Tools</a> / SEO Chrome Extension</nav>
+  <h1>Free SEO Chrome Extension</h1>
+  <p class="lead" style="margin:0">Click the icon on any web page to see its SEO score, the problems to fix, its tags, heading outline and top keywords. It reads the page you are on and sends nothing anywhere.</p>
+</div></section>
+<section class="stt-wrap"><div class="wrap">
+  <div class="stt-card">
+    <h2>Download</h2>
+    <p><a class="btn btn-primary" href="downloads/socialtush-seo-extension.zip" download>Download the extension (.zip, {kb} KB)</a> <span class="stt-muted">Version {E(ver)} · works in Chrome, Edge, Brave and Opera</span></p>
+    <p class="stt-limit">The extension is not in the Chrome Web Store yet, so it is installed in developer mode (steps below). Chrome may show a reminder that a developer-mode extension is on; that is normal.</p>
+  </div>
+  <div class="stt-card" style="margin-top:1.1rem">
+    <h2>How to install</h2>
+    <ol class="stt-steps">
+      <li>Download the zip above and unzip it into a folder you will keep (for example Documents\\SocialTush SEO).</li>
+      <li>Open <code>chrome://extensions</code> in Chrome (Edge: <code>edge://extensions</code>).</li>
+      <li>Turn on <b>Developer mode</b> (top right).</li>
+      <li>Click <b>Load unpacked</b> and choose the unzipped folder (the one that holds <code>manifest.json</code>).</li>
+      <li>Pin the SocialTush icon from the puzzle-piece menu, open any website and click it.</li>
+    </ol>
+  </div>
+  <div class="stt-card" style="margin-top:1.1rem">
+    <h2>What it checks</h2>
+    <ul>
+      <li><b>Indexing:</b> noindex, conflicting or off-page canonicals, HTTPS.</li>
+      <li><b>Title and description:</b> length in characters and pixels, duplicates, missing tags.</li>
+      <li><b>Headings:</b> missing or several H1s, skipped levels, full outline.</li>
+      <li><b>Mobile and accessibility:</b> viewport, zoom blocking, page language.</li>
+      <li><b>Images and links:</b> missing alt text, missing sizes, links without text, internal and external counts.</li>
+      <li><b>Social and schema:</b> Open Graph tags, JSON-LD types and syntax errors, hreflang codes.</li>
+      <li><b>Content:</b> word count, Flesch readability, top words and phrases.</li>
+    </ul>
+    <p>For checks that need our servers (speed, mobile screenshot, redirects, whole-site crawl), the popup links to the matching <a href="seo-tools">free SEO tool</a> with the page already filled in.</p>
+  </div>
+  <div class="stt-card" style="margin-top:1.1rem">
+    <h2>Privacy</h2>
+    <p>The extension asks for two permissions: <b>activeTab</b> (read the tab you are on, only when you click the icon) and <b>scripting</b> (run the check in that tab). It has no background process, stores nothing, and makes no network requests. Data leaves your computer only if you click a link to a SocialTush tool, which opens that tool in a new tab.</p>
+  </div>
+</div></section>
+</main>'''
+    return (head(title, desc, url, ld) + HEADER + body + FOOTER +
+            '<script src="assets/js/auth-nav.js?v=3"></script>\n<script src="/assets/js/falling-stars.js?v=2" defer></script>\n</body>\n</html>\n')
+
 # ------------------------------------------------------------------ write
 for t in T:
     assert len(t['title'] + ' | SocialTush') <= 60, (t['slug'], len(t['title']) + 13)
@@ -516,6 +587,9 @@ for t in T:
     (ROOT / (t['slug'] + '.html')).write_text(tool_page(t), encoding='utf-8')
 (ROOT / 'seo-tools.html').write_text(hub_page(), encoding='utf-8')
 (ROOT / 'seo-checklist.html').write_text(checklist_page(), encoding='utf-8')
+_ver, _size = build_extension()
+(ROOT / 'seo-chrome-extension.html').write_text(extension_page(_ver, _size), encoding='utf-8')
+print('extension', _ver, _size, 'bytes')
 print('wrote', len(T), 'tools + hub')
 
 # menu: add "All SEO tools" at the top of the Free tools submenu on every page
@@ -537,7 +611,7 @@ print('menu updated on', changed, 'pages')
 sm = ROOT / 'sitemap.xml'
 x = sm.read_text(encoding='utf-8')
 added = 0
-for slug in ['seo-tools', 'seo-checklist'] + [t['slug'] for t in T]:
+for slug in ['seo-tools', 'seo-checklist', 'seo-chrome-extension'] + [t['slug'] for t in T]:
     loc = SITE + slug
     if f'<loc>{loc}</loc>' in x:
         x = re.sub(r'(<loc>' + re.escape(loc) + r'</loc>\s*<lastmod>)[^<]*', r'\g<1>' + TODAY, x)

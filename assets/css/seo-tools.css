@@ -195,3 +195,5 @@ details > summary { cursor: pointer; font-weight: 600; color: var(--teal); margi
   .ck-layout { display: block; } .ck-side { position: static; box-shadow: none; } .stt-card { box-shadow: none; break-inside: avoid-page; }
   .ck-tool { color: #333; } .ck-tool::after { content: " (socialtush.com/" attr(href) ")"; font-weight: 400; }
 }
+.stt-steps { padding-left: 1.3rem; display: grid; gap: .45rem; }
+.stt-steps code { background: var(--bg-soft); padding: 0 .3rem; border-radius: 4px; }

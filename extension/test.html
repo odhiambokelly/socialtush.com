@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Extension test harness</title>
+<link rel="stylesheet" href="popup.css"><style>body{width:auto;display:flex;gap:16px;padding:12px;background:#ddd}#wrap{width:400px;background:#fff}iframe{width:700px;height:600px;background:#fff}</style></head>
+<body><div id="wrap"><header class="top"><b>SocialTush SEO (test)</b></header><main id="app">Loading…</main></div><iframe id="f"></iframe>
+<script type="module">
+import { collectPage } from './collect.js';
+import { analyze } from './analyze.js';
+import { render, renderError } from './render.js';
+const f = document.getElementById('f');
+f.addEventListener('load', () => {
+  try {
+    // same as chrome.scripting: the function is serialised and run inside the page
+    const data = f.contentWindow.Function('return (' + collectPage.toString() + ')()')();
+    window.__data = data; window.__analysis = analyze(data);
+    render(document.getElementById('app'), data, window.__analysis);
+  } catch (e) { renderError(document.getElementById('app'), String(e)); }
+});
+f.src = new URLSearchParams(location.search).get('page') || '../seo-checker.html';
+</script></body></html>
