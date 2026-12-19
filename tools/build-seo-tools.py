@@ -26,6 +26,7 @@ CATS = [
 EXISTING = [
     dict(slug='seo-checker', cat='audit', name='Website SEO Checker', blurb='Crawl up to 500 pages: broken links, titles, canonicals, sitemaps, speed and a fix list.'),
     dict(slug='seo-checker#broken', cat='links', name='Broken Link Checker', blurb='Find broken internal, external and image links across your whole site (part of the SEO Checker).', href='seo-checker'),
+    dict(slug='seo-checklist', cat='audit', name='SEO Checklist', blurb='42 steps for technical, on-page, content, speed, local SEO and launches, each with a free tool to check it.'),
     dict(slug='word-counter', cat='keywords', name='Word Counter', blurb='Count words, characters and reading time as you type.'),
 ]
 
@@ -341,7 +342,7 @@ def head(title, desc, url, ld, extra_css=''):
 <meta name="twitter:description" content="{E(desc)}">
 <meta name="twitter:image" content="{OG_IMAGE}">
 <script type="application/ld+json">{json.dumps(ld, ensure_ascii=False)}</script>
-{HEAD_TAIL}{extra_css}<link rel="stylesheet" href="assets/css/seo-tools.css?v=2">
+{HEAD_TAIL}{extra_css}<link rel="stylesheet" href="assets/css/seo-tools.css?v=3">
 <script>document.documentElement.classList.add('js');</script>
 </head>
 <body>'''
@@ -400,7 +401,7 @@ def hub_page():
     url = SITE + 'seo-tools'
     items = [dict(slug=t['slug'], href=t['slug'], cat=t['cat'], name=t['name'], blurb=t['desc'].split('. ')[0].rstrip('.') + '.') for t in T]
     items += [dict(slug=e['slug'], href=e.get('href', e['slug']), cat=e['cat'], name=e['name'], blurb=e['blurb']) for e in EXISTING]
-    title = 'Free SEO Tools: 28 Checkers & Generators'
+    title = 'Free SEO Tools: 28 Checkers, Generators & More'
     desc = 'Free SEO tools with no sign-up: site audit, broken links, meta tags, keyword density, redirects, robots.txt, sitemaps, schema, SSL, page speed and more.'
     ld = {'@context': 'https://schema.org', '@graph': [
         {'@type': 'CollectionPage', 'name': 'Free SEO Tools', 'url': url, 'description': desc, 'publisher': {'@type': 'Organization', 'name': 'SocialTush', 'url': SITE}},
@@ -417,7 +418,7 @@ def hub_page():
 <section class="page-hero"><div class="wrap">
   <nav class="crumbs" aria-label="Breadcrumb"><a href="./">Home</a> / SEO Tools</nav>
   <h1>Free SEO Tools</h1>
-  <p class="lead" style="margin:0">{n} free tools to audit, fix and grow your website’s search traffic. No sign-up, no paywall: every result comes from your real pages, live servers or Google’s own data.</p>
+  <p class="lead" style="margin:0">{n - 1} free tools and an SEO checklist to audit, fix and grow your website’s search traffic. No sign-up, no paywall: every result comes from your real pages, live servers or Google’s own data.</p>
   <div class="hub-search" role="search"><label for="hub-q" class="tl-vh">Search the tools</label><input id="hub-q" type="search" placeholder="Search tools, e.g. sitemap, redirect, schema" autocomplete="off"></div>
 </div></section>
 
@@ -454,6 +455,59 @@ def hub_page():
 </html>
 '''
 
+
+# ------------------------------------------------------------------ checklist page
+import sys; sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from seo_checklists import CHECKLISTS
+CK_TOTAL = sum(len(c[3]) for c in CHECKLISTS)
+
+def checklist_page():
+    url = SITE + 'seo-checklist'
+    n = CK_TOTAL
+    title = f'Free SEO Checklist: {n} Steps With Free Tools'
+    desc = f'A practical SEO checklist in {len(CHECKLISTS)} parts: technical, on-page, content, speed, local SEO and launches. Tick items off and check each with a free tool.'
+    assert len(title + ' | SocialTush') <= 60 and len(desc) <= 160, (len(title), len(desc))
+    ld = {'@context': 'https://schema.org', '@graph': [
+        {'@type': 'WebPage', 'name': 'Free SEO Checklist', 'url': url, 'description': desc, 'publisher': {'@type': 'Organization', 'name': 'SocialTush', 'url': SITE}},
+        {'@type': 'BreadcrumbList', 'itemListElement': [{'@type': 'ListItem', 'position': 1, 'name': 'Home', 'item': SITE}, {'@type': 'ListItem', 'position': 2, 'name': 'SEO Tools', 'item': SITE + 'seo-tools'}, {'@type': 'ListItem', 'position': 3, 'name': 'SEO Checklist', 'item': url}]},
+        {'@type': 'ItemList', 'name': 'SEO checklist', 'itemListElement': [{'@type': 'ListItem', 'position': i + 1, 'name': it[1]} for i, it in enumerate(x for c in CHECKLISTS for x in c[3])]}]}
+    nav = ''.join(f'<li><a href="#{k}">{E(t)} <span class="ck-prog" data-prog="{k}">0/{len(items)}</span></a></li>' for k, t, _, items in CHECKLISTS)
+    secs = ''
+    for k, t, intro, items in CHECKLISTS:
+        lis = ''
+        for iid, it, why, tool, lab in items:
+            cid = f'ck-{k}-{iid}'
+            if tool: act = f'<a class="ck-tool" href="{tool}">Check with the {E(lab)} →</a>'
+            elif lab: act = f'<span class="ck-tool muted">Use {E(lab)}</span>'
+            else: act = ''
+            lis += f'<li class="ck-item"><input type="checkbox" id="{cid}" data-ck="{k}/{iid}"><label for="{cid}"><b>{E(it)}</b><span>{E(why)}</span></label>{act}</li>'
+        secs += (f'<section class="ck-list stt-card" id="{k}" data-list="{k}">\n'
+                 f'  <div class="ck-head"><h2>{E(t)}</h2><span class="ck-count" data-prog="{k}">0/{len(items)}</span></div>\n'
+                 f'  <p class="stt-muted">{E(intro)}</p>\n'
+                 f'  <div class="ck-bar" aria-hidden="true"><i data-bar="{k}"></i></div>\n'
+                 f'  <ul class="ck-items">{lis}</ul>\n</section>\n')
+    body = (
+        '<main id="main">\n<section class="page-hero"><div class="wrap">\n'
+        '  <nav class="crumbs" aria-label="Breadcrumb"><a href="./">Home</a> / <a href="seo-tools">SEO Tools</a> / SEO Checklist</nav>\n'
+        '  <h1>Free SEO Checklist</h1>\n'
+        f'  <p class="lead" style="margin:0">{n} steps that cover what matters for ranking on Google, each with a free tool to check it. Tick items as you go; your progress is saved in this browser.</p>\n'
+        '</div></section>\n\n<section class="stt-wrap"><div class="wrap ck-layout">\n'
+        '  <aside class="ck-side stt-card" aria-label="Checklist progress">\n'
+        '    <div class="ck-total"><b id="ck-total">0%</b><span>done overall</span></div>\n'
+        f'    <ul class="ck-nav">{nav}</ul>\n'
+        '    <div class="stt-actions"><button type="button" class="btn btn-ghost" id="ck-print">Print / save PDF</button><button type="button" class="btn btn-ghost" id="ck-reset">Clear ticks</button></div>\n'
+        '    <p class="stt-limit" id="ck-status" role="status" aria-live="polite"></p>\n'
+        f'  </aside>\n  <div class="ck-main">\n{secs}  </div>\n</div></section>\n\n'
+        '<section class="alt"><div class="wrap prose">\n'
+        '  <h2>How to use this checklist</h2>\n'
+        '  <p>Start with Technical SEO: if Google cannot crawl or index a page, nothing else matters. Then work through on-page and content for your most important pages, and speed and mobile for the whole site. Use the Local SEO list if customers visit you or you serve a town, and the launch list before any redesign or domain move.</p>\n'
+        '  <p>To check many items at once, run the <a href="seo-checker">Website SEO Checker</a>: it crawls your site and reports most technical and on-page problems in one go, with a downloadable fix list.</p>\n'
+        '  <h2>Privacy</h2><p>Ticks are stored only in your browser (localStorage). Nothing is sent to us.</p>\n'
+        '</div></section>\n\n</main>')
+    return (head(title, desc, url, ld) + HEADER + body + FOOTER +
+            '<script src="assets/js/seo-checklist.js?v=1" defer></script>\n<script src="assets/js/auth-nav.js?v=3"></script>\n'
+            '<script src="/assets/js/falling-stars.js?v=2" defer></script>\n</body>\n</html>\n')
+
 # ------------------------------------------------------------------ write
 for t in T:
     assert len(t['title'] + ' | SocialTush') <= 60, (t['slug'], len(t['title']) + 13)
@@ -461,6 +515,7 @@ for t in T:
     for s in t['related']: assert s in ALL_NAMES, s
     (ROOT / (t['slug'] + '.html')).write_text(tool_page(t), encoding='utf-8')
 (ROOT / 'seo-tools.html').write_text(hub_page(), encoding='utf-8')
+(ROOT / 'seo-checklist.html').write_text(checklist_page(), encoding='utf-8')
 print('wrote', len(T), 'tools + hub')
 
 # menu: add "All SEO tools" at the top of the Free tools submenu on every page
@@ -482,7 +537,7 @@ print('menu updated on', changed, 'pages')
 sm = ROOT / 'sitemap.xml'
 x = sm.read_text(encoding='utf-8')
 added = 0
-for slug in ['seo-tools'] + [t['slug'] for t in T]:
+for slug in ['seo-tools', 'seo-checklist'] + [t['slug'] for t in T]:
     loc = SITE + slug
     if f'<loc>{loc}</loc>' in x:
         x = re.sub(r'(<loc>' + re.escape(loc) + r'</loc>\s*<lastmod>)[^<]*', r'\g<1>' + TODAY, x)

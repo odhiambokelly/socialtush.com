@@ -1,0 +1,58 @@
+"""Content of the SEO checklist page. Each item: (id, title, why, tool slug or None, tool label)."""
+
+CHECKLISTS = [
+  ('technical', 'Technical SEO', 'Can search engines reach, crawl and understand every page?', [
+    ('https', 'The whole site uses HTTPS with a valid certificate', 'Browsers warn visitors on HTTP pages and HTTPS is a light ranking signal.', 'ssl-checker', 'SSL checker'),
+    ('one-host', 'Every version of the domain redirects to one address in one step', 'http, https, www and non-www should all end on the same URL, or ranking signals are split.', 'redirect-checker', 'Redirect checker'),
+    ('robots', 'robots.txt exists and does not block important pages', 'A single wrong Disallow line can remove a whole section from Google.', 'robots-txt-tester', 'Robots.txt tester'),
+    ('sitemap', 'An XML sitemap lists only indexable pages and is in robots.txt', 'Sitemaps help Google find new pages; listing redirects or errors wastes crawling.', 'sitemap-validator', 'Sitemap validator'),
+    ('gsc', 'The site is verified in Google Search Console and the sitemap is submitted', 'Search Console is the only place Google tells you about indexing problems and penalties.', None, 'search.google.com/search-console'),
+    ('broken', 'No broken internal links or images', 'Broken links waste visitors and crawl budget and look neglected.', 'seo-checker', 'SEO checker'),
+    ('canonical', 'Every page has a self-referencing canonical (or one pointing to the main version)', 'Stops duplicates created by tracking parameters from competing with the real page.', 'canonical-checker', 'Canonical checker'),
+    ('noindex', 'Only pages you want hidden are set to noindex', 'Templates and plugins sometimes leave noindex on after launch.', 'seo-checker', 'SEO checker'),
+    ('status', 'Removed pages return 404/410 or redirect to the closest replacement', 'Soft 404s (error pages answering 200) confuse search engines.', 'bulk-url-status-checker', 'Bulk URL status'),
+    ('hreflang', 'Multilingual sites use valid hreflang with return links', 'Without return links Google ignores the annotations and may show the wrong language.', 'hreflang-checker', 'Hreflang checker'),
+  ]),
+  ('onpage', 'On-page SEO', 'Does each important page clearly say what it is about?', [
+    ('title', 'Every page has a unique title of 30–60 characters with the main keyword near the start', 'The title is the biggest on-page signal and the headline of your search result.', 'meta-tag-checker', 'Meta tag checker'),
+    ('desc', 'Every page has a unique meta description of 70–160 characters', 'A good description raises the share of searchers who click.', 'meta-tag-checker', 'Meta tag checker'),
+    ('h1', 'One clear H1 per page, with H2/H3 sections in order', 'Headings show readers and search engines the structure of the page.', 'heading-structure-analyzer', 'Heading analyzer'),
+    ('url', 'URLs are short, lower case and descriptive (e.g. /red-running-shoes)', 'Readable URLs are easier to share and show in results.', None, ''),
+    ('alt', 'Informative images have descriptive alt text; decorative ones use alt=""', 'Alt text helps screen-reader users and image search.', 'image-seo-checker', 'Image SEO checker'),
+    ('internal', 'Important pages are linked from related pages with descriptive anchor text', 'Internal links help Google find pages and understand which ones matter most.', 'link-analyzer', 'Link analyzer'),
+    ('schema', 'Structured data is added where it fits (organization, product, article, breadcrumbs, local business)', 'Makes pages eligible for rich results such as stars, prices and breadcrumbs.', 'schema-generator', 'Schema generator'),
+    ('og', 'Open Graph and Twitter card tags with a 1200×630 image', 'Controls how links look when shared on Facebook, WhatsApp, LinkedIn and X.', 'open-graph-checker', 'Open Graph checker'),
+    ('favicon', 'A square favicon (48 px multiple or SVG) is declared on the home page', 'Google shows it next to your result on mobile and desktop.', 'favicon-checker', 'Favicon checker'),
+  ]),
+  ('content', 'Content', 'Is the content worth ranking?', [
+    ('intent', 'Each page answers one clear search intent (learn, compare, buy or find a place)', 'Pages that match what the searcher wants are the ones Google ranks.', 'seo-checker#keywords', 'Keyword research'),
+    ('keywords', 'The main keyword and related terms appear naturally, without stuffing', 'Topic clarity helps; repeating one phrase over and over reads as spam.', 'keyword-density-checker', 'Keyword density'),
+    ('readable', 'Text is easy to read: short sentences, plain words, Flesch score around 60+', 'Readers stay longer and act more when text is easy.', 'readability-checker', 'Readability checker'),
+    ('unique', 'No two pages target the same keyword or repeat the same text', 'Near-duplicate pages compete with each other and usually only one is shown.', 'content-similarity-checker', 'Content similarity'),
+    ('plan', 'Keywords are grouped into topics, with one page per group', 'Prevents thin pages and keyword cannibalisation.', 'keyword-clustering-tool', 'Keyword clustering'),
+    ('eeat', 'Pages show who wrote them, when they were updated and why you can be trusted', 'Google’s quality guidelines reward experience, expertise and trust.', None, ''),
+    ('fresh', 'Important pages are reviewed and updated at least once a year', 'Outdated prices, dates and facts lose rankings and trust.', None, ''),
+  ]),
+  ('speed', 'Speed & mobile', 'Is the site fast and easy to use on a phone?', [
+    ('cwv', 'Core Web Vitals pass: LCP under 2.5 s, INP under 200 ms, CLS under 0.1', 'Google uses these real-user measurements as page experience signals.', 'page-speed-test', 'Page speed test'),
+    ('mobile', 'Pages have a correct viewport tag and readable text and buttons on phones', 'Google indexes the mobile version of your site.', 'mobile-seo-test', 'Mobile SEO test'),
+    ('images', 'Images are compressed (most under 200 KB) and in WebP or AVIF where possible', 'Images are the most common cause of slow pages.', 'image-compressor', 'Image compressor'),
+    ('dims', 'Images and embeds have width and height set', 'Stops the layout jumping while the page loads.', 'image-seo-checker', 'Image SEO checker'),
+    ('cdn', 'Pages are cached at a CDN and the server answers in under 0.8 s', 'A fast first byte makes everything else faster.', 'page-speed-test', 'Page speed test'),
+  ]),
+  ('local', 'Local SEO', 'For businesses that serve customers in a town or region.', [
+    ('gbp', 'A Google Business Profile is claimed, verified and complete', 'It is how you appear in Google Maps and the local pack.', None, 'business.google.com'),
+    ('nap', 'Name, address and phone are the same on the website, profile and directories', 'Consistent details help Google trust your location.', None, ''),
+    ('localschema', 'LocalBusiness structured data with address, phone and opening hours', 'Confirms your details in a format search engines read reliably.', 'schema-generator', 'Schema generator'),
+    ('reviews', 'You ask happy customers for Google reviews and reply to every review', 'Review count, rating and replies influence local rankings and clicks.', None, ''),
+    ('localpages', 'Each location or service area has its own useful page', 'Gives Google a page to rank for “service + town” searches.', None, ''),
+  ]),
+  ('launch', 'Launch & migration', 'Before a redesign, domain change or new site goes live.', [
+    ('crawl-before', 'Crawl the old site and save the list of URLs', 'You need it to redirect every old address.', 'url-extractor', 'URL extractor'),
+    ('map', 'Map every old URL to its closest new URL with 301 redirects', 'Redirects keep the rankings and links the old pages earned.', 'redirect-checker', 'Redirect checker'),
+    ('staging', 'Remove noindex and staging blocks (robots.txt, passwords) at launch', 'The most common launch mistake is leaving the site hidden from Google.', 'robots-txt-tester', 'Robots.txt tester'),
+    ('test-old', 'After launch, test the old URL list: all should redirect to 200 pages', 'Catches missing and chained redirects in minutes.', 'bulk-url-status-checker', 'Bulk URL status'),
+    ('sitemap-new', 'Submit the new sitemap and watch Search Console for errors for 4 weeks', 'Indexing problems show up there first.', 'sitemap-generator', 'Sitemap generator'),
+    ('analytics', 'Analytics and conversion tracking work on the new site', 'Without it you cannot tell whether the launch helped or hurt.', 'utm-builder', 'UTM builder'),
+  ]),
+]
