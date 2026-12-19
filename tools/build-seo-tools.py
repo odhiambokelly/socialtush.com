@@ -544,7 +544,7 @@ def extension_page(ver, size):
 <section class="stt-wrap"><div class="wrap">
   <div class="stt-card">
     <h2>Download</h2>
-    <p><a class="btn btn-primary" href="downloads/socialtush-seo-extension.zip" download>Download the extension (.zip, {kb} KB)</a> <span class="stt-muted">Version {E(ver)} · works in Chrome, Edge, Brave and Opera</span></p>
+    <p><a class="btn btn-primary" href="downloads/socialtush-seo-extension.zip" download>Download the extension (.zip, {kb} KB)</a> <span class="stt-muted">Version {E(ver)} · for Chrome and other Chromium browsers (Edge, Brave, Opera)</span></p>
     <p class="stt-limit">The extension is not in the Chrome Web Store yet, so it is installed in developer mode (steps below). Chrome may show a reminder that a developer-mode extension is on; that is normal.</p>
   </div>
   <div class="stt-card" style="margin-top:1.1rem">

@@ -8,7 +8,8 @@ export function analyze(p) {
   const desc = p.descriptions[0] || '';
 
   // indexing
-  const noindex = /noindex|none/.test(p.robots);
+  const robotTokens = p.robots.split(/[,\s]+/).map((t) => t.trim()).filter(Boolean);
+  const noindex = robotTokens.includes('noindex') || robotTokens.includes('none');
   if (noindex) add('error', 'Indexing', 'This page is set to noindex, so it will not appear in Google.');
   if (p.canonicals.length > 1 && new Set(p.canonicals).size > 1) add('error', 'Indexing', 'Several different canonical tags. Google ignores conflicting canonicals.');
   const canon = p.canonicals[0] || null;

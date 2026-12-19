@@ -6,6 +6,8 @@
 import { collectPage } from './collect.js';
 import { analyze } from './analyze.js';
 import { render, renderError } from './render.js';
+// Local development only: refuse to run on the live site, and only load same-origin http(s) pages.
+if (!['localhost', '127.0.0.1'].includes(location.hostname)) { document.body.textContent = 'This test page only runs on a local development server.'; throw new Error('local only'); }
 const f = document.getElementById('f');
 f.addEventListener('load', () => {
   try {
@@ -15,5 +17,7 @@ f.addEventListener('load', () => {
     render(document.getElementById('app'), data, window.__analysis);
   } catch (e) { renderError(document.getElementById('app'), String(e)); }
 });
-f.src = new URLSearchParams(location.search).get('page') || '../seo-checker.html';
+const want = new URL(new URLSearchParams(location.search).get('page') || '../seo-checker.html', location.href);
+if (want.origin !== location.origin || !/^https?:$/.test(want.protocol)) throw new Error('same-origin pages only');
+f.src = want.href;
 </script></body></html>
