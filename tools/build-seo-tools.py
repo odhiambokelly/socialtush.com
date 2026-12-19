@@ -594,7 +594,9 @@ def monitor_page():
         {'@type': 'BreadcrumbList', 'itemListElement': [{'@type': 'ListItem', 'position': 1, 'name': 'Home', 'item': SITE}, {'@type': 'ListItem', 'position': 2, 'name': 'SEO Tools', 'item': SITE + 'seo-tools'}, {'@type': 'ListItem', 'position': 3, 'name': 'Website Monitoring', 'item': url}]}]}
     page = head(title, desc, url, ld)
     if not MONITOR_LIVE:
-        page = page.replace('<meta name="description"', '<meta name="robots" content="noindex">\n<meta name="description"', 1)
+        import re as _re
+        page, n = _re.subn(r'<meta name="robots" content="[^"]*">', '<meta name="robots" content="noindex">', page, count=1)
+        assert n == 1, 'robots meta not found in head()'
     body = '''<main id="main">
 <section class="page-hero"><div class="wrap">
   <nav class="crumbs" aria-label="Breadcrumb"><a href="./">Home</a> / <a href="seo-tools">SEO Tools</a> / Website Monitoring</nav>
