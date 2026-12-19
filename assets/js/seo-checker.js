@@ -3,6 +3,7 @@ import { crawl, DEFAULTS, SEV, linkState, kindLabel, pagesCsv, linksCsv, issuesC
 import { research, pagesFor, compareTopics, ENGINES } from './seo-keywords.js?v=9';
 import { dfs, parseVolume, parseRanked, parseGap, parseSerp, parseBacklinks, trendOf, fmtN, fmtUsd, COUNTRY_NAMES } from './seo-dfs.js?v=1';
 import { psiResult, psiError, psiLoading, rankGuide, runPsi } from './seo-perf.js?v=2';
+import { openReport } from './seo-report.js?v=1';
 import { fixListMarkdown, fixListJson, auditSummary } from './seo-fixlist.js?v=1';
 
 const $ = (id) => document.getElementById(id);
@@ -159,7 +160,8 @@ function renderReport(rep) {
   const host = new URL(rep.home).hostname.replace(/[^a-z0-9.-]/gi, '_');
   out.append(h('div', { class: 'seo-export' },
     h('span', { text: 'Download:' }),
-    h('button', { type: 'button', class: 'btn btn-primary', title: 'Every issue with how to fix it and each affected page, ready to give to an AI assistant or developer',
+    h('button', { type: 'button', class: 'btn btn-primary', title: 'A branded report with the score, every issue and how to fix it. Opens in a new tab; choose Save as PDF.', onclick: () => openReport(rep) }, 'PDF report'),
+    h('button', { type: 'button', class: 'btn btn-ghost', title: 'Every issue with how to fix it and each affected page, ready to give to an AI assistant or developer',
       onclick: () => download(fixListMarkdown(rep), 'seo-fix-list-' + host + '.md', 'text/markdown;charset=utf-8') }, 'Fix list for AI (.md)'),
     h('button', { type: 'button', class: 'btn btn-ghost', onclick: () => download(fixListJson(rep), 'seo-fix-list-' + host + '.json', 'application/json;charset=utf-8') }, 'Fix list (JSON)'),
     h('button', { type: 'button', class: 'btn btn-ghost', onclick: () => download(issuesCsv(rep), 'seo-issues-' + host + '.csv') }, 'Issues (CSV)'),
