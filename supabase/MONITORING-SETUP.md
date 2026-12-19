@@ -4,10 +4,15 @@ Monitoring checks the pages your users choose (daily or weekly) and emails them 
 redirect target, title, description, canonical, noindex, robots.txt or SSL certificate changes.
 The page is at https://socialtush.com/seo-monitor. It refuses to add monitors until step 2 is done.
 
-## 1. Check the email secret
-Supabase -> Edge Functions -> Secrets. `HTSEND_API_KEY` must be there (the same key the contact
-forms use). `FROM_EMAIL` is optional (default noreply@socialtush.com; it must be on your verified
-HTsend domain).
+## 1. Add the email secret
+Supabase -> Edge Functions -> Secrets. If `HTSEND_API_KEY` is not listed, click **Add new secret**,
+name it `HTSEND_API_KEY` and paste your HTsend API key yourself. `FROM_EMAIL` is optional (default
+noreply@socialtush.com; it must be on your verified HTsend domain).
+
+Note (19 Dec 2026): on project uqkwygjmhpegfwaxejut the functions `submit-inquiry`, `email-check`
+and `ip-check` answered "Requested function was not found", and the `seo_audits` table did not exist.
+If you deployed them before, they may be on another project. The contact forms need `submit-inquiry`
+(same steps as below, with its own file), and dashboard saves need `supabase/dashboard.sql`.
 
 ## 2. Deploy the function
 1. Supabase -> Edge Functions -> **Deploy a new function** -> **Via Editor**.
@@ -18,7 +23,7 @@ HTsend domain).
    function only checks monitors that are already due, and the test email needs a signed-in user.
 
 Check: open `https://uqkwygjmhpegfwaxejut.supabase.co/functions/v1/seo-monitor?action=ping`
-in a browser. It should show `{"ok":true,"service":"seo-monitor",...,"email":true}`.
+in a browser. It should show `{"ok":true,"service":"seo-monitor",...,"email":true}`. If it says `"email":false`, the secret from step 1 is missing; the monitors page will not accept pages until it is set.
 
 ## 3. Create the tables and the schedule
 Supabase -> SQL Editor -> New query -> paste all of `supabase/monitoring.sql` -> **Run**.

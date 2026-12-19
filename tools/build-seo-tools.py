@@ -617,13 +617,13 @@ def monitor_page():
     <li><b>robots.txt edits</b> anywhere in the file.</li>
   </ul>
   <h2>What it does not do</h2>
-  <p>It does not re-run the full <a href="seo-checker">SEO audit</a> or page speed test, and it checks once a day at most, so it is not a minute-by-minute uptime monitor. If your firewall blocks our checker, we skip that check instead of sending a false alarm; you will see the reason next to the page.</p>
+  <p>It does not re-run the full <a href="seo-checker">SEO audit</a> or page speed test, and it checks once a day at most, so it is not a minute-by-minute uptime monitor. If a known firewall (Cloudflare, Sucuri, Wordfence and others) blocks our checker, we skip that check instead of sending a false alarm, show the reason next to the page and try again within an hour. To avoid this, allow our checker&rsquo;s IP address 92.249.46.139.</p>
   <h2>Emails and privacy</h2>
   <p>Alerts go only to your account's confirmed email address, at most one per page per day. Pause or delete a monitor here at any time. Checks run from our server in India and read pages the same way the <a href="seo-checker">SEO Checker</a> does.</p>
 </div></section>
 </main>'''
     return (page + HEADER + body + FOOTER +
-            '<script src="assets/js/auth-config.js?v=2"></script>\n<script type="module" src="assets/js/seo-monitor.js?v=1"></script>\n'
+            '<script src="assets/js/auth-config.js?v=2"></script>\n<script type="module" src="assets/js/seo-monitor.js?v=2"></script>\n'
             '<script src="assets/js/auth-nav.js?v=3"></script>\n<script src="/assets/js/falling-stars.js?v=2" defer></script>\n</body>\n</html>\n')
 
 # ------------------------------------------------------------------ write

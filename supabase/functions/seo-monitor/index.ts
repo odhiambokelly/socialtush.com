@@ -76,21 +76,37 @@ function robotsBlocks(txt, url) {
 function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(16); }
 const normRobots = (t) => String(t || '').split(/\r?\n/).map((l) => l.replace(/#.*/, '').trim()).filter((l) => l && !/^sitemap\s*:/i.test(l)).join('\n');
 
+// fetch.php page-mode error codes. Site failures are real (alert after a re-check); the rest mean "could not check".
+const SITE_ERRORS = new Set(['dns', 'connect', 'timeout', 'ssl', 'redirect_loop']);
+
+/** Which firewall answered instead of the page? Same rule as the SEO Checker crawler (seo-audit.js). */
+function firewallName(status, headers, body) {
+  if (![401, 403, 429, 503].includes(status)) return null;
+  const b = String(body || '').slice(0, 60000), hd = headers || {}, sv = String(hd.server || '').toLowerCase();
+  if (hd['cf-mitigated'] || /cloudflare/.test(sv) && status !== 503 || /challenge-platform|cf-error-details|Attention Required/i.test(b)) return 'Cloudflare';
+  if (/sucuri/i.test(sv + b)) return 'Sucuri';
+  if (/wordfence/i.test(b)) return 'Wordfence';
+  if (/imunify|bitninja/i.test(b)) return "the web host's firewall";
+  if (/akamai|incapsula|imperva|ddos-guard|mod_security|access denied|blocked/i.test(sv + b)) return 'a firewall';
+  return null;
+}
+
 /** Was the fetch itself usable? Returns null when usable, or a reason when the run must be inconclusive. */
 function unusable(r) {
-  if (!r) return 'no response';
+  if (!r || !r.httpStatus) return 'our checker did not answer';
   if (r.httpStatus === 429) return 'our checker was busy (hourly limit)';
-  if (r.httpStatus === 403 && r.json && r.json.error === 'forbidden') return 'checker refused the request';
-  if (r.httpStatus >= 500 && (!r.json || r.json.status === undefined)) return 'checker error ' + r.httpStatus;
-  if (!r.json) return 'checker gave no data';
+  if (!r.json) return 'our checker gave no data (HTTP ' + r.httpStatus + ')';
   const j = r.json;
-  if (j.error === 'rate_limited' || j.error === 'busy') return 'our checker was busy';
-  if (j.error === 'blocked_target' || j.error === 'bad_url') return 'this address cannot be checked: ' + (j.message || j.error);
-  const st = j.status;
-  // the site's firewall or rate limiter answered instead of the page
-  if (st === 429) return 'the site asked us to slow down (HTTP 429)';
-  const h = j.headers || {};
-  if ((st === 403 || st === 503) && (h['cf-mitigated'] || /captcha|challenge/i.test(String(h['server'] || '') + String(h['cf-chl-bypass'] || '')))) return 'the site firewall challenged our checker';
+  if (j.error) {
+    if (SITE_ERRORS.has(j.error)) return null;
+    if (j.error === 'rate_limited' || j.error === 'busy') return 'our checker was busy';
+    if (j.error === 'blocked' || j.error === 'invalid') return 'this address cannot be checked: ' + (j.message || j.error);
+    return 'our checker refused the request (' + j.error + ')';
+  }
+  if (typeof j.status !== 'number') return 'our checker gave no status';
+  if (j.status === 429) return 'the site asked us to slow down (HTTP 429)';
+  const fw = firewallName(j.status, j.headers, j.body);
+  if (fw) return fw + ' blocked our checker (HTTP ' + j.status + '). Allow IP 92.249.46.139 to monitor this page';
   return null;
 }
 
@@ -98,8 +114,8 @@ function unusable(r) {
 function looksDown(r) {
   const j = r && r.json;
   if (!j) return false;
-  if (j.error && j.status === undefined) return true; // dns, connect, timeout, tls
-  return typeof j.status === 'number' && (j.status >= 500 || j.status === 404 || j.status === 410 || j.status === 0);
+  if (j.error) return SITE_ERRORS.has(j.error);
+  return typeof j.status === 'number' && (j.status >= 500 || [0, 401, 403, 404, 410].includes(j.status));
 }
 
 /** Build a snapshot from fetch.php answers. `ssl` may be null when the SSL check was skipped this run. */
@@ -187,7 +203,7 @@ const LOGO = 'https://socialtush.com/assets/images/400_640c7883f383c.png';
 const FROM = Deno.env.get('FROM_EMAIL') ?? 'noreply@socialtush.com';
 const HTSEND_KEY = Deno.env.get('HTSEND_API_KEY') ?? '';
 const ORIGINS = ['https://socialtush.com', 'https://www.socialtush.com', 'http://localhost:8771', 'http://127.0.0.1:8771'];
-const PER_RUN = 15, CONCURRENCY = 5, DEADLINE_MS = 100_000;
+const PER_RUN = 15, CONCURRENCY = 5, DEADLINE_MS = 70_000; // stay well inside the 150 s function limit
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
 
@@ -201,7 +217,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function call(mode, url) {
   try {
-    const r = await fetch(FETCHER + '?mode=' + mode + '&url=' + encodeURIComponent(url), { headers: { Origin: SITE }, signal: AbortSignal.timeout(30_000) });
+    const r = await fetch(FETCHER + '?mode=' + mode + '&url=' + encodeURIComponent(url), { headers: { Origin: SITE }, signal: AbortSignal.timeout(20_000) });
     let body = null; try { body = await r.json(); } catch (e) { /* not json */ }
     return { httpStatus: r.status, json: body };
   } catch (e) { return { httpStatus: 0, json: null }; }
@@ -257,7 +273,8 @@ async function check(m) {
   const wasUp = prev && prev.status >= 200 && prev.status < 400;
   if (!why && wasUp && looksDown(page)) { await sleep(20_000); page = await call('page', m.url); why = unusable(page); }
   if (why) {
-    await admin.from('seo_monitors').update({ last_error: cut('Could not check: ' + why, 300) }).eq('id', m.id);
+    // try again in about an hour instead of waiting a whole day/week
+    await admin.from('seo_monitors').update({ last_error: cut('Could not check: ' + why, 300), next_run_at: new Date(Date.now() + 3600e3).toISOString() }).eq('id', m.id);
     return 'skipped';
   }
   if (robots && unusable(robots)) robots = null;
@@ -269,7 +286,12 @@ async function check(m) {
     const to = await recipient(m.user_id);
     if (to) {
       try { const e = changeEmail(m, d.changes); await sendEmail(to, e.subject, e.html); emailed = true; }
-      catch (e) { console.error('email failed', m.id, String(e)); }
+      catch (e) {
+        // keep the old snapshot so the change is reported on the retry, in about an hour
+        console.error('email failed', m.id, String(e));
+        await admin.from('seo_monitors').update({ last_error: 'A change was found but the alert email could not be sent. Retrying soon.', next_run_at: new Date(Date.now() + 3600e3).toISOString() }).eq('id', m.id);
+        return 'email_failed';
+      }
     }
   }
   const now = new Date().toISOString();

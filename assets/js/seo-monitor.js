@@ -21,7 +21,7 @@ async function ping() {
   try {
     const r = await fetch(FN + '?action=ping', { headers: { apikey: cfg.supabaseAnonKey }, signal: AbortSignal.timeout(8000) });
     const j = await r.json().catch(() => null);
-    return !!(r.ok && j && j.ok && j.service === 'seo-monitor');
+    return !!(r.ok && j && j.ok && j.service === 'seo-monitor' && j.email === true); // no email key = no alerts, so do not accept monitors
   } catch (e) { return false; }
 }
 

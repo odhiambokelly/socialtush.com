@@ -6,7 +6,7 @@ const LOGO = 'https://socialtush.com/assets/images/400_640c7883f383c.png';
 const FROM = Deno.env.get('FROM_EMAIL') ?? 'noreply@socialtush.com';
 const HTSEND_KEY = Deno.env.get('HTSEND_API_KEY') ?? '';
 const ORIGINS = ['https://socialtush.com', 'https://www.socialtush.com', 'http://localhost:8771', 'http://127.0.0.1:8771'];
-const PER_RUN = 15, CONCURRENCY = 5, DEADLINE_MS = 100_000;
+const PER_RUN = 15, CONCURRENCY = 5, DEADLINE_MS = 70_000; // stay well inside the 150 s function limit
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
 
@@ -20,7 +20,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function call(mode, url) {
   try {
-    const r = await fetch(FETCHER + '?mode=' + mode + '&url=' + encodeURIComponent(url), { headers: { Origin: SITE }, signal: AbortSignal.timeout(30_000) });
+    const r = await fetch(FETCHER + '?mode=' + mode + '&url=' + encodeURIComponent(url), { headers: { Origin: SITE }, signal: AbortSignal.timeout(20_000) });
     let body = null; try { body = await r.json(); } catch (e) { /* not json */ }
     return { httpStatus: r.status, json: body };
   } catch (e) { return { httpStatus: 0, json: null }; }
@@ -76,7 +76,8 @@ async function check(m) {
   const wasUp = prev && prev.status >= 200 && prev.status < 400;
   if (!why && wasUp && looksDown(page)) { await sleep(20_000); page = await call('page', m.url); why = unusable(page); }
   if (why) {
-    await admin.from('seo_monitors').update({ last_error: cut('Could not check: ' + why, 300) }).eq('id', m.id);
+    // try again in about an hour instead of waiting a whole day/week
+    await admin.from('seo_monitors').update({ last_error: cut('Could not check: ' + why, 300), next_run_at: new Date(Date.now() + 3600e3).toISOString() }).eq('id', m.id);
     return 'skipped';
   }
   if (robots && unusable(robots)) robots = null;
@@ -88,7 +89,12 @@ async function check(m) {
     const to = await recipient(m.user_id);
     if (to) {
       try { const e = changeEmail(m, d.changes); await sendEmail(to, e.subject, e.html); emailed = true; }
-      catch (e) { console.error('email failed', m.id, String(e)); }
+      catch (e) {
+        // keep the old snapshot so the change is reported on the retry, in about an hour
+        console.error('email failed', m.id, String(e));
+        await admin.from('seo_monitors').update({ last_error: 'A change was found but the alert email could not be sent. Retrying soon.', next_run_at: new Date(Date.now() + 3600e3).toISOString() }).eq('id', m.id);
+        return 'email_failed';
+      }
     }
   }
   const now = new Date().toISOString();

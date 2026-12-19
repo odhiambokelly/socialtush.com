@@ -63,21 +63,37 @@ export function robotsBlocks(txt, url) {
 function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(16); }
 const normRobots = (t) => String(t || '').split(/\r?\n/).map((l) => l.replace(/#.*/, '').trim()).filter((l) => l && !/^sitemap\s*:/i.test(l)).join('\n');
 
+// fetch.php page-mode error codes. Site failures are real (alert after a re-check); the rest mean "could not check".
+export const SITE_ERRORS = new Set(['dns', 'connect', 'timeout', 'ssl', 'redirect_loop']);
+
+/** Which firewall answered instead of the page? Same rule as the SEO Checker crawler (seo-audit.js). */
+export function firewallName(status, headers, body) {
+  if (![401, 403, 429, 503].includes(status)) return null;
+  const b = String(body || '').slice(0, 60000), hd = headers || {}, sv = String(hd.server || '').toLowerCase();
+  if (hd['cf-mitigated'] || /cloudflare/.test(sv) && status !== 503 || /challenge-platform|cf-error-details|Attention Required/i.test(b)) return 'Cloudflare';
+  if (/sucuri/i.test(sv + b)) return 'Sucuri';
+  if (/wordfence/i.test(b)) return 'Wordfence';
+  if (/imunify|bitninja/i.test(b)) return "the web host's firewall";
+  if (/akamai|incapsula|imperva|ddos-guard|mod_security|access denied|blocked/i.test(sv + b)) return 'a firewall';
+  return null;
+}
+
 /** Was the fetch itself usable? Returns null when usable, or a reason when the run must be inconclusive. */
 export function unusable(r) {
-  if (!r) return 'no response';
+  if (!r || !r.httpStatus) return 'our checker did not answer';
   if (r.httpStatus === 429) return 'our checker was busy (hourly limit)';
-  if (r.httpStatus === 403 && r.json && r.json.error === 'forbidden') return 'checker refused the request';
-  if (r.httpStatus >= 500 && (!r.json || r.json.status === undefined)) return 'checker error ' + r.httpStatus;
-  if (!r.json) return 'checker gave no data';
+  if (!r.json) return 'our checker gave no data (HTTP ' + r.httpStatus + ')';
   const j = r.json;
-  if (j.error === 'rate_limited' || j.error === 'busy') return 'our checker was busy';
-  if (j.error === 'blocked_target' || j.error === 'bad_url') return 'this address cannot be checked: ' + (j.message || j.error);
-  const st = j.status;
-  // the site's firewall or rate limiter answered instead of the page
-  if (st === 429) return 'the site asked us to slow down (HTTP 429)';
-  const h = j.headers || {};
-  if ((st === 403 || st === 503) && (h['cf-mitigated'] || /captcha|challenge/i.test(String(h['server'] || '') + String(h['cf-chl-bypass'] || '')))) return 'the site firewall challenged our checker';
+  if (j.error) {
+    if (SITE_ERRORS.has(j.error)) return null;
+    if (j.error === 'rate_limited' || j.error === 'busy') return 'our checker was busy';
+    if (j.error === 'blocked' || j.error === 'invalid') return 'this address cannot be checked: ' + (j.message || j.error);
+    return 'our checker refused the request (' + j.error + ')';
+  }
+  if (typeof j.status !== 'number') return 'our checker gave no status';
+  if (j.status === 429) return 'the site asked us to slow down (HTTP 429)';
+  const fw = firewallName(j.status, j.headers, j.body);
+  if (fw) return fw + ' blocked our checker (HTTP ' + j.status + '). Allow IP 92.249.46.139 to monitor this page';
   return null;
 }
 
@@ -85,8 +101,8 @@ export function unusable(r) {
 export function looksDown(r) {
   const j = r && r.json;
   if (!j) return false;
-  if (j.error && j.status === undefined) return true; // dns, connect, timeout, tls
-  return typeof j.status === 'number' && (j.status >= 500 || j.status === 404 || j.status === 410 || j.status === 0);
+  if (j.error) return SITE_ERRORS.has(j.error);
+  return typeof j.status === 'number' && (j.status >= 500 || [0, 401, 403, 404, 410].includes(j.status));
 }
 
 /** Build a snapshot from fetch.php answers. `ssl` may be null when the SSL check was skipped this run. */
