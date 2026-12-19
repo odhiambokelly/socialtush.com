@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Free SSL Certificate Checker: Expiry, Issuer &amp; HTTPS Redirect | SocialTush</title>
+<meta name="description" content="Check a website’s SSL/TLS certificate: trusted or not, expiry date, issuer, covered domain names, TLS version, chain, HTTPS redirect and HSTS.">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<link rel="canonical" href="https://socialtush.com/ssl-checker"/>
+<meta property="og:type" content="website">
+<meta property="og:locale" content="en_US">
+<meta property="og:site_name" content="SocialTush">
+<meta property="og:url" content="https://socialtush.com/ssl-checker">
+<meta property="og:title" content="Free SSL Certificate Checker: Expiry, Issuer &amp; HTTPS Redirect | SocialTush">
+<meta property="og:description" content="Check a website’s SSL/TLS certificate: trusted or not, expiry date, issuer, covered domain names, TLS version, chain, HTTPS redirect and HSTS.">
+<meta property="og:image" content="https://socialtush.com/assets/images/800_644bfdbb815de.png">
+<meta property="og:image:alt" content="SocialTush logo">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Free SSL Certificate Checker: Expiry, Issuer &amp; HTTPS Redirect | SocialTush">
+<meta name="twitter:description" content="Check a website’s SSL/TLS certificate: trusted or not, expiry date, issuer, covered domain names, TLS version, chain, HTTPS redirect and HSTS.">
+<meta name="twitter:image" content="https://socialtush.com/assets/images/800_644bfdbb815de.png">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebApplication", "name": "SocialTush SSL Certificate Checker", "url": "https://socialtush.com/ssl-checker", "applicationCategory": "BusinessApplication", "operatingSystem": "Any (web browser)", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "description": "Check a website’s SSL/TLS certificate: trusted or not, expiry date, issuer, covered domain names, TLS version, chain, HTTPS redirect and HSTS.", "featureList": ["Trust, expiry and days left", "Issuer, domain names and key type", "TLS version and certificate chain", "http→https redirect and HSTS"], "publisher": {"@type": "Organization", "name": "SocialTush", "url": "https://socialtush.com/"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://socialtush.com/"}, {"@type": "ListItem", "position": 2, "name": "SEO Tools", "item": "https://socialtush.com/seo-tools"}, {"@type": "ListItem", "position": 3, "name": "SSL Certificate Checker", "item": "https://socialtush.com/ssl-checker"}]}, {"@type": "HowTo", "name": "How to use the SSL Certificate Checker", "step": [{"@type": "HowToStep", "name": "Enter a domain", "text": "For example example.com."}, {"@type": "HowToStep", "name": "Read the result", "text": "See whether browsers trust the certificate and when it expires."}, {"@type": "HowToStep", "name": "Fix", "text": "Renew, add missing names or set up the HTTPS redirect."}]}, {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Does HTTPS affect Google rankings?", "acceptedAnswer": {"@type": "Answer", "text": "Yes, HTTPS is a light ranking signal, and browsers mark HTTP pages as “Not secure”."}}, {"@type": "Question", "name": "Why does my certificate show a different issuer?", "acceptedAnswer": {"@type": "Answer", "text": "If you use Cloudflare or another CDN, visitors see the CDN’s certificate. That is normal."}}, {"@type": "Question", "name": "How often should certificates be renewed?", "acceptedAnswer": {"@type": "Answer", "text": "Free Let’s Encrypt certificates last 90 days and usually renew automatically. Others last up to about a year."}}, {"@type": "Question", "name": "What is HSTS?", "acceptedAnswer": {"@type": "Answer", "text": "A header that tells browsers to always use HTTPS for your site, even if someone types http://."}}]}]}</script>
+<meta name="theme-color" content="#0b7f7c">
+<link rel="icon" href="assets/images/400_640c788b15514-aspect-ratio-1-1-width-48-format-png.png" type="image/png">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/images/800_640c788b15514-aspect-ratio-1-1-width-180-format-png.png">
+<link rel="alternate" type="application/rss+xml" title="SocialTush Blog" href="rss.xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/home.css?v=12">
+<link rel="stylesheet" href="assets/css/seo-tools.css?v=2">
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <nav class="wrap nav" aria-label="Main">
+    <a class="brand" href="./"><img src="assets/images/400_640c7883f383c.png" alt="" width="44" height="44">SocialTush</a>
+    <ul class="menu" id="menu">
+      <li><a href="services">Services</a></li>
+      <li><a href="pricing">Pricing</a></li>
+      <li><a href="about-us">About</a></li>
+      <li><a href="team">Team</a></li>
+      <li><a href="blog">Blog</a></li>
+      <li class="has-sub on"><button type="button" class="sub-toggle" aria-expanded="false" aria-controls="tools-sub">Free tools</button>
+        <ul class="sub" id="tools-sub">
+          <li><a href="seo-tools"><strong>All SEO tools</strong></a></li>
+          <li><a href="ip-checker">IP Checker</a></li>
+          <li><a href="email-checker">Email Checker</a></li>
+          <li><a href="password-generator">Password Generator</a></li>
+          <li><a href="qr-code-generator">QR Code Generator</a></li>
+          <li><a href="image-compressor">Image Compressor</a></li><li><a href="file-converter">File Converter</a></li><li><a href="seo-checker">SEO Checker</a></li><li><a href="image-resizer">Image Resizer &amp; Cropper</a></li><li><a href="pdf-tools">PDF Tools</a></li><li><a href="word-counter" aria-current="page">Word Counter</a></li><li><a href="json-formatter">JSON Formatter</a></li><li><a href="base64-encoder-decoder">Base64 Encoder/Decoder</a></li><li><a href="url-encoder-decoder">URL Encoder/Decoder</a></li><li><a href="code-minifier">HTML/CSS/JS Minifier</a></li><li><a href="color-picker">Color Picker &amp; Gradients</a></li><li><a href="html-viewer">HTML Viewer</a></li>
+        </ul></li>
+      <li><a href="affiliate">Affiliate</a></li>
+      <li><a href="contact-us">Contact</a></li>
+    </ul>
+    <div class="nav-actions">
+      <a class="icon-btn client-zone-link" href="login" aria-label="Log in or sign up" title="Log in / Sign up">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>
+      </a>
+      <a class="btn btn-primary" href="contact-us">Get a quote</a>
+      <button class="icon-btn menu-toggle" type="button" aria-controls="menu" aria-expanded="false" aria-label="Open menu">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+    </div>
+  </nav>
+</header>
+
+<main id="main">
+<section class="page-hero"><div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="./">Home</a> / <a href="seo-tools">SEO Tools</a> / SSL Certificate Checker</nav>
+  <h1>Free SSL Certificate Checker</h1>
+  <p class="lead" style="margin:0">Enter a domain to inspect its HTTPS certificate and check that visitors are always sent to the secure version.</p>
+</div></section>
+
+<section class="stt-wrap"><div class="wrap">
+  <div class="stt-app" id="tool-root" data-tool="ssl"><noscript><p>This tool needs JavaScript turned on.</p></noscript><p class="stt-muted">Loading the tool…</p></div>
+</div></section>
+
+<section class="alt"><div class="wrap prose">
+  <h2>What it checks</h2>
+  <ul><li>Trust, expiry and days left</li><li>Issuer, domain names and key type</li><li>TLS version and certificate chain</li><li>http→https redirect and HSTS</li></ul>
+  <h2>How to use it</h2>
+  <ol><li><strong>Enter a domain.</strong> For example example.com.</li><li><strong>Read the result.</strong> See whether browsers trust the certificate and when it expires.</li><li><strong>Fix.</strong> Renew, add missing names or set up the HTTPS redirect.</li></ol>
+  <h2>How it works</h2>
+  <p>The checker connects to the site on port 443 from our server and reads the certificate it presents, then checks it the way a browser does: trusted issuer, valid dates and a name that matches the domain. It also checks that http:// redirects to https:// and whether the HSTS header is set.</p><p>Results show what our server sees. Sites behind a CDN such as Cloudflare show the CDN’s certificate, which is what visitors see too.</p>
+  <h2>Frequently asked questions</h2>
+  <div class="faq" style="margin:0"><details><summary>Does HTTPS affect Google rankings?</summary><p>Yes, HTTPS is a light ranking signal, and browsers mark HTTP pages as “Not secure”.</p></details>
+<details><summary>Why does my certificate show a different issuer?</summary><p>If you use Cloudflare or another CDN, visitors see the CDN’s certificate. That is normal.</p></details>
+<details><summary>How often should certificates be renewed?</summary><p>Free Let’s Encrypt certificates last 90 days and usually renew automatically. Others last up to about a year.</p></details>
+<details><summary>What is HSTS?</summary><p>A header that tells browsers to always use HTTPS for your site, even if someone types http://.</p></details></div>
+  <h2>Related tools</h2>
+  <ul class="stt-related"><li><a href="redirect-checker">Redirect Checker</a></li><li><a href="mobile-seo-test">Mobile SEO Test</a></li><li><a href="page-speed-test">Page Speed Test</a></li><li><a href="seo-checker">Website SEO Checker</a></li><li><a href="seo-tools">All free SEO tools</a></li></ul>
+</div></section>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="foot-grid">
+      <div>
+        <a class="brand" href="./"><img src="assets/images/400_640c7883f383c.png" alt="" width="44" height="44">SocialTush</a>
+        <p style="margin:0 0 .6rem">Engage and grow. Digital marketing for businesses of every size.</p>
+        <p style="margin:0">A brand of Kokombo Fast, Homa Bay, Kenya.</p>
+      </div>
+      <div>
+        <h3>Services</h3>
+        <ul>
+          <li><a href="services">Social media marketing</a></li>
+          <li><a href="services">SEO &amp; backlinks</a></li>
+          <li><a href="services">Websites</a></li>
+          <li><a href="services">Content &amp; logos</a></li>
+          <li><a href="schedule-booking">Book a consultation</a></li>
+        </ul>
+      </div>
+      <div>
+        <h3>Company</h3>
+        <ul>
+          <li><a href="about-us">About us</a></li>
+          <li><a href="team">Team</a></li>
+          <li><a href="pricing">Pricing</a></li>
+          <li><a href="blog">Blog</a></li>
+          <li><a href="affiliate">Affiliate program</a></li>
+        </ul>
+      </div>
+      <div>
+        <h3>Support</h3>
+        <ul>
+          <li><a href="contact-us">Contact us</a></li>
+          <li><a href="login">Log in</a></li>
+          <li><a href="signup">Create an account</a></li>
+          <li><a href="password-generator">Password generator</a></li>
+          <li><a href="ip-checker">IP address checker</a></li>
+          <li><a href="email-checker">Email checker</a></li>
+          <li><a href="qr-code-generator">QR code generator</a></li>
+          <li><a href="image-compressor">Image compressor</a></li><li><a href="file-converter">File converter</a></li><li><a href="seo-checker">SEO checker &amp; broken links</a></li><li><a href="image-resizer">Image resizer &amp; cropper</a></li><li><a href="pdf-tools">PDF tools (merge, split)</a></li><li><a href="word-counter">Word &amp; character counter</a></li><li><a href="json-formatter">JSON formatter</a></li><li><a href="base64-encoder-decoder">Base64 encoder &amp; decoder</a></li><li><a href="url-encoder-decoder">URL encoder &amp; decoder</a></li><li><a href="code-minifier">HTML, CSS &amp; JS minifier</a></li><li><a href="color-picker">Color picker &amp; gradients</a></li><li><a href="html-viewer">HTML viewer</a></li>
+          <li><a href="refund-policy">Refund policy</a></li>
+          <li><a href="terms-and-conditions">Terms &amp; conditions</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; <span id="year">2026</span> SocialTush. All rights reserved.</span>
+      <span><a href="mailto:support@socialtush.com">support@socialtush.com</a> &middot; <a href="tel:+254727424569">+254 727 424 569</a></span>
+    </div>
+  </div>
+</footer>
+
+<script>
+(function () {
+  var btn = document.querySelector('.menu-toggle'), menu = document.getElementById('menu');
+  btn.addEventListener('click', function () {
+    var open = menu.classList.toggle('open');
+    btn.setAttribute('aria-expanded', String(open));
+    btn.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+  });
+  menu.addEventListener('click', function (e) { if (e.target.tagName === 'A') { menu.classList.remove('open'); btn.setAttribute('aria-expanded', 'false'); } });
+  document.getElementById('year').textContent = new Date().getFullYear();
+  var items = document.querySelectorAll('.reveal');
+  if (!('IntersectionObserver' in window)) { items.forEach(function (el) { el.classList.add('in'); }); return; }
+  var io = new IntersectionObserver(function (entries) {
+    entries.forEach(function (en) { if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); } });
+  }, { rootMargin: '0px 0px -8% 0px' });
+  items.forEach(function (el) { io.observe(el); });
+})();
+</script>
+<script type="module" src="assets/js/seo-tools.js?v=4"></script>
+<script src="assets/js/auth-nav.js?v=3"></script>
+<script src="/assets/js/falling-stars.js?v=2" defer></script>
+</body>
+</html>

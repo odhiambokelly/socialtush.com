@@ -17,14 +17,18 @@ const FILE_EXT = /\.(jpe?g|png|gif|webp|avif|svg|ico|bmp|tiff?|heic|pdf|zip|rar|
 class ServiceError extends Error {}
 export class RateLimitError extends ServiceError {}
 
-// When the audited site answers "too many requests" or a Cloudflare 52x, every request waits a little longer.
+// When a site answers "too many requests" or a Cloudflare 52x, requests to that host wait a little longer.
+// Pace and retries are per host, so one slow external site does not slow the whole audit.
 const BUSY = new Set([429, 503, 520, 521, 522, 523, 524]);
 export const isBusyStatus = (s) => BUSY.has(s);
-let pace = 0;
-async function remote(url, mode, signal) {
+const pace = new Map();
+const hostOf = (u) => { try { return new URL(u).hostname.toLowerCase(); } catch (e) { return ''; } };
+export async function remote(url, mode, signal, busyRetries = 3) {
   const q = ENDPOINT + '?mode=' + mode + '&url=' + encodeURIComponent(url);
+  const host = hostOf(url);
   for (let attempt = 0; ; attempt++) {
-    if (pace) await sleep(pace);
+    const wait = pace.get(host) || 0;
+    if (wait) await sleep(wait);
     let r;
     try { r = await fetch(q, { signal, cache: 'no-store', credentials: 'omit' }); }
     catch (e) {
@@ -43,10 +47,10 @@ async function remote(url, mode, signal) {
     if (d.error === 'timeout' && attempt < 1) { await sleep(1500); continue; }
     if (r.status >= 400 && d.error !== 'invalid') throw new ServiceError(d.message || 'The SEO checking service refused the request.');
     if (BUSY.has(d.status)) {
-      pace = Math.min(4000, Math.max(600, pace * 2));
-      if (attempt < 3) { const ra = parseInt((d.headers || {})['retry-after'], 10); await sleep(ra > 0 && ra < 30 ? ra * 1000 : 2500 * (attempt + 1)); continue; }
+      pace.set(host, Math.min(4000, Math.max(600, wait * 2)));
+      if (attempt < busyRetries) { const ra = parseInt((d.headers || {})['retry-after'], 10); await sleep(ra > 0 && ra < 30 ? ra * 1000 : 2500 * (attempt + 1)); continue; }
       d.throttled = true;
-    } else if (pace) pace = Math.max(0, pace - 100);
+    } else if (wait) pace.set(host, Math.max(0, wait - 100));
     return d;
   }
 }
@@ -256,7 +260,7 @@ function analyzeHtml(html, pageUrl) {
 export async function crawl(startInput, options, onProgress, signal) {
   const opts = Object.assign({}, DEFAULTS, options || {});
   const t0 = Date.now();
-  pace = 0;
+  pace.clear();
   const report = {
     start: normalizeStart(startInput), startedAt: new Date().toISOString(), options: opts,
     site: {}, pages: new Map(), links: new Map(), stopped: false, stopReason: null, sitemapUrls: new Set(), robotsBlocked: new Set()
@@ -526,7 +530,7 @@ export async function crawl(startInput, options, onProgress, signal) {
       while (i < list.length && !aborted() && !stopError) {
         const L = list[i++];
         try {
-          const r = await remote(L.url, 'status', signal);
+          const r = await remote(L.url, 'status', signal, L.internal ? 3 : 1);
           L.status = r.status || null; L.error = r.error || null; L.errorMessage = r.message || null;
           L.finalUrl = r.finalUrl || L.url; L.redirects = r.redirects || []; L.ms = r.ms || null;
           L.type = r.contentType || ''; L.size = r.size || null;

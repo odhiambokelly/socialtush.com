@@ -12,7 +12,7 @@
  *  - Rate limits per visitor and overall; response bodies capped at 3 MB; 15 s timeout.
  *  - Nothing is stored except anonymous request counters for the rate limit.
  *
- * GET fetch.php?url=<absolute url>&mode=page|status
+ * GET fetch.php?url=<absolute url>&mode=page|status|ssl
  *   page   = status, redirects, headers, timing and (for HTML, XML and text) the body
  *   status = status, redirects, headers and timing only (used to check links)
  */
@@ -423,6 +423,56 @@ function fetch_once(array $c, string $url, bool $wantBody, bool $skipChainCheck 
 }
 
 /* ---------- Core Web Vitals: Google PageSpeed Insights (key kept in config.php, never sent to browsers) ---------- */
+/* ---------- certificate details (SSL checker) ---------- */
+if (($_GET['mode'] ?? '') === 'ssl') {
+    $host = strtolower((string) (parse_url(preg_match('~^https?://~i', $url) ? $url : 'https://' . $url, PHP_URL_HOST) ?? ''));
+    $c = check_url('https://' . $host . '/');
+    if (isset($c['error'])) reply(200, $c + ['host' => $host]);
+    if (!bump('ssl|' . $visitor, 120)) reply(429, ['error' => 'rate_limited', 'message' => 'Too many certificate checks in the last hour. Please try again later.']);
+    $ip = $c['ip'];
+    $target = 'ssl://' . (str_contains($ip, ':') ? '[' . $ip . ']' : $ip) . ':443'; // connect to the checked IP, never re-resolve
+    $open = function (bool $verify) use ($target, $host) {
+        $ctx = stream_context_create(['ssl' => ['peer_name' => $host, 'SNI_enabled' => true, 'verify_peer' => $verify, 'verify_peer_name' => $verify,
+            'allow_self_signed' => !$verify, 'capture_peer_cert' => true, 'capture_peer_cert_chain' => true]]);
+        $err = ''; $eno = 0;
+        set_error_handler(function ($n, $m) use (&$err) { if (!$err || preg_match('~certificate|verify|match|expired|self.signed~i', $m)) $err = $m; return true; });
+        $t0 = microtime(true);
+        $s = stream_socket_client($target, $eno, $estr, 10, STREAM_CLIENT_CONNECT, $ctx);
+        restore_error_handler();
+        if (!$s) return ['error' => $err ?: $estr ?: 'connection failed'];
+        $meta = stream_get_meta_data($s);
+        $params = stream_context_get_params($s);
+        fclose($s);
+        return ['ms' => (int) round((microtime(true) - $t0) * 1000), 'crypto' => $meta['crypto'] ?? [], 'cert' => $params['options']['ssl']['peer_certificate'] ?? null,
+            'chain' => $params['options']['ssl']['peer_certificate_chain'] ?? []];
+    };
+    $trusted = $open(true);
+    $raw = isset($trusted['error']) ? $open(false) : $trusted;
+    if (isset($raw['error'])) reply(200, ['error' => 'connect', 'message' => 'No HTTPS connection could be made on port 443: ' . preg_replace('~^stream_socket_client\(\): ~', '', mb_substr($raw['error'], 0, 200)), 'host' => $host]);
+    $x = $raw['cert'] ? openssl_x509_parse($raw['cert']) : null;
+    if (!$x) reply(200, ['error' => 'upstream', 'message' => 'The server did not send a readable certificate.', 'host' => $host]);
+    $san = [];
+    foreach (explode(',', (string) ($x['extensions']['subjectAltName'] ?? '')) as $e) if (preg_match('~^\s*DNS:(.+)$~', $e, $m)) $san[] = strtolower(trim($m[1]));
+    $matches = false;
+    foreach ($san ?: [strtolower((string) ($x['subject']['CN'] ?? ''))] as $n) {
+        if ($n === $host || (str_starts_with($n, '*.') && substr_count($host, '.') === substr_count($n, '.') && str_ends_with($host, substr($n, 1)))) { $matches = true; break; }
+    }
+    $chain = [];
+    foreach ($raw['chain'] as $cc) { $p = openssl_x509_parse($cc); if ($p) $chain[] = ['subject' => $p['subject']['CN'] ?? ($p['subject']['O'] ?? ''), 'issuer' => $p['issuer']['CN'] ?? ($p['issuer']['O'] ?? ''), 'validTo' => gmdate('c', (int) $p['validTo_time_t'])]; }
+    $pk = openssl_pkey_get_public($raw['cert']);
+    $pub = $pk ? (openssl_pkey_get_details($pk) ?: []) : [];
+    $keyType = [OPENSSL_KEYTYPE_RSA => 'RSA', OPENSSL_KEYTYPE_EC => 'EC'][$pub['type'] ?? -1] ?? 'other';
+    reply(200, [
+        'host' => $host, 'ip' => $ip, 'trusted' => !isset($trusted['error']), 'trustError' => isset($trusted['error']) ? preg_replace(['~^stream_socket_client\(\): ~', '~^SSL operation failed with code \d+\. OpenSSL Error messages:\s*~'], '', mb_substr($trusted['error'], 0, 300)) : null,
+        'hostnameMatches' => $matches, 'subject' => $x['subject']['CN'] ?? null, 'san' => array_slice($san, 0, 100), 'sanCount' => count($san),
+        'issuer' => trim(($x['issuer']['O'] ?? '') . ' ' . (isset($x['issuer']['CN']) ? '(' . $x['issuer']['CN'] . ')' : '')),
+        'validFrom' => gmdate('c', (int) $x['validFrom_time_t']), 'validTo' => gmdate('c', (int) $x['validTo_time_t']),
+        'daysLeft' => (int) floor(((int) $x['validTo_time_t'] - time()) / 86400), 'signature' => $x['signatureTypeSN'] ?? null,
+        'key' => $keyType . (isset($pub['bits']) ? ' ' . $pub['bits'] . '-bit' : ''), 'serial' => $x['serialNumberHex'] ?? null,
+        'protocol' => $raw['crypto']['protocol'] ?? null, 'cipher' => $raw['crypto']['cipher_name'] ?? null, 'handshakeMs' => $raw['ms'], 'chain' => $chain,
+    ]);
+}
+
 if ($psi) {
     $strategy = ($_GET['strategy'] ?? 'mobile') === 'desktop' ? 'desktop' : 'mobile';
     $c = check_url($url);
@@ -431,7 +481,7 @@ if ($psi) {
     $key = is_array($cfg) ? (string) ($cfg['psi_key'] ?? '') : '';
     $cacheDir = sys_get_temp_dir() . '/st-seo-psi';
     if (!is_dir($cacheDir)) @mkdir($cacheDir, 0700, true);
-    $cacheFile = $cacheDir . '/' . hash('sha256', $strategy . '|' . $url) . '.json';
+    $cacheFile = $cacheDir . '/v2-' . hash('sha256', $strategy . '|' . $url) . '.json';
     if (is_file($cacheFile) && filemtime($cacheFile) > time() - 6 * 3600) {
         $cached = json_decode((string) file_get_contents($cacheFile), true);
         if (is_array($cached)) reply(200, $cached + ['cached' => true]);
@@ -491,10 +541,22 @@ if ($psi) {
     usort($opps, fn($x, $y) => $y['savingsMs'] <=> $x['savingsMs']);
     $cats = [];
     foreach ($lh['categories'] ?? [] as $id => $cat) $cats[$id] = isset($cat['score']) ? (int) round($cat['score'] * 100) : null;
+    $failed = [];
+    foreach (['seo', 'accessibility', 'best-practices'] as $cid) {
+        foreach ($lh['categories'][$cid]['auditRefs'] ?? [] as $ref) {
+            $a = $lh['audits'][$ref['id']] ?? null;
+            if (!$a || !isset($a['score']) || !in_array($a['scoreDisplayMode'] ?? '', ['binary', 'numeric'], true) || $a['score'] >= 1) continue;
+            $failed[] = ['category' => $cid, 'id' => $ref['id'], 'title' => (string) ($a['title'] ?? $ref['id']), 'items' => count($a['details']['items'] ?? [])];
+        }
+    }
+    $shot = (string) ($lh['audits']['final-screenshot']['details']['data'] ?? '');
+    if (!str_starts_with($shot, 'data:image/') || strlen($shot) > 400000) $shot = null;
+    $viewportOk = isset($lh['audits']['viewport']['score']) ? $lh['audits']['viewport']['score'] >= 1 : null;
     $out = ['url' => $url, 'finalUrl' => $lh['finalDisplayedUrl'] ?? ($lh['finalUrl'] ?? $url), 'strategy' => $strategy,
         'fetchTime' => $lh['fetchTime'] ?? null, 'lighthouse' => $lh['lighthouseVersion'] ?? null, 'scores' => $cats, 'lab' => $lab,
         'fieldPage' => $field($d['loadingExperience'] ?? null), 'fieldOrigin' => $field($d['originLoadingExperience'] ?? null),
-        'opportunities' => array_slice($opps, 0, 10), 'source' => 'pagespeed-insights', 'keyStatus' => $keyNote];
+        'opportunities' => array_slice($opps, 0, 10), 'source' => 'pagespeed-insights', 'keyStatus' => $keyNote,
+        'failedAudits' => array_slice($failed, 0, 40), 'screenshot' => $shot, 'viewportOk' => $viewportOk];
     @file_put_contents($cacheFile, json_encode($out, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
     reply(200, $out);
 }

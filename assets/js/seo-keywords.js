@@ -1,7 +1,7 @@
 /* SocialTush SEO checker: keyword research from real Google autocomplete suggestions.
    No search volume, difficulty or CPC is shown: those need a paid data provider and are never estimated here.
    Intent and clusters are rule-based labels (deterministic), not measured data. */
-import { ENDPOINT } from './seo-audit.js?v=5';
+import { ENDPOINT } from './seo-audit.js?v=9';
 
 export const QUESTION_WORDS = ['how', 'what', 'why', 'where', 'which', 'who', 'when', 'can', 'is', 'are', 'does', 'do', 'should'];
 const PREFIXES = ['how', 'what', 'why', 'where', 'which', 'who', 'when', 'can', 'is', 'best', 'top', 'cheap', 'free'];
