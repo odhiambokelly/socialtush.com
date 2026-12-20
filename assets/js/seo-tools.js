@@ -1135,6 +1135,14 @@ function renderUle(all, { host, st, blockedBy, prog }) {
   show();
 }
 
+/* ---- 32 Website status checker (worldwide, with globe) ---- */
+TOOLS['site-status'] = () => {
+  const holder = h('div');
+  root.append(holder, out);
+  import('./site-status.js?v=2').then((m) => m.mount(holder, { h, urlForm, out, card, table, stats, stat, statusBadge, limitNote, actions, btn }))
+    .catch(() => { holder.textContent = 'The status checker could not load. Please reload the page.'; });
+};
+
 /* ============================================================ start */
 if (root && TOOLS[TOOL]) { root.replaceChildren(); TOOLS[TOOL](); }
 else if (root) root.textContent = 'This tool could not start.';

@@ -294,6 +294,16 @@ tool(slug='url-link-extract', key='url-link-extract', cat='links', name='URL Lin
      faqs=[('Can it really find every URL?', 'It finds every URL that is in a sitemap, linked from the crawled pages, or saved by the two archives. Pages that are not linked anywhere and were never archived cannot be discovered by any outside tool.'), ('Does it work on sites protected by Cloudflare?', 'Yes, through the sitemaps (when Cloudflare allows them) and the Wayback Machine and Common Crawl archives. The live crawl is skipped when Cloudflare challenges our crawler; the result shows that clearly.'), ('Why are some archive URLs broken?', 'Archives keep pages that were deleted later. Use “Check live status” to see which still work.'), ('Is there a limit?', 'Up to 500 crawled pages and 20,000 URLs from each archive per search. Archive results are cached for 24 hours.')],
      related=['url-extractor', 'bulk-url-status-checker', 'sitemap-generator', 'seo-checker'])
 
+tool(slug='website-status-checker', key='site-status', cat='audit', name='Website Status Checker',
+     title='Is It Down? Website Status Checker (Live)',
+     desc='Check if a website is online or offline right now from about 15 cities worldwide, see every server IP on a live globe, response times and errors. Free.',
+     lead='Find out in seconds whether a website is up or down for everyone or only for you. We open it from cities on every continent and show the servers that answered on a live globe.',
+     feats=['Live checks from ~15 cities on 6 continents', 'Online / offline / partly down verdict', 'Server IPs and locations on a 3D globe', 'Response time and error per city'],
+     steps=[('Enter the website', 'Type a domain or a full page address.'), ('Watch the globe', 'Each city turns green when the site answers and red when it fails; arcs show which server it reached.'), ('Read the verdict', 'Online everywhere, offline everywhere, or down only in some regions, with the reason for each failure.')],
+     about='<p>Each check opens the address from about 15 probes in North and South America, Europe, Asia, Africa and Oceania, run by the free <a href="https://globalping.io" rel="noopener nofollow" target="_blank">Globalping</a> network, plus our own checker in India. A location counts as <b>online</b> when the server sends any answer below HTTP 500; timeouts, refused connections, DNS and TLS failures and 5xx server errors count as <b>offline</b>.</p><p>Server IP addresses come from Google Public DNS and from the address each probe actually reached; their locations come from ipapi.is. Sites behind a CDN such as Cloudflare answer from many data centres with the same IP, so the map shows where that address is registered.</p>',
+     faqs=[('Is it down for everyone or just me?', 'If every city shows green, the site is up and the problem is on your side (your connection, DNS or browser). If cities show red, the site really is unreachable from there.'), ('Why is a 403 or 404 counted as online?', 'The server answered, so it is running. A 404 means that page is missing and a 403 means access is refused, but the website itself is online.'), ('How often can I check?', 'The free worldwide network allows a limited number of checks per hour from each internet connection. If you reach it, wait a while or rely on our own checker’s result.'), ('Is the SocialTush status in the menu real?', 'Yes. The dot next to Status is a live check of socialtush.com by our own checker, refreshed every few minutes.')],
+     related=['seo-checker', 'ssl-checker', 'redirect-checker', 'page-speed-test'])
+
 
 SHORT = {
     'meta-tag-checker': 'Meta Title & Description Checker, SERP Preview',
@@ -353,7 +363,7 @@ def head(title, desc, url, ld, extra_css=''):
 <meta name="twitter:description" content="{E(desc)}">
 <meta name="twitter:image" content="{OG_IMAGE}">
 <script type="application/ld+json">{json.dumps(ld, ensure_ascii=False)}</script>
-{HEAD_TAIL}{extra_css}<link rel="stylesheet" href="assets/css/seo-tools.css?v=4">
+{HEAD_TAIL}{extra_css}<link rel="stylesheet" href="assets/css/seo-tools.css?v=5">
 <script>document.documentElement.classList.add('js');</script>
 </head>
 <body>'''
@@ -401,7 +411,7 @@ def tool_page(t):
   <ul class="stt-related">{rel}<li><a href="seo-tools">All free SEO tools</a></li></ul>
 </div></section>
 
-</main>''' + FOOTER + f'''<script type="module" src="assets/js/seo-tools.js?v=7"></script>
+</main>''' + FOOTER + f'''<script type="module" src="assets/js/seo-tools.js?v=8"></script>
 <script src="assets/js/auth-nav.js?v=3"></script>
 <script src="/assets/js/falling-stars.js?v=2" defer></script>
 </body>
@@ -676,6 +686,29 @@ for p in ROOT.rglob('*.html'):
     s2 = s.replace(m.group(1), m.group(1) + f'\n          <li><a href="{m.group(2)}url-link-extract">URL Link Extract</a></li>', 1)
     if s2 != s: p.write_text(s2, encoding='utf-8'); changed += 1
 print('URL Link Extract menu link added on', changed, 'pages')
+
+# header (between Team and Blog), footer and Free tools menu: live website status + the status checker
+changed = 0
+for p in ROOT.rglob('*.html'):
+    if SKIP & set(p.relative_to(ROOT).parts[:-1]): continue
+    s = p.read_text(encoding='utf-8')
+    if 'class="menu"' not in s or 'data-st-status' in s: continue
+    m = re.search(r'(<ul class="menu"[^>]*>[\s\S]*?<li><a href="([^"]*?)team"[^>]*>Team</a></li>)', s)
+    if not m: continue
+    pre = m.group(2)
+    s2 = s.replace(m.group(1), m.group(1) + f'\n      <li><a href="{pre}website-status-checker?url=socialtush.com" class="st-status-link" data-st-status><span class="st-dot" aria-hidden="true"></span>Status</a></li>', 1)
+    s2 = re.sub(r'(<div class="foot-bottom">\s*<span>(?:[^<]|<span[^>]*>[^<]*</span>)*</span>)', lambda mm: mm.group(1) + f'\n      <span><a href="{pre}website-status-checker?url=socialtush.com" class="st-status-foot" data-st-status><span class="st-dot" aria-hidden="true"></span><span data-st-text>Website status</span></a></span>', s2, count=1, flags=re.S)
+    mm = re.search(r'(<li><a href="[^"]*?url-link-extract">URL Link Extract</a></li>)', s2)
+    if mm: s2 = s2.replace(mm.group(1), mm.group(1) + f'\n          <li><a href="{pre}website-status-checker">Website Status Checker</a></li>', 1)
+    s2 = s2.replace('</body>', '<script src="/assets/js/status-dot.js?v=1" defer></script>\n</body>', 1)
+    if s2 != s: p.write_text(s2, encoding='utf-8'); changed += 1
+print('status indicator added on', changed, 'pages')
+for p in ROOT.rglob('*.html'):  # pages built from a template that already had the link still need the script
+    if SKIP & set(p.relative_to(ROOT).parts[:-1]): continue
+    s = p.read_text(encoding='utf-8')
+    if 'data-st-status' in s and 'status-dot.js' not in s:
+        p.write_text(s.replace('</body>', '<script src="/assets/js/status-dot.js?v=1" defer></script>\n</body>', 1), encoding='utf-8')
+        print('  status script added to', p.name)
 
 # sitemap
 sm = ROOT / 'sitemap.xml'

@@ -28,7 +28,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/css/home.css?v=12">
-<link rel="stylesheet" href="assets/css/seo-tools.css?v=4">
+<link rel="stylesheet" href="assets/css/seo-tools.css?v=5">
 <script>document.documentElement.classList.add('js');</script>
 </head>
 <body>
@@ -42,10 +42,13 @@
       <li><a href="pricing">Pricing</a></li>
       <li><a href="about-us">About</a></li>
       <li><a href="team">Team</a></li>
+      <li><a href="website-status-checker?url=socialtush.com" class="st-status-link" data-st-status><span class="st-dot" aria-hidden="true"></span>Status</a></li>
       <li><a href="blog">Blog</a></li>
       <li class="has-sub on"><button type="button" class="sub-toggle" aria-expanded="false" aria-controls="tools-sub">Free tools</button>
         <ul class="sub" id="tools-sub">
           <li><a href="seo-tools"><strong>All SEO tools</strong></a></li>
+          <li><a href="url-link-extract">URL Link Extract</a></li>
+          <li><a href="website-status-checker">Website Status Checker</a></li>
           <li><a href="ip-checker">IP Checker</a></li>
           <li><a href="email-checker">Email Checker</a></li>
           <li><a href="password-generator">Password Generator</a></li>
@@ -142,6 +145,7 @@
     </div>
     <div class="foot-bottom">
       <span>&copy; <span id="year">2026</span> SocialTush. All rights reserved.</span>
+      <span><a href="website-status-checker?url=socialtush.com" class="st-status-foot" data-st-status><span class="st-dot" aria-hidden="true"></span><span data-st-text>Website status</span></a></span>
       <span><a href="mailto:support@socialtush.com">support@socialtush.com</a> &middot; <a href="tel:+254727424569">+254 727 424 569</a></span>
     </div>
   </div>
@@ -165,8 +169,9 @@
   items.forEach(function (el) { io.observe(el); });
 })();
 </script>
-<script type="module" src="assets/js/seo-tools.js?v=7"></script>
+<script type="module" src="assets/js/seo-tools.js?v=8"></script>
 <script src="assets/js/auth-nav.js?v=3"></script>
 <script src="/assets/js/falling-stars.js?v=2" defer></script>
+<script src="/assets/js/status-dot.js?v=1" defer></script>
 </body>
 </html>
