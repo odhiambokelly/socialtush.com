@@ -250,6 +250,73 @@ if (($_GET['mode'] ?? '') === 'radar') {
     reply(200, st_cache('radar', $d, 0, $out));
 }
 
+/* ---------- archived URLs of a domain: Wayback Machine or Common Crawl (fixed hosts, cached 24 h) ----------
+   These public archives list pages they crawled in the past. They still have URLs for sites whose
+   firewall blocks our live crawler. We only read the archive indexes; we never bypass a site's protection. */
+if (($_GET['mode'] ?? '') === 'archive') {
+    $d = preg_replace('~^www\.~', '', strtolower(trim((string) ($_GET['domain'] ?? ''))));
+    if (!preg_match('~^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62}$~', $d) || strlen($d) > 253) reply(400, ['error' => 'invalid', 'message' => 'Enter a valid domain.']);
+    $src = ($_GET['source'] ?? 'wayback') === 'cc' ? 'cc' : 'wayback';
+    $MAX = 20000;
+    @set_time_limit(120);
+    if ($c = st_cache('arch-' . $src, $d, 86400)) reply(200, $c + ['cached' => true]);
+    if (!bump('archive|' . $visitor, 40)) reply(429, ['error' => 'rate_limited', 'message' => 'Too many archive lookups in the last hour. Please try again later.']);
+    // keeps whatever arrived before a timeout, so a huge archive still gives a partial list
+    $get = function (string $u, int $timeout) use (&$status, &$partial) {
+        $buf = ''; $partial = false;
+        $t0 = microtime(true);
+        for ($try = 0; $try < 2; $try++) {
+            $buf = '';
+            $ch = curl_init($u);
+            curl_setopt_array($ch, [CURLOPT_TIMEOUT => $timeout, CURLOPT_CONNECTTIMEOUT => 8, CURLOPT_FOLLOWLOCATION => false,
+                CURLOPT_PROTOCOLS => CURLPROTO_HTTPS, CURLOPT_USERAGENT => USER_AGENT, CURLOPT_ENCODING => '',
+                CURLOPT_WRITEFUNCTION => function ($ch, $chunk) use (&$buf) { $buf .= $chunk; return strlen($buf) > 8000000 ? 0 : strlen($chunk); }]);
+            $ok = curl_exec($ch);
+            $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+            curl_close($ch);
+            if ($ok === false && $status === 200 && $buf !== '') { $partial = true; return $buf; }
+            if ($ok !== false && $status < 500) return $buf;
+            if ($try === 0 && microtime(true) - $t0 < 8) sleep(2); else break; // retry only quick failures
+        }
+        return $status === 200 ? $buf : null;
+    };
+    $rows = []; $status = 0; $partial = false;
+    if ($src === 'wayback') {
+        $raw = $get('https://web.archive.org/cdx/search/cdx?' . http_build_query(['url' => $d, 'matchType' => 'domain',
+            'fl' => 'original,statuscode,mimetype,timestamp', 'collapse' => 'urlkey', 'limit' => $MAX + 1]), 40);
+        if ($raw === null || ($status !== 200 && $raw === '')) reply(200, ['error' => 'upstream', 'message' => 'The Wayback Machine is not answering right now (HTTP ' . $status . '). Try again in a few minutes.', 'domain' => $d]);
+        foreach (preg_split('~\r?\n~', $raw) as $line) {
+            $r = explode(' ', trim($line));
+            if (count($r) < 4 || !preg_match('~^https?://~i', $r[0])) continue; // skips a cut-off last line
+            $rows[] = [$r[0], $r[1] === '-' ? '' : $r[1], $r[2], substr($r[3], 0, 8)];
+        }
+        $label = 'Wayback Machine (Internet Archive)';
+    } else {
+        $idx = st_cache('cc-index', 'latest', 86400);
+        if (!$idx) {
+            $ci = json_decode((string) $get('https://index.commoncrawl.org/collinfo.json', 15), true);
+            if (!is_array($ci) || empty($ci[0]['cdx-api'])) reply(200, ['error' => 'upstream', 'message' => 'Common Crawl is not answering right now. Try again later.', 'domain' => $d]);
+            $idx = st_cache('cc-index', 'latest', 0, ['api' => (string) $ci[0]['cdx-api'], 'id' => (string) $ci[0]['id']]);
+        }
+        if (!preg_match('~^https://index\.commoncrawl\.org/CC-MAIN-[0-9-]+-index$~', $idx['api'])) reply(200, ['error' => 'upstream', 'message' => 'Common Crawl index address looks wrong.', 'domain' => $d]);
+        $raw = $get($idx['api'] . '?' . http_build_query(['url' => $d, 'matchType' => 'domain', 'output' => 'json', 'fl' => 'url,status,mime,timestamp', 'limit' => $MAX + 1]), 40);
+        if ($status === 404 && $raw !== null && str_contains($raw, 'No Captures')) $raw = '';
+        elseif ($status !== 200 || $raw === null) reply(200, ['error' => 'upstream', 'message' => 'Common Crawl is busy right now (HTTP ' . $status . '). Try again in a few minutes.', 'domain' => $d]);
+        $seen = [];
+        foreach (preg_split('~\r?\n~', (string) $raw) as $line) {
+            $r = json_decode($line, true);
+            if (!is_array($r) || empty($r['url']) || isset($seen[$r['url']])) continue;
+            $seen[$r['url']] = 1;
+            $rows[] = [(string) $r['url'], (string) ($r['status'] ?? ''), (string) ($r['mime'] ?? ''), substr((string) ($r['timestamp'] ?? ''), 0, 8)];
+        }
+        $label = 'Common Crawl (' . $idx['id'] . ')';
+    }
+    $trunc = count($rows) > $MAX;
+    $trunc = $trunc || $partial;
+    $out = ['domain' => $d, 'source' => $src, 'label' => $label, 'total' => min(count($rows), $MAX), 'truncated' => $trunc, 'urls' => array_slice($rows, 0, $MAX)];
+    reply(200, st_cache('arch-' . $src, $d, 0, $out));
+}
+
 /* ---------- website popularity: Tranco list rank (fixed host, cached 24 h) ---------- */
 if (($_GET['mode'] ?? '') === 'tranco') {
     $d = strtolower(trim((string) ($_GET['domain'] ?? '')));

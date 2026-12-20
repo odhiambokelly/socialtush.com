@@ -282,7 +282,17 @@ tool(slug='url-extractor', key='url-extractor', cat='links', name='URL & Sitemap
      steps=[('Enter a site', 'Type a page or domain address.'), ('Choose a source', 'Links on the page, or URLs in the XML sitemaps.'), ('Use the list', 'Filter it, copy it, or send it to the bulk status checker.')],
      about='<p>Page mode reads every &lt;a href&gt; in the page HTML and turns relative links into full addresses. Sitemap mode finds sitemaps through robots.txt (or /sitemap.xml) and follows sitemap indexes, up to 25 files and 50,000 URLs.</p><p>Links added by JavaScript after the page loads are not included.</p>',
      faqs=[('Where does it look for sitemaps?', 'In the Sitemap lines of robots.txt, then /sitemap.xml.'), ('Are duplicate links removed?', 'Yes, and #fragments are stripped.'), ('Can it crawl the whole site?', 'For a full crawl use the Website SEO Checker or the sitemap generator.'), ('What can I do with the list?', 'Check status codes in bulk, compare with your sitemap or plan redirects for a migration.')],
-     related=['bulk-url-status-checker', 'link-analyzer', 'sitemap-validator', 'sitemap-generator'])
+     related=['url-link-extract', 'bulk-url-status-checker', 'link-analyzer', 'sitemap-validator'])
+
+tool(slug='url-link-extract', key='url-link-extract', cat='links', name='URL Link Extract',
+     title='URL Link Extract: Get Every URL of a Domain',
+     desc='Enter a domain and get every URL we can find: XML sitemaps, a live crawl of up to 500 pages, and the Wayback Machine and Common Crawl archives. Free.',
+     lead='Type just the domain. We collect its URLs from four real sources at once: its sitemaps, a live crawl of the site, and two public web archives that keep pages even when a firewall blocks crawlers.',
+     feats=['Sitemaps + live crawl + 2 web archives', 'Works on Cloudflare sites via the archives', 'Filter by type, source and status', 'Live status check, CSV and TXT'],
+     steps=[('Enter the domain', 'For example mydomain.com. No http:// needed.'), ('Wait for the four sources', 'Sitemaps, the live crawl and the archives run at the same time; big sites take up to a minute.'), ('Filter and export', 'Narrow by type or source, check which URLs still work, then copy or download.')],
+     about='<p><b>Sitemaps:</b> reads every sitemap listed in robots.txt plus /sitemap.xml, /sitemap_index.xml and /wp-sitemap.xml, following sitemap indexes. <b>Live crawl:</b> opens the homepage and follows internal links like a search engine, up to 500 pages. <b>Wayback Machine</b> and <b>Common Crawl</b> are public archives that saved this site’s pages when they crawled the web; they list URLs even for sites whose firewall now blocks crawlers, and also old pages that were removed.</p><p><b>Cloudflare and other firewalls:</b> if a firewall blocks our live crawler, we say so and still show the URLs from the sitemaps and archives. We never try to get past a site’s protection. Site owners can allow our checker’s IP address 92.249.46.139 to crawl the live site as well.</p>',
+     faqs=[('Can it really find every URL?', 'It finds every URL that is in a sitemap, linked from the crawled pages, or saved by the two archives. Pages that are not linked anywhere and were never archived cannot be discovered by any outside tool.'), ('Does it work on sites protected by Cloudflare?', 'Yes, through the sitemaps (when Cloudflare allows them) and the Wayback Machine and Common Crawl archives. The live crawl is skipped when Cloudflare challenges our crawler; the result shows that clearly.'), ('Why are some archive URLs broken?', 'Archives keep pages that were deleted later. Use “Check live status” to see which still work.'), ('Is there a limit?', 'Up to 500 crawled pages and 20,000 URLs from each archive per search. Archive results are cached for 24 hours.')],
+     related=['url-extractor', 'bulk-url-status-checker', 'sitemap-generator', 'seo-checker'])
 
 
 SHORT = {
@@ -391,7 +401,7 @@ def tool_page(t):
   <ul class="stt-related">{rel}<li><a href="seo-tools">All free SEO tools</a></li></ul>
 </div></section>
 
-</main>''' + FOOTER + f'''<script type="module" src="assets/js/seo-tools.js?v=6"></script>
+</main>''' + FOOTER + f'''<script type="module" src="assets/js/seo-tools.js?v=7"></script>
 <script src="assets/js/auth-nav.js?v=3"></script>
 <script src="/assets/js/falling-stars.js?v=2" defer></script>
 </body>
@@ -642,7 +652,7 @@ print('wrote', len(T), 'tools + hub')
 
 # menu: add "All SEO tools" at the top of the Free tools submenu on every page
 changed = 0
-SKIP = {'_fctest', 'email-templates', 'server', 'tests', 'tools', 'supabase', 'assets'}
+SKIP = {'_fctest', 'email-templates', 'server', 'tests', 'tools', 'supabase', 'assets', 'extension'}
 for p in ROOT.rglob('*.html'):
     if SKIP & set(p.relative_to(ROOT).parts[:-1]): continue
     s = p.read_text(encoding='utf-8')
@@ -654,6 +664,18 @@ for p in ROOT.rglob('*.html'):
     s2 = re.sub(r'(<ul class="sub" id="tools-sub">\s*)', lambda m: m.group(1) + link + '\n          ', s, count=1)
     if s2 != s: p.write_text(s2, encoding='utf-8'); changed += 1
 print('menu updated on', changed, 'pages')
+
+# menu: add "URL Link Extract" right under "All SEO tools"
+changed = 0
+for p in ROOT.rglob('*.html'):
+    if SKIP & set(p.relative_to(ROOT).parts[:-1]): continue
+    s = p.read_text(encoding='utf-8')
+    if 'id="tools-sub"' not in s or 'url-link-extract">' in s[s.find('id="tools-sub"'):s.find('id="tools-sub"') + 6000]: continue
+    m = re.search(r'(<li><a href="([^"]*?)seo-tools"><strong>All SEO tools</strong></a></li>)', s)
+    if not m: continue
+    s2 = s.replace(m.group(1), m.group(1) + f'\n          <li><a href="{m.group(2)}url-link-extract">URL Link Extract</a></li>', 1)
+    if s2 != s: p.write_text(s2, encoding='utf-8'); changed += 1
+print('URL Link Extract menu link added on', changed, 'pages')
 
 # sitemap
 sm = ROOT / 'sitemap.xml'

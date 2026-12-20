@@ -1,7 +1,7 @@
 /* SocialTush free SEO tools: one module renders whichever tool the page names in <div id="tool-root" data-tool="…">.
    Pages are downloaded through the SocialTush fetcher (public addresses only, rate-limited); text tools run in the browser. */
 import * as C from './seo-tools-core.js?v=3';
-import { remote, crawl, normalizeStart } from './seo-audit.js?v=9';
+import { remote, crawl, normalizeStart, ENDPOINT } from './seo-audit.js?v=9';
 import { h } from './seo-dom.js?v=1';
 import { psiResult, psiError, psiLoading, rankGuide, runPsi } from './seo-perf.js?v=2';
 
@@ -952,6 +952,188 @@ TOOLS['url-extractor'] = () => {
       h('a', { class: 'btn btn-ghost', href: 'bulk-url-status-checker', text: 'Check their status →' }))));
   }), out, limitNote('Sitemaps: follows sitemap indexes up to 25 files and 50,000 URLs.'));
 };
+
+/* ---- 31 URL Link Extract: every URL of a domain from sitemaps, a live crawl and public web archives ---- */
+const FW_RE = /challenge-platform|cf-error-details|Attention Required|Just a moment|sucuri|wordfence|imunify|bitninja|incapsula|imperva|ddos-guard|access denied/i;
+function firewallOf(d) {
+  if (!d || ![401, 403, 429, 503].includes(d.status)) return null;
+  const hd = d.headers || {}, sv = String(hd.server || '').toLowerCase(), b = String(d.body || '').slice(0, 60000);
+  if (hd['cf-mitigated'] || /cloudflare/.test(sv) || /challenge-platform|cf-error-details|Just a moment/i.test(b)) return 'Cloudflare';
+  if (/sucuri/i.test(sv + b)) return 'Sucuri';
+  if (/wordfence/i.test(b)) return 'Wordfence';
+  return FW_RE.test(sv + b) ? 'a firewall' : null;
+}
+function urlType(u, mime) {
+  const p = (() => { try { return new URL(u).pathname.toLowerCase(); } catch (e) { return ''; } })();
+  const m = String(mime || '').toLowerCase();
+  if (/\.(jpe?g|png|gif|webp|svg|avif|ico|bmp)$/.test(p) || m.startsWith('image/')) return 'image';
+  if (/\.pdf$/.test(p) || m === 'application/pdf') return 'pdf';
+  if (/\.(css|js|mjs|json|xml|txt|md|woff2?|ttf|map)$/.test(p) || /css|javascript|json|xml|font/.test(m)) return 'file';
+  if (/\.(zip|rar|7z|gz|mp4|mp3|webm|mov|docx?|xlsx?|pptx?|apk|exe|dmg)$/.test(p) || /video|audio|zip|octet/.test(m)) return 'media';
+  return 'page';
+}
+TOOLS['url-link-extract'] = () => {
+  const opt = (id, text, on = true) => { const i = h('input', { id, type: 'checkbox', checked: on }); return [i, h('label', { class: 'stt-check' }, i, ' ' + text)]; };
+  const [arch, archL] = opt('stt-arch', 'Include web archives (Wayback Machine & Common Crawl)');
+  const [subs, subsL] = opt('stt-subs', 'Include subdomains (blog.mydomain.com…)');
+  const depth = h('select', { id: 'stt-depth' }, [['100', '100 pages'], ['250', '250 pages'], ['500', '500 pages']].map(([v, t]) => h('option', { value: v, text: t, selected: v === '250' })));
+  root.append(urlForm({ placeholder: 'mydomain.com', button: 'Extract all URLs', label: 'Domain', extra: [h('div', { class: 'stt-opts' }, h('label', { for: 'stt-depth', class: 'stt-label', text: 'Live crawl up to' }), depth, archL, subsL)] }, async (u) => {
+    const start = new URL(u), host = start.hostname.toLowerCase().replace(/^www\./, ''), origin = start.origin;
+    const max = +depth.value, withSubs = subs.checked;
+    const map = new Map();
+    const inScope = (hh) => { hh = hh.toLowerCase().replace(/^www\./, ''); return hh === host || (withSubs && hh.endsWith('.' + host)); };
+    // archives also stored bits of JavaScript their crawlers mistook for links; drop those
+    const JUNK = /[;{}<>"'`\\|]|%7[BbDd]|%3[Cc]|%22|&&|\(.*\)|\$\(|\bfunction\b|\.(?:val|attr|data|call)\(/;
+    const add = (raw, src, info = {}) => {
+      let v; try { v = new URL(String(raw).trim()); } catch (e) { return null; }
+      if ((src === 'wayback' || src === 'cc') && JUNK.test(v.pathname + v.search)) return null;
+      if (!/^https?:$/.test(v.protocol) || !inScope(v.hostname)) return null;
+      v.hash = ''; if ((v.protocol === 'http:' && v.port === '80') || (v.protocol === 'https:' && v.port === '443')) v.port = '';
+      const key = v.hostname.toLowerCase().replace(/^www\./, '') + (v.pathname.replace(/\/+$/, '') || '/') + v.search;
+      let e = map.get(key);
+      if (!e) { e = { url: v.href, src: new Set() }; map.set(key, e); }
+      else if (v.protocol === 'https:' && e.url.startsWith('http:')) e.url = v.href;
+      e.src.add(src);
+      if (info.status != null) e.status = info.status;
+      if (info.archived && !e.archived) e.archived = info.archived;
+      if (info.mime && !e.mime) e.mime = info.mime;
+      return e;
+    };
+    const st = { sitemap: { name: 'XML sitemaps', state: 'Waiting', n: 0 }, crawl: { name: 'Live crawl', state: 'Waiting', n: 0 }, wayback: { name: 'Wayback Machine', state: arch.checked ? 'Waiting' : 'Off', n: 0 }, cc: { name: 'Common Crawl', state: arch.checked ? 'Waiting' : 'Off', n: 0 } };
+    const prog = h('div', { class: 'stt-table-wrap' });
+    const drawProg = () => prog.replaceChildren(table(['Source', 'Status', 'URLs'], Object.values(st).map((s) => [s.name, h('span', { class: 'stt-badge ' + ({ Done: 'sev-good', Blocked: 'sev-error', Unavailable: 'sev-warning', Off: '' }[s.state.split(':')[0]] || 'sev-notice'), text: s.state }), String(s.n)])));
+    const total = h('p', { class: 'stt-muted' });
+    const recount = () => { const c = { sitemap: 0, crawl: 0, wayback: 0, cc: 0 }; for (const e of map.values()) for (const s of e.src) c[s]++; for (const k in c) st[k].n = c[k]; };
+    let tick = setInterval(() => { recount(); drawProg(); total.textContent = map.size.toLocaleString() + ' unique URLs so far…'; }, 700);
+    let stopCrawl = false;
+    const stopBtn = btn('Stop and show results', () => { stopCrawl = true; stopBtn.disabled = true; stopBtn.textContent = 'Stopping…'; });
+    out.replaceChildren(card('Collecting URLs for ' + host, h('div', { class: 'stt-busy' }, h('div', { class: 'stt-spin', 'aria-hidden': 'true' }), total), prog, actions(stopBtn)));
+    drawProg();
+    let blockedBy = null;
+
+    const doSitemaps = async () => {
+      st.sitemap.state = 'Reading robots.txt';
+      const rb = await remote(origin + '/robots.txt', 'page', null, 1).catch(() => null);
+      if (rb && firewallOf(rb)) { st.sitemap.state = 'Blocked: ' + firewallOf(rb); return; }
+      const queue = rb && rb.status === 200 && rb.body ? C.parseRobotsFull(rb.body).sitemaps.map((s) => s.url) : [];
+      queue.push(origin + '/sitemap.xml', origin + '/sitemap_index.xml', origin + '/wp-sitemap.xml');
+      const seen = new Set(); let files = 0, read = 0, blockedFiles = 0, fwName = '';
+      while (queue.length && files < 60 && map.size < 200000 && !stopCrawl) {
+        const sm = queue.shift(); if (seen.has(sm)) continue; seen.add(sm); files++;
+        st.sitemap.state = 'Reading file ' + files;
+        const d = await remote(sm, 'page', null, 1).catch(() => null);
+        if (!d || d.error || d.status !== 200 || d.body == null) { if (d && firewallOf(d)) { blockedFiles++; fwName = firewallOf(d); } continue; }
+        if (/text\/plain/.test(d.contentType || '')) { d.body.split(/\r?\n/).forEach((l) => { add(l, 'sitemap'); }); read++; continue; }
+        const p = parseSitemapDoc(d.body); if (p.error) continue; read++;
+        if (p.kind === 'index') queue.push(...p.items.map((x) => x.loc).filter(Boolean));
+        else p.items.forEach((x) => { if (x.loc) add(x.loc, 'sitemap'); });
+      }
+      st.sitemap.state = stopCrawl && queue.length ? 'Stopped after ' + read + ' file(s)' : read ? 'Done' + (blockedFiles ? ' (' + blockedFiles + ' file(s) blocked by ' + fwName + ')' : '') : blockedFiles ? 'Blocked: ' + fwName : 'Unavailable: no sitemap found';
+    };
+
+    const doCrawl = async () => {
+      const queue = [start.href], seen = new Set([start.href]); let done = 0, live = true, inflight = 0;
+      const worker = async () => {
+        while (live && !stopCrawl && done < max) {
+          if (!queue.length) { if (!inflight) break; await new Promise((r) => setTimeout(r, 150)); continue; }
+          const url = queue.shift(); done++; inflight++;
+          try { await crawlOne(url); } finally { inflight--; }
+        }
+      };
+      const crawlOne = async (url) => {
+        {
+          st.crawl.state = 'Page ' + done + ' of up to ' + max;
+          const d = await remote(url, 'page', null, 1).catch(() => null);
+          if (!d) return;
+          const fw = firewallOf(d);
+          if (fw) { if (done <= 2) { blockedBy = fw + ' (HTTP ' + d.status + ')'; live = false; } return; }
+          if (d.error) { if (done === 1) { st.crawl.state = 'Unavailable: ' + d.message; live = false; } return; }
+          add(url, 'crawl', { status: (d.redirects || []).length ? d.redirects[0].status : d.status });
+          const fin = d.finalUrl || url;
+          if (fin !== url) add(fin, 'crawl', { status: d.status });
+          if (d.status !== 200 || !/html/.test(d.contentType || '') || d.body == null) return;
+          const doc = new DOMParser().parseFromString(d.body, 'text/html');
+          doc.querySelectorAll('a[href], area[href], link[rel~="canonical"][href], link[rel~="alternate"][href], iframe[src]').forEach((a) => {
+            const x = absUrl(a.getAttribute('href') || a.getAttribute('src'), fin); if (!x) return;
+            const e2 = add(x, 'crawl'); if (!e2) return;
+            const clean = x.replace(/#.*$/, '');
+            // query-string variants (filters, carts, replies) are listed but not crawled
+            if (!seen.has(clean) && !clean.includes('?') && urlType(clean) === 'page' && seen.size < max * 4) { seen.add(clean); queue.push(clean); }
+          });
+        }
+      };
+      await Promise.all(Array.from({ length: 6 }, worker));
+      st.crawl.state = blockedBy ? 'Blocked: ' + blockedBy : st.crawl.state.startsWith('Unavailable') ? st.crawl.state : stopCrawl ? 'Stopped after ' + done + ' pages' : 'Done (' + done + ' pages)';
+      if (stopCrawl) stopBtn.textContent = 'Finishing…';
+    };
+
+    const doArchive = async (src) => {
+      if (!arch.checked) return;
+      st[src].state = 'Searching the archive…';
+      try {
+        const r = await fetch(ENDPOINT + '?mode=archive&source=' + src + '&domain=' + encodeURIComponent(host), { cache: 'no-store', credentials: 'omit' });
+        const j = await r.json().catch(() => null);
+        if (!j || j.error) { st[src].state = 'Unavailable: ' + ((j && j.message) || 'HTTP ' + r.status); return; }
+        j.urls.forEach(([x, s, m, t]) => add(x, src, { archived: { status: s, date: t }, mime: m }));
+        st[src].state = 'Done' + (j.truncated ? ' (first ' + j.total.toLocaleString() + ')' : '');
+      } catch (e) { st[src].state = 'Unavailable: could not reach the archive'; }
+    };
+
+    await Promise.all([doSitemaps(), doCrawl(), doArchive('wayback'), doArchive('cc')]);
+    clearInterval(tick); recount(); drawProg();
+    // live URLs first, then archived pages that worked when archived, then the rest; A-Z inside each group
+    const rank = (e) => e.src.has('crawl') || e.src.has('sitemap') ? 0 : e.archived && /^[23]/.test(e.archived.status) ? 1 : 2;
+    const all = [...map.values()].map((e) => Object.assign(e, { type: urlType(e.url, e.mime) })).sort((a, b) => rank(a) - rank(b) || a.url.localeCompare(b.url));
+    if (!all.length) throw new Error('No URLs were found for ' + host + '.' + (blockedBy ? ' ' + blockedBy.split(' (')[0] + ' blocked our crawler and the archives have no copies of this site.' : ' Check the spelling of the domain.'));
+    renderUle(all, { host, st, blockedBy, prog });
+  }), out, limitNote('Live crawl: up to 500 pages, 6 at a time (you can stop it early). Archives: up to 20,000 URLs each, cached for 24 hours. We read public pages and archive indexes only; we never bypass a site\u2019s firewall.'));
+};
+const SRC_LABEL = { sitemap: 'Sitemap', crawl: 'Crawl', wayback: 'Wayback', cc: 'Common Crawl' };
+function renderUle(all, { host, st, blockedBy, prog }) {
+  const count = (f) => all.filter(f).length;
+  const onlyArch = (e) => !e.src.has('crawl') && !e.src.has('sitemap');
+  const q = h('input', { type: 'search', placeholder: 'Filter, e.g. /blog/', 'aria-label': 'Filter URLs' });
+  const typeSel = h('select', { 'aria-label': 'Type' }, [['', 'All types'], ['page', 'Pages'], ['image', 'Images'], ['pdf', 'PDFs'], ['file', 'CSS/JS/other files'], ['media', 'Media & downloads']].map(([v, t]) => h('option', { value: v, text: t })));
+  const srcSel = h('select', { 'aria-label': 'Source' }, [['', 'All sources'], ['live', 'On the live site (sitemap or crawl)'], ['sitemap', 'In sitemaps'], ['crawl', 'Found by crawling'], ['archive', 'Only in archives (old or unlinked)']].map(([v, t]) => h('option', { value: v, text: t })));
+  const stSel = h('select', { 'aria-label': 'Status' }, [['', 'Any status'], ['ok', 'Working (2xx)'], ['redir', 'Redirects (3xx)'], ['broken', 'Broken (4xx/5xx)'], ['unknown', 'Not checked yet']].map(([v, t]) => h('option', { value: v, text: t })));
+  const listWrap = h('div');
+  const info = h('p', { class: 'stt-muted' });
+  const msg = h('p', { class: 'stt-limit', role: 'status', 'aria-live': 'polite' });
+  const filtered = () => {
+    const f = q.value.trim().toLowerCase();
+    return all.filter((e) => (!f || e.url.toLowerCase().includes(f)) && (!typeSel.value || e.type === typeSel.value)
+      && (!srcSel.value || (srcSel.value === 'live' ? !onlyArch(e) : srcSel.value === 'archive' ? onlyArch(e) : e.src.has(srcSel.value)))
+      && (!stSel.value || (stSel.value === 'unknown' ? e.status == null : e.status != null && (stSel.value === 'ok' ? e.status >= 200 && e.status < 300 : stSel.value === 'redir' ? e.status >= 300 && e.status < 400 : (e.status === 0 || e.status >= 400)))));
+  };
+  const statusCell = (e) => e.status != null ? statusBadge(e.status, e.err)
+    : e.archived ? h('span', { class: 'stt-muted', text: 'archived ' + (e.archived.status || '') + (e.archived.date ? ' · ' + e.archived.date.slice(0, 4) : '') }) : h('span', { class: 'stt-muted', text: '—' });
+  const show = () => {
+    const v = filtered();
+    info.textContent = v.length.toLocaleString() + ' of ' + all.length.toLocaleString() + ' URLs' + (v.length > 500 ? ' (showing the first 500; downloads include all ' + v.length.toLocaleString() + ')' : '');
+    listWrap.replaceChildren(table(['URL', 'Found in', 'Type', 'Status'], v.slice(0, 500).map((e) => [link(e.url), h('span', null, [...e.src].map((s) => h('span', { class: 'stt-badge', text: SRC_LABEL[s] }))), e.type, statusCell(e)])));
+  };
+  [q, typeSel, srcSel, stSel].forEach((el) => el.addEventListener(el.tagName === 'INPUT' ? 'input' : 'change', show));
+  const rows = () => filtered().map((e) => [e.url, [...e.src].map((s) => SRC_LABEL[s]).join(' + '), e.type, e.status ?? '', e.archived ? e.archived.status : '', e.archived && e.archived.date ? e.archived.date.replace(/(\d{4})(\d\d)(\d\d)/, '$1-$2-$3') : '']);
+  const check = btn('Check live status (up to 300)', async (ev) => {
+    const b = ev.currentTarget, todo = filtered().filter((e) => e.status == null).slice(0, 300);
+    if (!todo.length) { msg.textContent = 'Every URL in this list already has a status.'; return; }
+    b.disabled = true; let n = 0;
+    const work = async () => { while (todo.length) { const e = todo.shift(); try { const d = await remote(e.url, 'status', null, 1); e.status = d.error ? 0 : d.status; e.err = d.error ? (d.error === 'dns' ? 'no DNS' : d.error) : (firewallOf(d) ? 'firewall ' + d.status : null); } catch (x) { msg.textContent = x.message; todo.length = 0; } n++; msg.textContent = 'Checked ' + n + '…'; } };
+    await Promise.all([work(), work(), work(), work()]);
+    msg.textContent = 'Checked ' + n + ' URL(s).' + (blockedBy ? ' Status codes from a firewall-protected site may show the firewall\u2019s answer instead of the page\u2019s.' : '');
+    b.disabled = false; show();
+  });
+  const blockCard = blockedBy ? h('div', { class: 'stt-alert', role: 'note' }, h('b', { text: blockedBy.split(' (')[0] + ' blocked our live crawler ' + '(' + blockedBy.split(' (')[1] }),
+    h('p', { text: 'The list below comes from what was still reachable: XML sitemaps (if the firewall allowed them) and the Wayback Machine and Common Crawl archives, which saved this site\u2019s pages when they crawled it. Archive URLs can include old pages that no longer exist; use "Check live status" to see which still work.' }),
+    h('p', { text: 'If this is your site, allow our checker\u2019s IP address 92.249.46.139' + (/^Cloudflare/.test(blockedBy) ? ' in Cloudflare (Security \u2192 WAF \u2192 Custom rules \u2192 action Skip)' : ' in your firewall') + ' to crawl the live site too.' })) : null;
+  out.replaceChildren(
+    blockCard,
+    card('URLs found for ' + host, stats(stat('Unique URLs', all.length.toLocaleString(), 'good'), stat('In sitemaps', count((e) => e.src.has('sitemap')).toLocaleString()), stat('Found by crawling', count((e) => e.src.has('crawl')).toLocaleString()), stat('Only in archives', count(onlyArch).toLocaleString()), stat('Pages', count((e) => e.type === 'page').toLocaleString())), prog),
+    card(null, h('div', { class: 'stt-opts' }, q, typeSel, srcSel, stSel), info,
+      actions(copyBtn(() => filtered().map((e) => e.url).join('\n'), 'Copy URLs'), btn('Download CSV', () => download('urls-' + host + '.csv', csv([['URL', 'Found in', 'Type', 'Live status', 'Archived status', 'First archived'], ...rows()]), 'text/csv'), 'btn btn-primary'), btn('Download TXT', () => download('urls-' + host + '.txt', filtered().map((e) => e.url).join('\n'))), check),
+      msg, listWrap));
+  show();
+}
 
 /* ============================================================ start */
 if (root && TOOLS[TOOL]) { root.replaceChildren(); TOOLS[TOOL](); }
