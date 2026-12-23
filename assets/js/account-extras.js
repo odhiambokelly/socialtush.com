@@ -4,8 +4,17 @@
   'use strict';
   var cfg = window.SOCIALTUSH_AUTH || {};
   var box = document.getElementById('st-extras');
-  if (!box || !window.supabase || !cfg.supabaseUrl) return;
-  var sb = window.supabase.createClient(cfg.supabaseUrl.replace(/\/$/, ''), cfg.supabaseAnonKey, { auth: { persistSession: true, autoRefreshToken: true } });
+  if (!box || !cfg.supabaseUrl) return;
+  var BASE = cfg.supabaseUrl.replace(/\/$/, '') + '/rest/v1/';
+  function session() {
+    try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (/^sb-.*-auth-token$/.test(k)) { var v = JSON.parse(localStorage.getItem(k)); v = v && (v.access_token ? v : v.currentSession); if (v && v.expires_at && v.expires_at * 1000 < Date.now()) return null; return v; } } } catch (e) {}
+    return null;
+  }
+  var S = session();
+  function get(path) {
+    return fetch(BASE + path, { headers: { apikey: cfg.supabaseAnonKey, Authorization: 'Bearer ' + S.access_token } })
+      .then(function (r) { return r.ok ? r.json() : []; }).then(function (d) { return { data: d }; }, function () { return { data: [] }; });
+  }
   function h(tag, attrs) {
     var el = document.createElement(tag);
     for (var k in attrs || {}) { var v = attrs[k]; if (v == null) continue; if (k === 'text') el.textContent = v; else if (k === 'class') el.className = v; else if (k.slice(0, 2) === 'on') el.addEventListener(k.slice(2), v); else el.setAttribute(k, v); }
@@ -16,7 +25,7 @@
   function money(a, c) { try { return new Intl.NumberFormat(undefined, { style: 'currency', currency: c || 'USD' }).format(Number(a)); } catch (e) { return c + ' ' + a; } }
   function css() {
     var s = h('style');
-    s.textContent = '#st-extras{margin-top:26px;display:grid;gap:18px}#st-extras section{border:1px solid #e2ebe8;border-radius:14px;padding:16px 18px;background:#fff}' +
+    s.textContent = '#st-extras{margin-top:26px;display:grid;gap:18px}#st-extras:empty{display:none}#st-extras section{border:1px solid #e2ebe8;border-radius:14px;padding:16px 18px;background:#fff}' +
       '#st-extras h3{margin:0 0 10px;font-size:1.05rem;display:flex;gap:8px;align-items:center}#st-extras .pill{font-size:.72rem;font-weight:800;border-radius:99px;padding:2px 8px;background:#eaf5f1;color:#0b7f7c}' +
       '#st-extras .n{border-top:1px solid #eef3f1;padding:10px 0}#st-extras .n:first-of-type{border-top:0}#st-extras .n b{color:#14201f}#st-extras .n.unread b::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#0b7f7c;margin-right:7px}' +
       '#st-extras .n p{margin:4px 0 0;white-space:pre-wrap;word-break:break-word;font-size:.94rem}#st-extras .n small,#st-extras .muted{color:#6a7877;font-size:.82rem}' +
@@ -28,10 +37,10 @@
   function render(user) {
     css();
     Promise.all([
-      sb.from('notifications').select('id,kind,title,body,created_at').order('created_at', { ascending: false }).limit(20),
-      sb.from('notification_reads').select('notification_id'),
-      sb.from('subscriptions').select('id,plan_name,status,price,currency,discount_pct,complimentary,started_at,current_period_end,cancel_at_period_end').order('created_at', { ascending: false }),
-      sb.from('billing_invoices').select('id,invoice_number,pay_url,amount,currency,period_start,period_end,status,expires_at,paid_at,created_at').order('created_at', { ascending: false }).limit(20)
+      get('notifications?select=id,kind,title,body,created_at&order=created_at.desc&limit=20'),
+      get('notification_reads?select=notification_id'),
+      get('subscriptions?select=id,plan_name,status,price,currency,discount_pct,complimentary,started_at,current_period_end,cancel_at_period_end&order=created_at.desc'),
+      get('billing_invoices?select=id,invoice_number,pay_url,amount,currency,period_start,period_end,status,expires_at,paid_at,created_at&order=created_at.desc&limit=20')
     ]).then(function (res) {
       var notes = (res[0].data || []).filter(function (n) { return new Date(n.created_at) >= new Date(new Date(user.created_at) - 864e5); });
       var read = {}; (res[1].data || []).forEach(function (r) { read[r.notification_id] = true; });
@@ -62,8 +71,9 @@
           return h('div', { class: 'n' + (read[n.id] ? '' : ' unread') }, h('b', { text: n.title }), ' ', h('small', { text: new Date(n.created_at).toLocaleString() }), h('p', { text: n.body }));
         }) : h('p', { class: 'muted', style: 'margin:0', text: 'No messages from SocialTush yet.' })));
       // mark as read once shown
-      if (unread.length) sb.from('notification_reads').insert(unread.map(function (n) { return { notification_id: n.id }; })).then(function () {});
+      if (unread.length) fetch(BASE + 'notification_reads', { method: 'POST', headers: { apikey: cfg.supabaseAnonKey, Authorization: 'Bearer ' + S.access_token, 'Content-Type': 'application/json', Prefer: 'resolution=ignore-duplicates,return=minimal' },
+        body: JSON.stringify(unread.map(function (n) { return { notification_id: n.id }; })) }).catch(function () {});
     }).catch(function () {});
   }
-  sb.auth.getSession().then(function (r) { if (r.data.session) render(r.data.session.user); });
+  if (S && S.access_token && S.user) render(S.user);
 })();

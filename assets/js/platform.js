@@ -17,6 +17,8 @@
       '.st-banner a{color:inherit;text-decoration:underline}.st-banner button{background:none;border:0;color:inherit;font-size:18px;line-height:1;position:absolute;right:10px;top:7px;cursor:pointer;opacity:.8}' +
       '.st-lock{max-width:640px;margin:40px auto;padding:28px;border-radius:16px;background:#fdecea;color:#7f2416;font:15px/1.6 "Plus Jakarta Sans",system-ui,sans-serif;text-align:center}.st-lock h2{color:#7f2416;margin:0 0 8px;font-size:1.35rem}' +
       '.st-lock .st-btn2{display:inline-block;margin-top:12px;padding:10px 18px;border-radius:99px;background:#7f2416;color:#fff;text-decoration:none;font-weight:700;border:0;cursor:pointer}' +
+      '.st-admin-card{margin-top:18px;padding:16px 18px;border-radius:14px;background:#062e2d;color:#cfe3de;font:15px/1.55 "Plus Jakarta Sans",system-ui,sans-serif}.st-admin-card strong{color:#f9d51c}' +
+      '.st-admin-links{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.st-admin-links a{padding:8px 14px;border-radius:99px;font-weight:700;text-decoration:none;font-size:.9rem}.st-admin-pri{background:#f9d51c;color:#14201f}.st-admin-sec{border:1px solid rgba(255,255,255,.25);color:#fff}' +
       '.st-legal h2{margin:1.6em 0 .5em}.st-legal p{margin:0 0 1em}.st-legal .st-upd{color:#6a7877;font-size:.9rem}';
     document.head.appendChild(s);
   }
@@ -72,13 +74,41 @@
     } catch (e) {}
     return null;
   }
+  function adminEntry(acc) {
+    css();
+    var label = acc.role === 'superadmin' ? 'Superadmin' : 'Admin';
+    // header button on every page
+    var nav = document.querySelector('.nav-actions');
+    if (nav && !document.getElementById('st-admin-link')) {
+      var a = h('a', { id: 'st-admin-link', class: 'btn btn-ghost', href: '/admin/', title: 'SocialTush Control Centre', style: 'padding:.5rem .9rem;font-size:.85rem' }, label);
+      nav.insertBefore(a, nav.firstChild);
+    }
+    // a clear card on the client pages
+    var path = location.pathname.replace(/\.html$/, '');
+    var main = document.getElementById('main');
+    if (main && /\/(account|dashboard)$/.test(path) && !document.getElementById('st-admin-card')) {
+      var card = h('div', { id: 'st-admin-card', class: 'st-admin-card' });
+      card.appendChild(h('div', null, ''));
+      var txt = card.firstChild;
+      txt.appendChild(h('strong', null, 'You are signed in as ' + label.toLowerCase() + '.'));
+      txt.appendChild(h('span', null, ' Manage clients, subscriptions, payments, JamesInvoicing billing, notifications, the audit log and platform settings in the Control Centre.'));
+      var links = h('div', { class: 'st-admin-links' });
+      [['Open Control Centre', '/admin/'], ['Clients', '/admin/#/clients'], ['Payments', '/admin/#/payments'], ['JamesInvoicing', '/admin/#/settings/payments']].forEach(function (l, i) {
+        links.appendChild(h('a', { href: l[1], class: i ? 'st-admin-sec' : 'st-admin-pri' }, l[0]));
+      });
+      card.appendChild(links);
+      var hero = main.querySelector('.page-hero .wrap') || main.firstElementChild;
+      (hero || main).appendChild(card);
+    }
+  }
   function checkAccount(S) {
     var path = location.pathname.replace(/\.html$/, '');
-    if (!/\/(account|dashboard|seo-monitor)$/.test(path)) return;
+    var clientPage = /\/(account|dashboard|seo-monitor)$/.test(path);
     var s = session(); if (!s || !s.access_token) return;
     fetch(BASE + '/rest/v1/rpc/st_my_account', { method: 'POST', headers: { apikey: cfg.supabaseAnonKey, Authorization: 'Bearer ' + s.access_token, 'Content-Type': 'application/json' }, body: '{}' })
       .then(function (r) { return r.ok ? r.json() : null; }).then(function (acc) {
-        if (!acc || acc.status === 'active') return;
+        if (acc && acc.role && acc.status === 'active') adminEntry(acc);
+        if (!acc || acc.status === 'active' || !clientPage) return;
         css();
         var main = document.getElementById('main') || document.querySelector('main');
         if (!main) return;
