@@ -27,7 +27,9 @@
       p480: { label: '480p', min: 1, rec: 2.5 },
       p720: { label: '720p', min: 3, rec: 5 },
       p1080: { label: 'Full HD 1080p', min: 5, rec: 8 },
-      p4k: { label: '4K Ultra HD', min: 15, rec: 25 }
+      p1440: { label: '1440p (2K)', min: 9, rec: 16 },
+      p4k: { label: '4K Ultra HD (2160p)', min: 15, rec: 25 },
+      p8k: { label: '8K (4320p)', min: 50, rec: 80 }
     },
     retention_days: 180,
     data_saver_default: false
@@ -186,7 +188,7 @@
       d >= 0.5 ? 'green' : d >= 0.16 ? 'yellow' : 'red',
       d >= 0.5 ? 'High-quality music streaming needs about 0.3 Mbps, well within this connection.' : 'Only low-quality audio is likely to play without pauses.'));
     // video qualities
-    [['p480', 'YouTube 480p'], ['p720', 'YouTube 720p'], ['p1080', 'Full HD 1080p'], ['p4k', '4K Ultra HD']].forEach(function (q) {
+    [['p480', 'YouTube 480p'], ['p720', 'YouTube 720p'], ['p1080', 'Full HD 1080p'], ['p1440', '1440p (2K / QHD)'], ['p4k', '4K Ultra HD (2160p)'], ['p8k', '8K (4320p)']].forEach(function (q) {
       var st = s[q[0]], status = d >= st.rec ? 'green' : d >= st.min ? 'yellow' : 'red';
       if (status === 'green' && lossBad) status = 'yellow';
       var text = status === 'green' ? 'One ' + st.label + ' stream (about ' + st.min + '–' + st.rec + ' Mbps) should play smoothly on this connection.'
@@ -238,6 +240,20 @@
     if (g.bloat === 'poor') return 'latency rises a lot when the connection is busy';
     if (d < 4) return 'HD video may drop to a lower quality';
     return 'quality may vary';
+  }
+
+  /** Short "can it stream?" ladder for the headline: [{key, label, status}] from 480p up to 8K. */
+  var LADDER = [['p480', '480p'], ['p720', '720p'], ['p1080', '1080p'], ['p1440', '1440p'], ['p4k', '4K (2160p)'], ['p8k', '8K (4320p)']];
+  function ladder(r, cfg) {
+    var cards = {}; useCases(r, cfg).forEach(function (c) { cards[c.key] = c; });
+    return LADDER.filter(function (q) { return cards[q[0]]; }).map(function (q) { return { key: q[0], label: q[1], status: cards[q[0]].status, status_label: cards[q[0]].status_label }; });
+  }
+  function ladderSentence(r, cfg) {
+    var l = ladder(r, cfg), ok = l.filter(function (q) { return q.status === 'green'; }), maybe = l.filter(function (q) { return q.status === 'yellow'; });
+    if (!l.length) return '';
+    var best = ok.length ? ok[ok.length - 1].label : null, next = maybe.length ? maybe[maybe.length - 1].label : null;
+    return best ? 'This connection can stream up to ' + best + ' comfortably' + (next ? ', and ' + next + ' may work with little spare capacity' : '') + '.'
+      : next ? 'This connection may manage ' + next + ', but with little spare capacity.' : 'This connection is below what 480p video usually needs.';
   }
 
   // ------------------------------------------------------------------ simultaneous streams
@@ -365,7 +381,7 @@
     DEFAULTS: DEFAULTS, config: config, mbps: mbps, formatSpeed: formatSpeed, formatMs: formatMs, formatLoss: formatLoss,
     formatBytes: formatBytes, formatDuration: formatDuration, transferSeconds: transferSeconds,
     classify: classify, grades: grades, overall: overall, useCases: useCases, devices: devices,
-    fluctuation: fluctuation, stability: stability, diagnostics: diagnostics, distanceKm: distanceKm,
+    ladder: ladder, ladderSentence: ladderSentence, fluctuation: fluctuation, stability: stability, diagnostics: diagnostics, distanceKm: distanceKm,
     flagEmoji: flagEmoji, gaugePos: gaugePos, GAUGE_TICKS: GAUGE_TICKS, maskIp: maskIp, median: median, clamp: clamp
   };
 }));

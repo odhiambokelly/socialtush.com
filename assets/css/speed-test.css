@@ -167,3 +167,7 @@
   .sp-dl { grid-template-columns: 1fr; gap: 0 0; } .sp-dl dd { margin-bottom: 6px; }
 }
 @media (prefers-reduced-motion: reduce) { .sp-start::after, .sp-stages li.active .n { animation: none; } }
+.sp-ladder { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 12px 0 0; font-size: .9rem; }
+.sp-ladder b { color: var(--ink); margin-right: 2px; }
+.sp-ladder .sp-pill { font-size: .8rem; padding: 4px 10px; }
+.sp-ladder-s { flex-basis: 100%; color: var(--muted); font-size: .88rem; margin-top: 2px; }

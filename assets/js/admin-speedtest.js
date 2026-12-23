@@ -123,14 +123,14 @@
           servers: U.area({ value: JSON.stringify(raw.servers || [], null, 2), style: 'min-height:180px;font-family:ui-monospace,monospace;font-size:.82rem' })
         };
         var streams = {};
-        ['p480', 'p720', 'p1080', 'p4k'].forEach(function (k) { streams[k] = { min: inp({ type: 'number', step: '0.1', min: '0.1', value: c.streams[k].min }), rec: inp({ type: 'number', step: '0.1', min: '0.1', value: c.streams[k].rec }) }; });
+        ['p480', 'p720', 'p1080', 'p1440', 'p4k', 'p8k'].forEach(function (k) { streams[k] = { min: inp({ type: 'number', step: '0.1', min: '0.1', value: c.streams[k].min }), rec: inp({ type: 'number', step: '0.1', min: '0.1', value: c.streams[k].rec }) }; });
         var form = h('form', { class: 'stack' },
           U.panel('Speed categories (download)', h('div', null,
             h('p', { class: 'muted', style: 'margin-top:0', text: 'LOW is below the MEDIUM value, FAST is at or above the FAST value. Shown to visitors as SocialTush categories, not official ISP classifications.' }),
             h('div', { class: 'row2' }, field('MEDIUM from (Mbps)', f.mid), field('FAST from (Mbps)', f.fast)))),
           U.panel('Streaming recommendations (Mbps per stream)', h('div', null,
             h('p', { class: 'muted', style: 'margin-top:0', text: 'Minimum = the quality usually plays (borderline); recommended = plays comfortably (suitable). The device estimator divides the usable share of the download by the recommended value.' }),
-            ['p480', 'p720', 'p1080', 'p4k'].map(function (k) { return h('div', { class: 'row2' }, field(c.streams[k].label + ' minimum', streams[k].min), field(c.streams[k].label + ' recommended', streams[k].rec)); }),
+            ['p480', 'p720', 'p1080', 'p1440', 'p4k', 'p8k'].map(function (k) { return h('div', { class: 'row2' }, field(c.streams[k].label + ' minimum', streams[k].min), field(c.streams[k].label + ' recommended', streams[k].rec)); }),
             field('Share of download counted for simultaneous streams (%)', f.head))),
           U.panel('Privacy, limits and data', h('div', null,
             h('div', { class: 'row2' }, field('Keep results for (days)', f.ret), h('label', { class: 'sp-switchrow' }, f.saver, ' Data saver on by default')),

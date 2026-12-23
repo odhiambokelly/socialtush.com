@@ -43,7 +43,7 @@ with sync_playwright() as p:
     ctx = new_ctx(br); pg = page(ctx, '/speed-test.html?sp_server=' + LAB)
     check('F1 gauge drawn with 10 scale labels and 3 colour zones', pg.locator('#sp-gsvg .tlabel').count() == 10 and pg.locator('#sp-gsvg .zone').count() == 3)
     check('F1 provider chip shows the detected ISP and ASN', 'Validation Lab ISP (AS64500)' in pg.inner_text('#sp-isp'))
-    check('F2 data-usage warning shown before the test', 'transfers real data' in pg.inner_text('#sp-data-note') and 'mobile data' in pg.inner_text('#sp-data-note'))
+    check('F2 data warning under GO removed (data use still explained in the FAQ)', pg.locator('#sp-data-note').count() == 0 and 'How much data does a speed test use' in pg.inner_text('main'))
     check('F2 nothing measured before pressing GO', pg.inner_text('#t-down [data-v]') == '–' and pg.evaluate('window.STSpeedTestPage.state().chart.d') == 0)
     st = S.run_test(pg); settle(pg); L = st['last']
     check('F3 test completed with download, upload, ping, jitter, loaded latency', L and all(L.get(k) is not None for k in ['download_bps', 'upload_bps', 'latency_ms', 'jitter_ms', 'loaded_down_ms', 'loaded_up_ms']), L and {k: L.get(k) for k in ['download_bps', 'upload_bps']})
@@ -54,12 +54,12 @@ with sync_playwright() as p:
     agree = pg.evaluate('''() => { const C = STSpeedCore, s = STSpeedTestPage.state(), L = s.last, cfg = s.cfg;
       const f = C.formatSpeed(L.download_bps);
       const cards = C.useCases(L, cfg).every(c => document.querySelector('[data-card="' + c.key + '"]').classList.contains(c.status));
-      const dev = C.devices(L.download_bps, cfg); const devOk = ['p480','p720','p1080','p4k'].every(k => document.querySelector('[data-dev="' + k + '"] .n').textContent === String(dev.streams[k].count));
+      const dev = C.devices(L.download_bps, cfg); const devOk = ['p480','p720','p1080','p1440','p4k','p8k'].every(k => document.querySelector('[data-dev="' + k + '"] .n').textContent === String(dev.streams[k].count));
       return { big: document.querySelector('#sp-big').textContent, digits: f.digits, unit: document.querySelector('#sp-unit').textContent, fu: f.unit,
         pos: s.gauge.pos, target: C.gaugePos(C.mbps(L.download_bps)), tileDown: document.querySelector('#t-down [data-v]').textContent,
         tileUp: document.querySelector('#t-up [data-v]').textContent, upDigits: C.formatSpeed(L.upload_bps).digits,
         tilePing: document.querySelector('#t-ping [data-v]').textContent, pingTxt: C.formatMs(L.latency_ms).replace(' ms',''),
-        badge: document.querySelector('.sp-res-head .sp-pill').textContent, cls: C.classify(L.download_bps, cfg).label,
+        badge: document.querySelector('.sp-res-head [data-cls]').textContent, cls: C.classify(L.download_bps, cfg).label,
         overall: document.querySelector('.sp-res-head .sp-badge').textContent, ov: C.overall(L, cfg).label, cards: cards, devOk: devOk,
         sentence: document.querySelector('.sp-results').textContent.includes(dev.sentence) }; }''')
     check('F3 gauge digits end exactly at the final download result', agree['big'] == agree['digits'] and agree['unit'] == agree['fu'], agree)
@@ -67,7 +67,9 @@ with sync_playwright() as p:
     check('F3 tiles equal the final results (download, upload, ping)', agree['tileDown'] == agree['digits'] and agree['tileUp'] == agree['upDigits'] and agree['tilePing'] == agree['pingTxt'], agree)
     check('F3 category badge agrees with the configured thresholds', agree['badge'].startswith(agree['cls']), agree)
     check('F3 overall quality label agrees with the analysis', agree['overall'] == agree['ov'], agree)
-    check('F3 all 12 activity cards agree with the measured values', agree['cards'] and pg.locator('[data-card]').count() == 12)
+    check('F3 all 14 activity cards agree with the measured values', agree['cards'] and pg.locator('[data-card]').count() == 14)
+    lad = pg.evaluate("() => STSpeedCore.ladder(STSpeedTestPage.state().last, STSpeedTestPage.state().cfg).every(q => document.querySelector('.sp-ladder [data-q=\"' + q.key + '\"]').classList.contains(q.status))")
+    check('F3 "Can it stream?" row shows 480p to 8K and agrees with the cards', lad and pg.locator('.sp-ladder [data-q]').count() == 6)
     check('F3 device estimates agree (and the sentence is shown)', agree['devOk'] and agree['sentence'])
     ch = pg.evaluate('window.STSpeedTestPage.state().chart')
     check('F3 chart drawn from real samples (download, upload, latency)', ch['d'] >= 10 and ch['u'] >= 5 and ch['l'] >= 20, ch)
@@ -278,7 +280,7 @@ with sync_playwright() as p:
     check('F27 admin: invalid thresholds refused (FAST must be above MEDIUM)', json.loads(db("select value::text from platform_settings where key='speedtest_config'"))['thresholds']['medium_from_mbps'] == 10)
     ap.screenshot(path='/home/claude/uitest/sp-admin-settings.png', full_page=True)
     ctx = new_ctx(br); pg = page(ctx, '/speed-test.html?sp_server=' + LAB); pg.check('#sp-saver'); ctl(rate_down_mbps=30, rate_up_mbps=10); st = S.run_test(pg)
-    check('F27 new thresholds used by the page (30 Mbps is now Medium)', pg.inner_text('.sp-res-head .sp-pill').startswith('Medium'), pg.inner_text('.sp-res-head .sp-pill'))
+    check('F27 new thresholds used by the page (30 Mbps is now Medium)', pg.inner_text('.sp-res-head [data-cls]').startswith('Medium'), pg.inner_text('.sp-res-head [data-cls]'))
     check('F27 saved category also follows the new thresholds', last_ref().split('|')[3] == 'medium', last_ref())
     db("update platform_settings set value = value || '{\"thresholds\":{\"medium_from_mbps\":5,\"fast_from_mbps\":25}}' where key='speedtest_config'")
     try: sp_bridge.handle('admin.stats', {}, B_ID); check('F28 clients blocked from admin statistics', False)

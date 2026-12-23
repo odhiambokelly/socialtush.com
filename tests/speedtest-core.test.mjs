@@ -65,8 +65,10 @@ test('streaming cards follow the planning bitrates exactly', () => {
   assert.deepEqual([at(2.9).p720, at(3).p720, at(5).p720], ['red', 'yellow', 'green']);
   assert.deepEqual([at(4.9).p1080, at(5).p1080, at(7.9).p1080, at(8).p1080], ['red', 'yellow', 'yellow', 'green']);
   assert.deepEqual([at(14).p4k, at(15).p4k, at(25).p4k], ['red', 'yellow', 'green']);
+  assert.deepEqual([at(8.9).p1440, at(9).p1440, at(16).p1440], ['red', 'yellow', 'green']);
+  assert.deepEqual([at(49).p8k, at(50).p8k, at(79).p8k, at(80).p8k], ['red', 'yellow', 'yellow', 'green']);
   const keys = C.useCases(base({})).map((c) => c.key);
-  assert.deepEqual(keys, ['browsing', 'social', 'music', 'p480', 'p720', 'p1080', 'p4k', 'iptv', 'video_calls', 'gaming', 'downloads', 'backup'], '12 activity cards');
+  assert.deepEqual(keys, ['browsing', 'social', 'music', 'p480', 'p720', 'p1080', 'p1440', 'p4k', 'p8k', 'iptv', 'video_calls', 'gaming', 'downloads', 'backup'], '14 activity cards');
   for (const c of C.useCases(base({}))) { assert.ok(c.recommended && c.text && c.status_label); assert.doesNotMatch(c.text, /guarantee/i); }
 });
 test('packet loss downgrades streaming and live TV; unknown loss does not', () => {
@@ -150,4 +152,17 @@ test('property: cards, class and devices always agree with the measured download
     n++;
   }
   assert.ok(n > 100);
+});
+
+test('streaming ladder: 480p to 8K follows the cards and reads naturally', () => {
+  const L = (mb) => C.ladder(base({ download_bps: mb * M }));
+  assert.deepEqual(L(30).map((q) => q.label), ['480p', '720p', '1080p', '1440p', '4K (2160p)', '8K (4320p)']);
+  assert.deepEqual(L(30).map((q) => q.status), ['green', 'green', 'green', 'green', 'green', 'red']);
+  assert.match(C.ladderSentence(base({ download_bps: 30 * M })), /up to 4K \(2160p\) comfortably/);
+  assert.match(C.ladderSentence(base({ download_bps: 60 * M })), /up to 4K \(2160p\) comfortably, and 8K \(4320p\) may work/);
+  assert.match(C.ladderSentence(base({ download_bps: 6 * M })), /up to 720p comfortably, and 1080p may work/);
+  assert.match(C.ladderSentence(base({ download_bps: 0.5 * M })), /below what 480p/);
+  assert.match(C.ladderSentence(base({ download_bps: 100 * M })), /up to 8K \(4320p\) comfortably\./);
+  const d = C.devices(100 * M);
+  assert.equal(d.streams.p1440.count, 4); assert.equal(d.streams.p8k.count, 0); assert.equal(C.devices(120 * M).streams.p8k.count, 1);
 });

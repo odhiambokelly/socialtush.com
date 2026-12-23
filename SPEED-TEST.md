@@ -35,11 +35,12 @@ engine is therefore the only option that is accurate for Kenyan users and adds n
   The function probes each server, at most once per 5 minutes, and stores the result in `speedtest_health`. Browsers
   that cannot reach any server record a `server_unreachable` failure. Both are shown in Control Centre.
 * **No server reachable:** the page shows a clear error and stores nothing as a result. No numbers are shown.
-* **Test plan:** first a short sizing probe (about 2 MB down, read for at most 2 s; 1 MB up with a 3 s limit). It only
+* **Test plan:** first a short sizing probe (up to 4 MB down, read for at most 2 s and measured after TCP ramp-up; 1 MB up with a 3 s limit). It only
   chooses file sizes and is never displayed. Then latency (1 + 20 requests), all downloads, all uploads, packet loss if
   available, and a final latency set. Latency is also measured during download and upload. Larger files stop as soon as
   one request takes longer than 1 s.
-  * **Data saver:** caps files at 10 MB, about 50 MB per test.
+  * **Data saver:** caps files at 10 MB, about 50 MB per test. (At the owner's request the page shows no data-usage
+    warning under GO; data use is explained in the FAQ and the Data saver tooltip.)
   * **Full test:** usually 50–200 MB; more than 1 GB on gigabit lines.
 * **Results:** bandwidth is the 90th percentile of samples (engine default); latency is the median.
 
@@ -111,13 +112,15 @@ automatically. This path is implemented but untested until a key exists.
 * **Overall quality:** combines speed with idle latency (good ≤ 50 ms, fair ≤ 100 ms), jitter (≤ 10 / ≤ 30 ms), packet
   loss (≤ 0.5% / ≤ 2%) and bufferbloat (latency increase under load ≤ 30 / ≤ 100 ms). A fast connection with poor
   responsiveness is at most "Fair".
-* **Video cards:** 480p 1–2.5, 720p 3–5, 1080p 5–8, 4K 15–25 Mbps per stream. Green at or above the upper figure,
+* **Video cards:** 480p 1–2.5, 720p 3–5, 1080p 5–8, 1440p 9–16, 2160p/4K 15–25, 4320p/8K 50–80 Mbps per stream. Green at or above the upper figure,
   yellow between the two, red below the lower one; measured packet loss downgrades green to yellow.
 * **Other cards:**
   * IPTV needs the HD bitrate plus 2 Mbps and low jitter and loss.
   * Video calls need 4 down, 3 up, ping ≤ 150 ms and acceptable jitter.
   * Gaming is judged on ping, jitter, loss and bufferbloat, not bandwidth.
   * Downloads (25 Mbps) and backups (10 Mbps up) show real transfer times for 10 GB.
+* **"Can it stream?" row:** at the top of every result, 480p → 1440p → 4K → 8K, each marked ✓ (suitable),
+  ~ (borderline) or ✗, with a sentence such as "This connection can stream up to 4K (2160p) comfortably".
 * **Simultaneous streams:** floor(70% × measured download ÷ recommended bitrate). The 70% is configurable. The result
   is labelled an estimate.
 * **Never a guarantee:** a unit test fails if any card contains the word.
@@ -154,7 +157,7 @@ automatically. This path is implemented but untested until a key exists.
 
 | Suite | File | Result |
 |---|---|---|
-| Analysis unit tests (units, boundaries, configurable thresholds, quality, 12 cards, devices, stability, diagnostics, ~110 values from 0.1 to 2,000 Mbps for consistency) | `tests/speedtest-core.test.mjs` | 15/15 |
+| Analysis unit tests (units, boundaries, configurable thresholds, quality, 14 cards, devices, stability, diagnostics, ~110 values from 0.1 to 2,000 Mbps for consistency) | `tests/speedtest-core.test.mjs` | 15/15 |
 | Database tests (flow, validation, server-side category, share privacy, history isolation, delete, rate limit, retention, abandoned tests, stats folding, export privacy, settings + audit, permissions) | `tests/speedtest-lab/t_speed.sql` | 25/25 checks |
 | Browser suite (full test with value agreement, share, copy, PDF, image, cancel, server down, failover, mid-test failure, offline, parallel tabs, history, rate limit, provider honesty, VPN, jitter, high latency, data saver, multi-gigabit, 5 screen sizes, theme, admin statistics, export, settings) | `tests/speedtest-lab/sp_ui.py` | see delivery note |
 | Accuracy programme (each line is a full real test) | `tests/speedtest-lab/sp_accuracy.sh` | 25 runs + 4 re-runs after tuning |

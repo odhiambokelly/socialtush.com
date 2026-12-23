@@ -39,18 +39,27 @@
     m.push({ type: 'latency', numPackets: 10 });
     return { measurements: m, downCount: 1 + down.reduce(function (a, x) { return a + x[1]; }, 0), upCount: up.reduce(function (a, x) { return a + x[1]; }, 0) };
   }
-  /** Sizing probe: ~2 MB download read for at most 2 s (streamed, so partial reads still give a rate) and a 1 MB upload with a 3 s limit. */
+  /** Sizing probe: up to 4 MB download read for at most 2 s (streamed, so partial reads still give a rate) and a 1 MB upload with a 3 s limit. */
   function sizeProbe(srv) {
     function downProbe() {
-      var ctl = new AbortController(), t0 = performance.now(), first = null, got = 0;
+      // rate over the later part of the transfer only, after TCP has ramped up (a cold 2 MB fetch under-reads fast lines)
+      var ctl = new AbortController(), t0 = performance.now(), marks = [], got = 0;
       var stop = setTimeout(function () { ctl.abort(); }, 2000);
-      return fetch(srv.download_url + (srv.download_url.indexOf('?') >= 0 ? '&' : '?') + 'bytes=2000000&r=' + Math.random().toString(36).slice(2), { cache: 'no-store', signal: ctl.signal })
+      return fetch(srv.download_url + (srv.download_url.indexOf('?') >= 0 ? '&' : '?') + 'bytes=4000000&r=' + Math.random().toString(36).slice(2), { cache: 'no-store', signal: ctl.signal })
         .then(function (r) {
-          if (!r.ok || !r.body || !r.body.getReader) return r.arrayBuffer().then(function (b) { got = b.byteLength; first = t0; });
+          if (!r.ok || !r.body || !r.body.getReader) return r.arrayBuffer().then(function (b) { got = b.byteLength; marks.push([performance.now(), got]); });
           var rd = r.body.getReader();
-          return (function pump() { return rd.read().then(function (x) { if (x.done) return; if (first == null) first = performance.now(); got += x.value.byteLength; return pump(); }); })();
+          return (function pump() { return rd.read().then(function (x) { if (x.done) return; got += x.value.byteLength; marks.push([performance.now(), got]); return pump(); }); })();
         }).catch(function () { /* aborted after 2 s: use what arrived */ })
-        .then(function () { clearTimeout(stop); var secs = (performance.now() - (first || t0)) / 1000; return got > 50000 && secs > 0 ? got * 8 / secs / 1e6 : null; });
+        .then(function () {
+          clearTimeout(stop);
+          if (got < 50000 || marks.length < 2) return null;
+          var first = marks[0][0], last = marks[marks.length - 1][0], cut = first + (last - first) * 0.5;
+          var mid = marks.filter(function (m) { return m[0] >= cut; })[0] || marks[0];
+          var secs = (last - mid[0]) / 1000, bytes = got - mid[1];
+          if (secs < 0.15 || bytes < 50000) { secs = (last - (first || t0)) / 1000; bytes = got; }   // finished very fast: a fast line
+          return secs > 0 ? bytes * 8 / secs / 1e6 : null;
+        });
     }
     function upProbe() {
       var ctl = new AbortController(), t0 = performance.now(), timedOut = false, stop = setTimeout(function () { timedOut = true; ctl.abort(); }, 3000);
@@ -612,7 +621,10 @@
       h('div', null,
         h('h2', null, shared ? 'Shared speed test result ' : 'Your connection: ', h('span', { class: 'sp-badge ' + o.color, text: o.label })),
         h('p', { style: 'margin:.4rem 0 0' }, o.text),
-        h('p', { class: 'sp-meta' }, 'SocialTush speed category: ', h('span', { class: 'sp-pill ' + (cls ? cls.color : 'info'), text: clsText }), ' (SocialTush performance categories, not official ISP classifications)'),
+        h('div', { class: 'sp-ladder', 'aria-label': 'Video qualities this connection can stream' },
+          h('b', { text: 'Can it stream? ' }), C.ladder(R, cfg).map(function (q) { return h('span', { class: 'sp-pill ' + q.status, 'data-q': q.key, title: q.status_label }, (q.status === 'green' ? '✓ ' : q.status === 'yellow' ? '~ ' : '✗ ') + q.label); }),
+          h('span', { class: 'sp-ladder-s', text: C.ladderSentence(R, cfg) })),
+        h('p', { class: 'sp-meta' }, 'SocialTush speed category: ', h('span', { class: 'sp-pill ' + (cls ? cls.color : 'info'), 'data-cls': cls ? cls.key : 'none', text: clsText }), ' (SocialTush performance categories, not official ISP classifications)'),
         h('p', { class: 'sp-meta' }, [R.ref ? 'Test reference ' + R.ref : 'Not saved', fmtDate(R.finished_at || R.started_at), srv.name ? 'Server ' + srv.name + (srv.city ? ', ' + srv.city : '') : null].filter(Boolean).join(' · '))),
       actions));
     var g = h('div', { class: 'sp-grid' });
@@ -639,7 +651,7 @@
     var dv = C.devices(R.download_bps, cfg);
     if (dv) box.appendChild(h('div', { class: 'sp-sec' }, h('h2', null, 'How many devices can stream at once?'),
       h('p', { class: 'lead2' }, dv.sentence + ' This is an estimate, not a guaranteed number: we count only ' + dv.headroom_pct + '% of your measured download speed (' + C.formatSpeed(dv.usable_mbps * 1e6).text + ') to leave room for other activity and network overhead.'),
-      h('div', { class: 'sp-devices' }, ['p480', 'p720', 'p1080', 'p4k'].map(function (k) {
+      h('div', { class: 'sp-devices' }, ['p480', 'p720', 'p1080', 'p1440', 'p4k', 'p8k'].map(function (k) {
         var s = dv.streams[k]; return h('div', { class: 'sp-dev', 'data-dev': k }, h('div', { class: 'n', text: String(s.count) }), h('div', { class: 'l', text: s.label }), h('div', { class: 's', text: 'at ' + s.per_stream_mbps + ' Mbps each' }));
       }))));
     // stability
@@ -722,6 +734,7 @@
       'Jitter: ' + C.formatMs(R.jitter_ms), 'Latency during download: ' + C.formatMs(R.loaded_down_ms), 'Latency during upload: ' + C.formatMs(R.loaded_up_ms),
       'Packet loss: ' + C.formatLoss(R.packet_loss), 'Connection quality: ' + o.label + ' – ' + o.text,
       'SocialTush category: ' + (C.classify(R.download_bps, cfg) || { label: '–' }).label + ' (not an official ISP classification)',
+      'Can it stream? ' + C.ladder(R, cfg).map(function (q) { return q.label + ' ' + (q.status === 'green' ? 'yes' : q.status === 'yellow' ? 'borderline' : 'no'); }).join(', '),
       dv ? dv.sentence : '', 'Provider: ' + (providerName(n) || 'Provider unavailable') + (n.asn ? ' (' + n.asn + ')' : ''),
       'Approximate location: ' + ([n.city, n.region, n.country].filter(Boolean).join(', ') || 'Unavailable'),
       'Server: ' + (s.name || 'Unavailable') + (s.city ? ', ' + s.city : ''), 'https://socialtush.com/speed-test'].filter(function (x) { return x !== ''; }).join('\n');
@@ -752,7 +765,7 @@
     x.fillStyle = col[o.color]; x.beginPath(); x.roundRect ? x.roundRect(60, 480, 300, 56, 28) : x.rect(60, 480, 300, 56); x.fill();
     x.fillStyle = '#052523'; x.font = '800 26px system-ui, sans-serif'; x.textAlign = 'center'; x.fillText('Quality: ' + o.label, 210, 517); x.textAlign = 'left';
     var dv = C.devices(R.download_bps, cfg); x.fillStyle = '#eaf6f3'; x.font = '600 22px system-ui, sans-serif';
-    x.fillText(dv && dv.streams.p1080.count ? '≈ ' + dv.streams.p1080.count + ' Full HD streams at once (estimate)' : 'Full HD streaming may be limited', 390, 517);
+    var lad = C.ladder(R, cfg).filter(function (q) { return q.status === 'green'; }); x.fillText((lad.length ? 'Streams up to ' + lad[lad.length - 1].label : 'Below 480p streaming') + (dv && dv.streams.p1080.count ? '  ·  ≈ ' + dv.streams.p1080.count + ' Full HD streams at once' : ''), 390, 517);
     var n = R.net || {}, srv = R.server || {};
     x.fillStyle = '#93b3ad'; x.font = '500 20px system-ui, sans-serif';
     x.fillText([providerName(n), srv.name ? 'Server: ' + srv.name + (srv.city ? ', ' + srv.city : '') : null].filter(Boolean).join('   ·   ').slice(0, 110), 60, 590);
@@ -808,8 +821,10 @@
           wrap(c.text, 55, 8.5, F, W - 100, ink); y -= 3;
         });
         var dv = C.devices(R.download_bps, cfg);
+        heading('Can it stream?');
+        wrap(C.ladder(R, cfg).map(function (q) { return q.label + ': ' + q.status_label; }).join('   |   '), 40, 9.5, F, W - 80); wrap(C.ladderSentence(R, cfg), 40, 9.5, F, W - 80, muted);
         heading('Simultaneous streams (estimate)');
-        wrap(dv.sentence + ' Based on ' + dv.headroom_pct + '% of the measured download. 480p: ' + dv.streams.p480.count + ', 720p: ' + dv.streams.p720.count + ', 1080p: ' + dv.streams.p1080.count + ', 4K: ' + dv.streams.p4k.count + '. Not a guaranteed number.', 40, 9.5, F, W - 80);
+        wrap(dv.sentence + ' Based on ' + dv.headroom_pct + '% of the measured download. 480p: ' + dv.streams.p480.count + ', 720p: ' + dv.streams.p720.count + ', 1080p: ' + dv.streams.p1080.count + ', 1440p: ' + dv.streams.p1440.count + ', 4K: ' + dv.streams.p4k.count + ', 8K: ' + dv.streams.p8k.count + '. Not a guaranteed number.', 40, 9.5, F, W - 80);
         heading('Connection stability');
         C.stability(R, cfg).messages.forEach(function (m) { wrap('- ' + m.text, 40, 9.5, F, W - 80, m.level === 'red' ? col.red : ink); });
         var n = R.net || {}, s = R.server || {};

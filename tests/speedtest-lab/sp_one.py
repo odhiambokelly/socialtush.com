@@ -9,5 +9,5 @@ with sync_playwright() as p:
     if saver: pg.check('#sp-saver')
     (S.throttle(pg, down, up, lat) if shaper == 'cdp' else None); t = time.time()
     st = S.run_test(pg, 400); l = st['last'] or {}
-    print(json.dumps({'shaper': shaper, 'set': [down, up, lat], 'down': round((l.get('download_bps') or 0) / 1e6, 3), 'up': round((l.get('upload_bps') or 0) / 1e6, 3), 'ping': l.get('latency_ms'), 'secs': round(time.time() - t, 1), 'MB': round(((l.get('bytes_down') or 0) + (l.get('bytes_up') or 0)) / 1e6, 1), 'msg': pg.inner_text('#sp-msg')[:120]}))
+    print(json.dumps({'shaper': shaper, 'set': [down, up, lat], 'down': round((l.get('download_bps') or 0) / 1e6, 3), 'up': round((l.get('upload_bps') or 0) / 1e6, 3), 'ping': l.get('latency_ms'), 'secs': round(time.time() - t, 1), 'MB': round(((l.get('bytes_down') or 0) + (l.get('bytes_up') or 0)) / 1e6, 1), 'est': st.get('estimate'), 'plan': st.get('plan'), 'msg': pg.inner_text('#sp-msg')[:120]}))
     br.close()
