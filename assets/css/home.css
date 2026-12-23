@@ -854,3 +854,23 @@ section { padding: 88px 0; }
   .alt > .wrap.prose .faq > details, .alt > .prose .faq > details { break-inside: avoid; margin-bottom: .75rem; }
   .alt > .wrap.prose .faq, .alt > .prose .faq { break-inside: auto; }
 }
+
+/* Log in / sign up / password pages: form plus an account panel on wide screens */
+.auth-aside { display: none; }
+@media (min-width: 1000px) {
+  .auth-split { display: grid; grid-template-columns: minmax(400px, 520px) 1fr; gap: 3rem; align-items: stretch; }
+  .auth-split > .st-auth { margin: 0; max-width: none; width: 100%; }
+  .auth-aside { display: flex; flex-direction: column; justify-content: center; background: linear-gradient(135deg, #075e5c, #0b7f7c 60%, #12938f); color: #e9f6f3; border-radius: var(--radius); padding: 2.6rem 3rem; box-shadow: var(--shadow); position: relative; overflow: hidden; }
+  .auth-aside::after { content: ""; position: absolute; right: -80px; top: -80px; width: 260px; height: 260px; border-radius: 50%; background: radial-gradient(circle, rgba(249, 213, 28, .35), transparent 70%); pointer-events: none; }
+  .auth-aside .kicker { font-weight: 800; font-size: .8rem; letter-spacing: .12em; text-transform: uppercase; color: var(--yellow); margin: 0 0 .6rem; }
+  .auth-aside h2 { color: #fff; font-size: clamp(1.6rem, 2.2vw, 2.3rem); margin: 0 0 1.6rem; max-width: 640px; }
+  .auth-points { list-style: none; margin: 0 0 1.8rem; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 2rem; }
+  .auth-points li { background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .14); border-radius: 14px; padding: 1rem 1.1rem; }
+  .auth-points strong { display: block; color: #fff; margin-bottom: .25rem; }
+  .auth-points span { font-size: .93rem; color: #cfe9e3; }
+  .auth-points a { color: var(--yellow); }
+  .auth-tools p { margin: 0 0 .6rem; font-weight: 700; color: #fff; }
+  .auth-tools a { display: inline-block; margin: 0 .4rem .5rem 0; padding: .35rem .8rem; border-radius: 999px; background: rgba(255, 255, 255, .12); color: #fff; font-size: .85rem; font-weight: 600; text-decoration: none; }
+  .auth-tools a:hover { background: rgba(255, 255, 255, .22); }
+}
+@media (min-width: 1000px) and (max-width: 1299px) { .auth-points { grid-template-columns: 1fr; } }
