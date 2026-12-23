@@ -127,6 +127,40 @@ select u.id, u.email,
 from auth.users u
 on conflict (id) do nothing;
 
+
+-- =====================================================================================
+-- 2b. Login history (this project does not keep auth.audit_log_entries, so every new sign-in session is recorded here)
+-- =====================================================================================
+create table if not exists public.login_events (
+  id         bigint generated always as identity primary key,
+  user_id    uuid not null references auth.users (id) on delete cascade,
+  session_id uuid unique,
+  created_at timestamptz not null default now(),
+  ip         text,
+  user_agent text
+);
+create index if not exists login_events_user_idx on public.login_events (user_id, created_at desc);
+create index if not exists login_events_created_idx on public.login_events (created_at desc);
+alter table public.login_events enable row level security;
+revoke all on public.login_events from anon, authenticated;
+
+create or replace function public.st_record_login() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.login_events (user_id, session_id, created_at, ip, user_agent)
+  values (new.user_id, new.id, coalesce(new.created_at, now()), host(new.ip), left(new.user_agent, 300))
+  on conflict (session_id) do nothing;
+  return new;
+exception when others then
+  return new;   -- never block a sign-in because of the history
+end $$;
+drop trigger if exists st_record_login on auth.sessions;
+create trigger st_record_login after insert on auth.sessions for each row execute function public.st_record_login();
+
+insert into public.login_events (user_id, session_id, created_at, ip, user_agent)
+select s.user_id, s.id, s.created_at, host(s.ip), left(s.user_agent, 300) from auth.sessions s
+on conflict (session_id) do nothing;
+
 create or replace function public.st_is_active(uid uuid default auth.uid()) returns boolean
 language sql stable security definer set search_path = public as $$
   select coalesce((select status = 'active' from public.profiles where id = uid), true);
@@ -557,12 +591,10 @@ returns json language sql stable security definer set search_path = public, auth
         'seo_audits', (select count(*) from public.seo_audits where user_id = p_id),
         'keyword_lists', (select count(*) from public.seo_keyword_lists where user_id = p_id),
         'monitors', (select count(*) from public.seo_monitors where user_id = p_id),
-        'logins_30d', (select count(*) from auth.audit_log_entries a where a.payload ->> 'actor_id' = p_id::text
-                         and a.payload ->> 'action' = 'login' and a.created_at > now() - interval '30 days')),
+        'logins_30d', (select count(*) from public.login_events l where l.user_id = p_id and l.created_at > now() - interval '30 days')),
     'logins', coalesce((select json_agg(x) from (
-        select a.created_at, a.ip_address, a.payload ->> 'action' as action from auth.audit_log_entries a
-        where a.payload ->> 'actor_id' = p_id::text and a.payload ->> 'action' in ('login', 'logout', 'user_recovery_requested', 'user_signedup', 'user_updated_password', 'user_confirmation_requested')
-        order by a.created_at desc limit 50) x), '[]'::json),
+        select l.created_at, l.ip as ip_address, 'login' as action, l.user_agent from public.login_events l
+        where l.user_id = p_id order by l.created_at desc limit 50) x), '[]'::json),
     'activity', coalesce((select json_agg(x) from (
         select created_at as at, 'request' as type, kind || ' ' || ref as label from public.inquiries where user_id = p_id
         union all select created_at, 'seo_audit', site from public.seo_audits where user_id = p_id
@@ -598,7 +630,8 @@ returns json language sql stable security definer set search_path = public, auth
       'suspended', (select count(*) from clients where status = 'suspended'),
       'deleted', (select count(*) from clients where status = 'deleted'),
       'new_in_range', (select count(*) from clients where created_at between p_from and p_to),
-      'active_in_range', (select count(distinct a.payload ->> 'actor_id') from auth.audit_log_entries a where a.payload ->> 'action' = 'login' and a.created_at between p_from and p_to)),
+      'active_in_range', (select count(distinct l.user_id) from public.login_events l where l.created_at between p_from and p_to
+                            and not exists (select 1 from public.admin_roles r where r.user_id = l.user_id))),
     'subscriptions', json_build_object(
       'active', (select count(*) from public.subscriptions s where public.st_sub_state(s) = 'active'),
       'expired', (select count(*) from public.subscriptions s where public.st_sub_state(s) = 'expired'),
@@ -623,7 +656,7 @@ returns json language sql stable security definer set search_path = public, auth
         'payments_failed', (select count(*) from public.payments where status in ('failed', 'cancelled') and paid_at::date = d.day),
         'subs_new', (select count(*) from public.subscriptions where created_at::date = d.day),
         'subs_cancelled', (select count(*) from public.subscriptions where cancelled_at::date = d.day),
-        'logins', (select count(*) from auth.audit_log_entries a where a.payload ->> 'action' = 'login' and a.created_at::date = d.day),
+        'logins', (select count(*) from public.login_events l where l.created_at::date = d.day),
         'requests', (select count(*) from public.inquiries i where i.created_at::date = d.day),
         'tool_saves', (select count(*) from public.seo_audits x where x.created_at::date = d.day) + (select count(*) from public.seo_keyword_lists x where x.created_at::date = d.day)
       ) order by d.day) from days d), '[]'::json),
@@ -633,7 +666,7 @@ returns json language sql stable security definer set search_path = public, auth
             (select count(*) from public.inquiries i where i.user_id = p.id and i.created_at between p_from and p_to)
             + (select count(*) from public.seo_audits a where a.user_id = p.id and a.created_at between p_from and p_to)
             + (select count(*) from public.seo_keyword_lists k where k.user_id = p.id and k.created_at between p_from and p_to)
-            + (select count(*) from auth.audit_log_entries l where l.payload ->> 'actor_id' = p.id::text and l.payload ->> 'action' = 'login' and l.created_at between p_from and p_to) as score
+            + (select count(*) from public.login_events l where l.user_id = p.id and l.created_at between p_from and p_to) as score
           from public.profiles p) s
         where s.score > 0 order by s.score desc limit 8) x), '[]'::json),
     'recent_clients', coalesce((select json_agg(x) from (
@@ -1076,6 +1109,7 @@ grant execute on function public.st_is_active(uuid) to authenticated, service_ro
 grant select, insert, update, delete on public.profiles, public.admin_roles, public.plans, public.subscriptions, public.subscription_events,
   public.payments, public.payment_corrections, public.notifications, public.notification_reads, public.platform_settings to service_role;
 grant select, insert on public.admin_audit_log to service_role;
+grant select on public.login_events to service_role;
 grant usage on all sequences in schema public to service_role;
 
 -- =====================================================================================
