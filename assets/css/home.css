@@ -811,3 +811,46 @@ section { padding: 88px 0; }
 .pills { display: flex; flex-wrap: wrap; gap: .5rem; }
 .pill { display: inline-block; white-space: nowrap; padding: .45rem .9rem; border-radius: 999px; border: 1px solid var(--line); color: var(--ink); text-decoration: none; font-weight: 600; font-size: .88rem; background: #fff; }
 .pill:hover, .pill.on { border-color: var(--teal); color: var(--teal); background: var(--mint-soft, #eef8f6); }
+
+/* ---- Wide screens: use the full width of large monitors (no empty side areas) ---- */
+@media (min-width: 1300px) {
+  :root { --max: calc(100vw - 48px); }
+  .wrap { padding-left: 32px; padding-right: 32px; }
+}
+@media (min-width: 1500px) {
+  :root { --max: calc(100vw - 64px); }
+  .wrap { padding-left: 40px; padding-right: 40px; }
+  .hero-grid { grid-template-columns: 1.1fr .9fr; gap: 5rem; padding-top: 96px; padding-bottom: 110px; }
+  .hero h1 { font-size: clamp(3.6rem, 3.6vw, 5rem); }
+  .hero .lead { font-size: 1.3rem; max-width: 720px; }
+  .facts { max-width: 680px; font-size: 1.05rem; }
+  .hero-card { max-width: 640px; margin-left: auto; width: 100%; }
+  .section-head { max-width: 860px; }
+  .team-card { max-width: 1200px; }
+  .about { grid-template-columns: minmax(0, 520px) 1fr; gap: 5rem; }
+  .about-photo img { max-height: 640px; }
+}
+@media (min-width: 1800px) {
+  .grid-services { gap: 1.6rem; }
+  .why, .steps { gap: 1.6rem; }
+  body { font-size: 17px; }
+}
+
+/* Wide screens: text and tool blocks use the full width too */
+@media (min-width: 1300px) {
+  .page-hero h1 { max-width: 1100px; }
+  .page-hero p.lead { max-width: 880px; }
+  .section-head { max-width: 860px; }
+  .prose, .faq, main .stt-app, main .seo-form-card { max-width: none; }
+  .wrap.prose { max-width: var(--max); }
+  .contact-cta[style*="max-width"] { max-width: none !important; }
+  .prose { font-size: 1.06rem; }
+  .faq:not(.prose .faq) { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  /* the how-to / FAQ section under each tool: two columns instead of one long narrow column */
+  .alt > .wrap.prose, .alt > .prose { column-count: 2; column-gap: 4.5rem; }
+  .alt > .wrap.prose > *, .alt > .prose > * { break-inside: avoid; }
+  .alt > .wrap.prose h2, .alt > .prose h2 { break-after: avoid; }
+  .alt > .wrap.prose .faq, .alt > .prose .faq { display: block; }
+  .alt > .wrap.prose .faq > details, .alt > .prose .faq > details { break-inside: avoid; margin-bottom: .75rem; }
+  .alt > .wrap.prose .faq, .alt > .prose .faq { break-inside: auto; }
+}
