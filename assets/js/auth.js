@@ -31,6 +31,21 @@
     auth: { flowType: 'implicit', detectSessionInUrl: true, persistSession: true, autoRefreshToken: true }
   });
 
+  // ---------- clean email links ----------
+  // Emails link to socialtush.com pages as ?token=<one-time hash>[&t=<kind>] (no third-party address and no
+  // personal data in the link). The page exchanges the hash for a session here, then removes it from the address bar.
+  var LINK = new URLSearchParams(location.search);
+  var LINK_TOKEN = /^[A-Za-z0-9_-]{20,200}$/.test(LINK.get('token') || '') ? LINK.get('token') : '';
+  var LINK_TYPES = { signup: 'email', email: 'email', magiclink: 'email', email_change: 'email_change', recovery: 'recovery', invite: 'invite' };
+  function verifyLink(defKind, allowed) {
+    var kind = (LINK.get('t') || defKind).toLowerCase();
+    if (allowed.indexOf(kind) === -1) kind = defKind;
+    return sb.auth.verifyOtp({ token_hash: LINK_TOKEN, type: LINK_TYPES[kind] }).then(function (r) {
+      history.replaceState(null, '', location.pathname);
+      return r;
+    }, function (e) { history.replaceState(null, '', location.pathname); return { error: e, data: {} }; });
+  }
+
   // ---------- validation ----------
   var EMAIL_RE = /^[A-Za-z0-9.!#$%&'*+\/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\.[A-Za-z]{2,}$/;
   var DISPOSABLE = ['mailinator.com', 'guerrillamail.com', 'guerrillamail.net', 'sharklasers.com', '10minutemail.com', 'tempmail.com', 'temp-mail.org',
@@ -215,6 +230,14 @@
       var ok = $('#st-ok'), bad = $('#st-bad'), wait = $('#st-wait');
       function fail(text) { wait.classList.add('st-hidden'); bad.classList.remove('st-hidden'); show('bad', text); }
       if (errDesc) { fail(friendly(errDesc.replace(/\+/g, ' '))); }
+      else if (LINK_TOKEN) {
+        verifyLink('signup', ['signup', 'email', 'magiclink', 'email_change']).then(function (r) {
+          if (r.error || !r.data || !r.data.session) { fail(r.error ? friendly(r.error) : 'We could not confirm your email from this link. It may have expired or already been used. Log in to check, or request a new confirmation email below.'); return; }
+          wait.classList.add('st-hidden'); ok.classList.remove('st-hidden');
+          var n = (r.data.session.user.user_metadata || {}).full_name;
+          $('[data-name]').textContent = n ? ', ' + n.split(' ')[0] : '';
+        });
+      }
       else {
         var settled = false;
         var finish = function (session) {
@@ -255,11 +278,19 @@
       var errDesc = new URLSearchParams(location.hash.replace(/^#/, '')).get('error_description');
       wirePasswordUI(pass, null);
       var ready = false;
+      var expired = function (text) { show('bad', text || 'This reset link is invalid or has expired. Request a new one.'); form.classList.add('st-hidden'); $('#st-again').classList.remove('st-hidden'); };
+      if (LINK_TOKEN) {
+        verifyLink('recovery', ['recovery', 'invite']).then(function (r) {
+          if (r.error || !r.data || !r.data.session) { expired(r.error ? friendly(r.error) : ''); return; }
+          ready = true;
+        });
+      } else {
       sb.auth.onAuthStateChange(function (evt, session) { if (session && (evt === 'PASSWORD_RECOVERY' || evt === 'SIGNED_IN' || evt === 'INITIAL_SESSION')) ready = true; });
       sb.auth.getSession().then(function (r) {
         if (r.data.session) { ready = true; return; }
         setTimeout(function () { if (!ready) { show('bad', errDesc ? friendly(errDesc.replace(/\+/g, ' ')) : 'This reset link is invalid or has expired. Request a new one.'); form.classList.add('st-hidden'); $('#st-again').classList.remove('st-hidden'); } }, errDesc ? 0 : 4000);
       });
+      }
       form.addEventListener('submit', function (ev) {
         ev.preventDefault(); clearMsg();
         var e1 = checkPassword(pass.value, ''); setErr(pass, e1);

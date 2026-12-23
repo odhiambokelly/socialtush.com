@@ -129,3 +129,11 @@ Your users appear under **Authentication → Users** in Supabase.
 Optional extra protection: Supabase supports Cloudflare Turnstile or hCaptcha
 (**Authentication → Attack Protection**). Turning it on needs a small code change on the sign-up
 form, so ask before enabling it.
+
+## Clean links in emails (no supabase.co address)
+
+The templates in `email-templates/` link straight to socialtush.com pages with a one-time hash, e.g.
+`https://socialtush.com/reset-password?token=<hash>`. `assets/js/auth.js` exchanges the hash with
+`verifyOtp` and then removes it from the address bar. Kinds: `confirm?token=…` (sign-up),
+`confirm?token=…&t=email_change`, `confirm?token=…&t=magiclink`, `reset-password?token=…` (recovery) and
+`reset-password?token=…&t=invite`. The Site URL in Supabase must be `https://socialtush.com`.
