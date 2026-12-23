@@ -105,3 +105,12 @@ input[type=file].input { padding: 8px; }
   .clip { max-width: 200px; }
   .lines .tbl td:first-child { width: auto; }
 }
+
+/* speed test management */
+.sp-bars { display: grid; gap: 6px; }
+.sp-barrow { display: grid; grid-template-columns: 90px minmax(0, 1fr) 56px; gap: 10px; align-items: center; font-size: .86rem; }
+.sp-barrow .l { color: var(--a-muted, #5b6e6b); white-space: nowrap; }
+.sp-barrow .b { height: 12px; border-radius: 6px; background: rgba(120, 140, 138, .15); overflow: hidden; }
+.sp-barrow .b i { display: block; height: 100%; border-radius: 6px; }
+.sp-barrow .n { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.sp-switchrow { display: inline-flex; gap: 8px; align-items: center; font-weight: 600; padding-top: 24px; }
