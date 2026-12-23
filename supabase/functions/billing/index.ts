@@ -28,6 +28,15 @@ async function mail(to: string, subject: string, text: string) {
     body: JSON.stringify({ from: FROM, from_name: 'SocialTush', to: [to], subject, html }) }).catch(() => null);
   if (r && !r.ok) console.error('mail', to, r.status, (await r.text()).slice(0, 200));
 }
+// portal invoices: the database queues the client/admin notices (payment confirmed, project started, commission); send them now
+async function deliverPortalEmails() {
+  const { data } = await admin.rpc('st_portal_pending_emails', { p_users: null });
+  for (const n of (data ?? []) as { id: string; title: string; body: string; link: string | null; email: string }[]) {
+    let ok = true;
+    try { await mail(n.email, n.title, n.body + (n.link ? `\n\nOpen in your dashboard: ${SITE}${n.link}` : '')); } catch { ok = false; }
+    await admin.rpc('st_portal_email_result', { p_id: n.id, p_ok: ok, p_error: ok ? null : 'send failed' });
+  }
+}
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } });
 
 function jiHeaders(extra: Record<string, string> = {}) {
@@ -116,6 +125,7 @@ Deno.serve(async (req) => {
             const { data, error } = await admin.rpc('st_billing_paid', { p_order_id: orderId, p_provider_invoice: String(body.order?.invoice_id ?? ev.invoice_id ?? ''), p_event: eventId });
             if (error) throw new Error(error.message);
             result = data?.already_paid ? 'already paid' : 'payment recorded';
+            if (!data?.already_paid && data?.kind === 'portal') await deliverPortalEmails();
             if (!data?.already_paid && data?.kind === 'consultation') {
               const amt = `$${Number(data.amount).toFixed(2)}`;
               await mail(String(data.email), `Payment received: SocialTush consultation ${data.booking ?? ''}`,

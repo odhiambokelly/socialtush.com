@@ -1075,6 +1075,9 @@
     }).then(function (r) { if (r) { toast('Plan saved.'); plansCache = null; reload(); } });
   }
 
+  // the business sections (admin-business.js) plug into this router and reuse these helpers
+  window.STAdmin = { routes: routes, setHeader: setHeader, clientPicker: clientPicker, isSuper: isSuper, sb: sb, view: view, go: go };
+
   // ------------------------------------------------------------------ boot
   function gate(title, text, actions) {
     var box = clear($('#gate .box'));

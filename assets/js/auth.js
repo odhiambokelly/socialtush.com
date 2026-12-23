@@ -188,7 +188,7 @@
           if (r.data.user && r.data.user.identities && r.data.user.identities.length === 0) {
             show('bad', 'An account with this email already exists. Log in, or reset your password if you forgot it.'); return;
           }
-          if (r.data.session) { location.href = url('dashboard.html'); return; } // only if email confirmation is turned off
+          if (r.data.session) { location.href = url('portal/index.html'); return; } // only if email confirmation is turned off
           form.classList.add('st-hidden');
           root.querySelector('.st-sub').classList.add('st-hidden');
           root.querySelector('h2').classList.add('st-hidden'); // "Create your account"
@@ -203,7 +203,7 @@
     login: function () {
       var form = $('form'), email = $('#st-email'), pass = $('#st-pass'), btn = $('#st-submit'), resend = $('#st-resend');
       var next = new URLSearchParams(location.search).get('next');
-      var dest = next && /^[a-z0-9\-\/]+\.html$/i.test(next) ? url(next) : url('dashboard.html');
+      var dest = next && /^[a-z0-9\-\/]+\.html$/i.test(next) ? url(next) : url('portal/index.html');
       sb.auth.getSession().then(function (r) { if (r.data.session) location.replace(dest); });
       wireResend(resend, function () { return email.value; });
       form.addEventListener('submit', function (ev) {

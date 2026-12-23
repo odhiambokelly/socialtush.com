@@ -6,6 +6,10 @@
   'use strict';
   var cfg = window.SOCIALTUSH_AUTH || { supabaseUrl: 'https://uqkwygjmhpegfwaxejut.supabase.co', supabaseAnonKey: 'sb_publishable_QN28d3adIiM23rMtf_Gsfw_JuovjB75' };
   var BASE = (cfg.supabaseUrl || '').replace(/\/$/, '');
+  try {
+    var ref = new URLSearchParams(location.search).get('ref');
+    if (ref && /^[A-Za-z0-9]{6,12}$/.test(ref)) localStorage.setItem('st-ref', ref.toUpperCase());
+  } catch (e) {}
   if (!BASE || !cfg.supabaseAnonKey || /\/admin\//.test(location.pathname)) return;
   var KEY = 'st-platform-v1';
   function h(tag, attrs, text) { var el = document.createElement(tag); for (var k in attrs || {}) el.setAttribute(k, attrs[k]); if (text != null) el.textContent = text; return el; }
@@ -107,12 +111,31 @@
       (hero || main).appendChild(card);
     }
   }
+  function portalEntry(acc) {
+    var path = location.pathname.replace(/\.html$/, '');
+    var main = document.getElementById('main');
+    if (!main || !/\/(account|dashboard)$/.test(path) || document.getElementById('st-portal-card')) return;
+    css();
+    var card = h('div', { id: 'st-portal-card', class: 'st-admin-card', style: 'background:#0b5f5c' });
+    var txt = h('div');
+    txt.appendChild(h('strong', null, 'Your client dashboard'));
+    txt.appendChild(h('span', null, ' Request services, approve quotations, pay invoices with crypto or card, follow your projects, download your files and talk to support.' + (acc.unread ? ' You have ' + acc.unread + ' unread notification' + (acc.unread === 1 ? '' : 's') + '.' : '')));
+    card.appendChild(txt);
+    var links = h('div', { class: 'st-admin-links' });
+    [['Open my dashboard', '/portal/'], ['Request a service', '/portal/#/services'], ['Invoices', '/portal/#/invoices'], ['Support', '/portal/#/tickets']].forEach(function (l, i) {
+      links.appendChild(h('a', { href: l[1], class: i ? 'st-admin-sec' : 'st-admin-pri' }, l[0]));
+    });
+    card.appendChild(links);
+    var hero = main.querySelector('.page-hero .wrap') || main.firstElementChild;
+    (hero || main).appendChild(card);
+  }
   function checkAccount(S) {
     var path = location.pathname.replace(/\.html$/, '');
     var clientPage = /\/(account|dashboard|seo-monitor)$/.test(path);
     var s = session(); if (!s || !s.access_token) return;
     fetch(BASE + '/rest/v1/rpc/st_my_account', { method: 'POST', headers: { apikey: cfg.supabaseAnonKey, Authorization: 'Bearer ' + s.access_token, 'Content-Type': 'application/json' }, body: '{}' })
       .then(function (r) { return r.ok ? r.json() : null; }).then(function (acc) {
+        if (acc && acc.status === 'active') portalEntry(acc);
         if (acc && acc.role && acc.status === 'active') adminEntry(acc);
         if (!acc || acc.status === 'active' || !clientPage) return;
         css();

@@ -465,7 +465,10 @@ Deno.serve(async (req) => {
           case 'platform_name': value = s(value, 60); if (!value) throw new HttpError(400, 'Enter a name.'); break;
           case 'support_email': case 'admin_alert_email': value = s(value, 254).toLowerCase(); if (!EMAIL_RE.test(value as string)) throw new HttpError(400, 'Enter a valid email address.'); break;
           case 'support_phone': value = s(value, 40); break;
-          case 'registration_open': case 'notify_client_on_status': value = value === true; break;
+          case 'registration_open': case 'notify_client_on_status': case 'affiliate_enabled': case 'portal_admin_email_alerts': value = value === true; break;
+          case 'affiliate_rate': { const n = Number(value); if (!Number.isFinite(n) || n < 0.5 || n > 50) throw new HttpError(400, 'Enter a commission between 0.5% and 50%.'); value = Math.round(n * 100) / 100; break; }
+          case 'affiliate_min_payout': { const n = Number(value); if (!Number.isFinite(n) || n < 0 || n > 10000) throw new HttpError(400, 'Enter a minimum payout between 0 and 10,000 USD.'); value = Math.round(n * 100) / 100; break; }
+          case 'invoice_due_days': value = intIn(value, 7, 1, 90); break;
           case 'max_monitors': value = intIn(value, 5, 0, 100); break;
           case 'consultation_price': { const n = Number(value); if (!Number.isFinite(n) || n < 0 || n > 10000) throw new HttpError(400, 'Enter a price between 0 and 10,000 USD (0 makes consultations free).'); value = Math.round(n * 100) / 100; break; }
           case 'default_currency': value = s(value, 3).toUpperCase(); if (!/^[A-Z]{3}$/.test(value as string)) throw new HttpError(400, 'Use a 3-letter currency code.'); break;
