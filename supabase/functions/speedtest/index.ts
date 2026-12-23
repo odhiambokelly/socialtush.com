@@ -165,10 +165,21 @@ Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'Method not allowed.' }, 405, origin);
   const ip = callerIp(req);
   try {
+    // read at most 64 KB; anything larger is refused (the rest of the upload is discarded, never buffered)
     const len = Number(req.headers.get('content-length') ?? '0');
-    if (len > 65536) throw new HttpError(413, 'Request too large.');
-    const raw = await req.text();
-    if (raw.length > 65536) throw new HttpError(413, 'Request too large.');
+    if (len > 65536) { await req.body?.cancel().catch(() => {}); throw new HttpError(413, 'Request too large.'); }
+    let raw = '';
+    if (req.body) {
+      const rd = req.body.getReader(), dec = new TextDecoder(); let total = 0;
+      for (;;) {
+        const { done, value } = await rd.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > 65536) { await rd.cancel().catch(() => {}); throw new HttpError(413, 'Request too large.'); }
+        raw += dec.decode(value, { stream: true });
+      }
+      raw += dec.decode();
+    }
     let b: Record<string, any>;
     try { b = JSON.parse(raw || '{}'); } catch { throw new HttpError(400, 'Invalid request.'); }
     if (!b || typeof b !== 'object' || Array.isArray(b)) throw new HttpError(400, 'Invalid request.');
