@@ -47,6 +47,12 @@
     var m = S.maintenance || {}, a = S.announcement || {};
     if (m.enabled) banner('maint', m.message || 'SocialTush is under maintenance. Orders, bookings and messages are paused for a short time.');
     if (a.enabled && a.text) banner(a.level || 'info', a.text, 'st-ann-' + String(a.text).length + '-' + String(a.text).slice(0, 12));
+    if (S.consultation_price != null) {
+      var price = Number(S.consultation_price);
+      var label = price > 0 ? '$' + (price % 1 ? price.toFixed(2) : String(price)) : 'Free';
+      document.querySelectorAll('[data-consult-price]').forEach(function (el) { el.textContent = label; });
+      document.querySelectorAll('[data-consult-paid]').forEach(function (el) { el.hidden = !(price > 0); });
+    }
     if (S.registration_open === false && /\/signup$/.test(path)) {
       var form = document.querySelector('[data-auth-page="signup"] form');
       if (form) {

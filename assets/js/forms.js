@@ -123,6 +123,13 @@
               });
               if (note) note.textContent = 'Your request is saved. Our confirmation email could not be sent right now, but we have your details and will still get back to you.';
             }
+            var payBox = done.querySelector('[data-pay]');
+            if (payBox && res.body.pay_url && /^https:\/\/jamesinvoicing\.com\//.test(res.body.pay_url)) {
+              payBox.hidden = false;
+              payBox.querySelector('[data-pay-crypto]').href = res.body.pay_url;
+              payBox.querySelector('[data-pay-card]').href = res.body.card_url || res.body.pay_url;
+              var amt = payBox.querySelector('[data-pay-amount]'); if (amt) amt.textContent = '$' + Number(res.body.amount).toFixed(2);
+            } else if (res.body.pay_error && note) { note.textContent = res.body.pay_error; }
             done.scrollIntoView({ block: 'center' });
             done.focus();
           }

@@ -16,6 +16,18 @@ const JI = 'https://jamesinvoicing.com/api/public/v1/integration';
 const JI_KEY = Deno.env.get('JAMESINVOICING_API_KEY') ?? '';
 const SITE = 'https://socialtush.com';
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
+const HTSEND_KEY = Deno.env.get('HTSEND_API_KEY') ?? '';
+const FROM = Deno.env.get('FROM_EMAIL') ?? 'support@socialtush.com';
+const SUPPORT = Deno.env.get('SUPPORT_EMAIL') ?? 'support@socialtush.com';
+async function mail(to: string, subject: string, text: string) {
+  if (!HTSEND_KEY) return;
+  const esc = (x: string) => x.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+  const html = `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#14201f"><div style="background:#053f3e;color:#fff;padding:18px 22px;border-radius:10px 10px 0 0;font-weight:bold;font-size:18px">SocialTush</div>` +
+    `<div style="border:1px solid #e2ebe8;border-top:0;padding:22px;border-radius:0 0 10px 10px;font-size:15px;line-height:1.6">${text.split('\n\n').map((p) => `<p style="margin:0 0 12px">${esc(p).replace(/\n/g, '<br>')}</p>`).join('')}</div></div>`;
+  const r = await fetch('https://htsend.com/api/public/v1/send', { method: 'POST', headers: { Authorization: `Bearer ${HTSEND_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ from: FROM, from_name: 'SocialTush', to: [to], subject, html }) }).catch(() => null);
+  if (r && !r.ok) console.error('mail', to, r.status, (await r.text()).slice(0, 200));
+}
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } });
 
 function jiHeaders(extra: Record<string, string> = {}) {
@@ -104,6 +116,13 @@ Deno.serve(async (req) => {
             const { data, error } = await admin.rpc('st_billing_paid', { p_order_id: orderId, p_provider_invoice: String(body.order?.invoice_id ?? ev.invoice_id ?? ''), p_event: eventId });
             if (error) throw new Error(error.message);
             result = data?.already_paid ? 'already paid' : 'payment recorded';
+            if (!data?.already_paid && data?.kind === 'consultation') {
+              const amt = `$${Number(data.amount).toFixed(2)}`;
+              await mail(String(data.email), `Payment received: SocialTush consultation ${data.booking ?? ''}`,
+                `Thank you. We received your ${amt} payment for consultation ${data.booking ?? ''}.\n\nYour booking is confirmed. We will email you shortly to confirm the exact time, or suggest the nearest available slot.\n\nQuestions? Reply to this email or call +254 727 424 569.`);
+              await mail(SUPPORT, `[Paid] Consultation ${data.booking ?? ''} — ${amt}`,
+                `A consultation booking has been paid through JamesInvoicing.\n\nBooking: ${data.booking ?? '—'}\nClient: ${data.email}\nAmount: ${amt}\nJamesInvoicing invoice: ${data.invoice_number ?? '—'}\n\nThe payment is recorded in the Control Centre (Payments) and the booking is marked confirmed.`);
+            }
           }
         } else if (STATUS_FOR_EVENT[type]) {
           const { error } = await admin.rpc('st_billing_status', { p_order_id: orderId, p_status: STATUS_FOR_EVENT[type], p_event: eventId });

@@ -1319,3 +1319,106 @@ begin
   end loop;
 end $$;
 grant select, insert, update on public.billing_invoices, public.billing_config, public.billing_events to service_role;
+
+-- =====================================================================================
+-- 12. Paid consultation ($15 by default) through JamesInvoicing
+-- =====================================================================================
+alter table public.billing_invoices add column if not exists kind text not null default 'subscription';
+alter table public.billing_invoices drop constraint if exists billing_invoices_kind_check;
+alter table public.billing_invoices add constraint billing_invoices_kind_check check (kind in ('subscription', 'consultation'));
+alter table public.billing_invoices add column if not exists inquiry_ref text;
+create index if not exists billing_invoices_ref_idx on public.billing_invoices (inquiry_ref);
+
+insert into public.platform_settings (key, value, is_public) values ('consultation_price', '15', true) on conflict (key) do nothing;
+
+-- saves the JamesInvoicing invoice created for a consultation booking (called by submit-inquiry)
+create or replace function public.st_billing_save_consultation(p_ref text, p_user uuid, p_email text, p_amount numeric, p_order_id text, p_provider jsonb)
+returns json language plpgsql security definer set search_path = public as $$
+declare v public.billing_invoices;
+begin
+  insert into public.billing_invoices (kind, inquiry_ref, user_id, customer_email, provider_order_id, provider_invoice_id, invoice_number, pay_url, amount, currency, expires_at)
+  values ('consultation', p_ref, p_user, lower(p_email), p_order_id, p_provider ->> 'invoice_id', p_provider ->> 'invoice_number', p_provider ->> 'pay_url', p_amount, 'USD',
+          nullif(p_provider ->> 'expires_at', '')::timestamptz)
+  on conflict (provider_order_id) do update set pay_url = excluded.pay_url, updated_at = now()
+  returning * into v;
+  update public.inquiries set details = details || jsonb_build_object('payment', 'awaiting', 'fee', p_amount, 'invoice', v.invoice_number) where ref = p_ref;
+  perform public.st_audit(null, 'billing.consultation_invoice', 'client', coalesce(p_user::text, lower(p_email)), null,
+    jsonb_build_object('email', lower(p_email), 'booking', p_ref, 'amount', p_amount, 'currency', 'USD', 'invoice_number', v.invoice_number, 'provider_order_id', p_order_id), null, 'submit-inquiry');
+  return row_to_json(v);
+end $$;
+
+-- when a consultation invoice is paid, the booking is confirmed (in the same transaction as the payment)
+create or replace function public.st_billing_paid(p_order_id text, p_provider_invoice text, p_event text)
+returns json language plpgsql security definer set search_path = public as $$
+declare b public.billing_invoices; s public.subscriptions; pay public.payments; v_new_end timestamptz; v_old_end timestamptz; v_ref text;
+begin
+  select * into b from public.billing_invoices where provider_order_id = p_order_id for update;
+  if not found then raise exception 'Unknown invoice %', p_order_id using errcode = 'P0002'; end if;
+  if b.status = 'paid' then return json_build_object('already_paid', true, 'invoice', b.id); end if;
+  v_ref := upper(coalesce(nullif(p_provider_invoice, ''), b.provider_invoice_id, b.provider_order_id));
+  begin
+    insert into public.payments (user_id, customer_email, subscription_id, amount, currency, method, reference, status, paid_at, description, recorded_by, source)
+    values (b.user_id, b.customer_email, b.subscription_id, b.amount, b.currency, 'jamesinvoicing', v_ref, 'succeeded', now(),
+            case when b.kind = 'consultation' then 'Consultation booking ' || coalesce(b.inquiry_ref, '') || ' (JamesInvoicing ' || coalesce(b.invoice_number, b.provider_order_id) || ')'
+                 else 'JamesInvoicing invoice ' || coalesce(b.invoice_number, b.provider_order_id) || ' (' || to_char(b.period_start, 'YYYY-MM-DD') || ' to ' || coalesce(to_char(b.period_end, 'YYYY-MM-DD'), '—') || ')' end,
+            null, 'jamesinvoicing')
+    returning * into pay;
+  exception when unique_violation then
+    select * into pay from public.payments where method = 'jamesinvoicing' and reference = v_ref;
+  end;
+  update public.billing_invoices set status = 'paid', paid_at = now(), payment_id = pay.id, updated_at = now() where id = b.id;
+  if b.kind = 'consultation' and b.inquiry_ref is not null then
+    update public.inquiries set status = case when status = 'new' then 'confirmed' else status end,
+      details = details || jsonb_build_object('payment', 'paid', 'paid_at', now(), 'payment_id', pay.id) where ref = b.inquiry_ref;
+  end if;
+  if b.subscription_id is not null then
+    select * into s from public.subscriptions where id = b.subscription_id for update;
+    v_old_end := s.current_period_end;
+    v_new_end := greatest(coalesce(s.current_period_end, now()), coalesce(b.period_end, now()));
+    update public.subscriptions set current_period_end = v_new_end, status = case when status = 'suspended' then status else 'active' end, updated_at = now() where id = s.id;
+    insert into public.subscription_events (subscription_id, user_id, action, old_value, new_value, actor_id)
+    values (s.id, s.user_id, 'renewed_by_payment', jsonb_build_object('current_period_end', v_old_end), jsonb_build_object('current_period_end', v_new_end, 'payment_id', pay.id), null);
+  end if;
+  perform public.st_audit(null, 'payment.auto_record', 'client', coalesce(b.user_id::text, b.customer_email), null,
+    jsonb_build_object('payment_id', pay.id, 'email', b.customer_email, 'amount', b.amount, 'currency', b.currency, 'method', 'jamesinvoicing',
+                       'reference', pay.reference, 'status', 'succeeded', 'invoice', b.provider_order_id, 'kind', b.kind, 'booking', b.inquiry_ref, 'event', p_event), null, 'jamesinvoicing-webhook');
+  if b.subscription_id is not null then
+    perform public.st_audit(null, 'subscription.renew', 'client', b.user_id::text, jsonb_build_object('subscription_id', b.subscription_id, 'ends', v_old_end),
+      jsonb_build_object('subscription_id', b.subscription_id, 'ends', v_new_end, 'payment_id', pay.id), null, 'jamesinvoicing-webhook');
+  end if;
+  return json_build_object('recorded', true, 'payment_id', pay.id, 'subscription_end', v_new_end, 'kind', b.kind, 'booking', b.inquiry_ref,
+                           'email', b.customer_email, 'amount', b.amount, 'currency', b.currency, 'invoice_number', b.invoice_number);
+end $$;
+
+create or replace function public.st_billing_status(p_order_id text, p_status text, p_event text)
+returns json language plpgsql security definer set search_path = public as $$
+declare b public.billing_invoices;
+begin
+  select * into b from public.billing_invoices where provider_order_id = p_order_id for update;
+  if not found then raise exception 'Unknown invoice %', p_order_id using errcode = 'P0002'; end if;
+  if b.status = 'paid' and p_status = 'refunded' and b.payment_id is not null then
+    perform set_config('st.payment_correction', 'on', true);
+    update public.payments set status = 'refunded', updated_at = now() where id = b.payment_id and status <> 'refunded';
+    perform set_config('st.payment_correction', 'off', true);
+    insert into public.payment_corrections (payment_id, from_status, to_status, reason, actor_id) values (b.payment_id, 'succeeded', 'refunded', 'JamesInvoicing reported a refund (' || p_event || ')', null);
+  elsif b.status = 'paid' then
+    return json_build_object('ignored', 'invoice already paid');
+  end if;
+  update public.billing_invoices set status = p_status, updated_at = now() where id = b.id;
+  if b.kind = 'consultation' and b.inquiry_ref is not null then
+    update public.inquiries set details = details || jsonb_build_object('payment', p_status) where ref = b.inquiry_ref;
+  end if;
+  perform public.st_audit(null, 'billing.invoice_' || p_status, 'client', coalesce(b.user_id::text, b.customer_email), jsonb_build_object('status', b.status),
+    jsonb_build_object('status', p_status, 'invoice', b.provider_order_id, 'booking', b.inquiry_ref, 'event', p_event), null, 'jamesinvoicing-webhook');
+  return json_build_object('status', p_status);
+end $$;
+
+do $$
+declare f record;
+begin
+  for f in select p.oid::regprocedure as sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+           where n.nspname = 'public' and p.proname like 'st\_billing\_%' loop
+    execute format('revoke all on function %s from public, anon, authenticated', f.sig);
+    execute format('grant execute on function %s to service_role', f.sig);
+  end loop;
+end $$;

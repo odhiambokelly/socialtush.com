@@ -467,6 +467,7 @@ Deno.serve(async (req) => {
           case 'support_phone': value = s(value, 40); break;
           case 'registration_open': case 'notify_client_on_status': value = value === true; break;
           case 'max_monitors': value = intIn(value, 5, 0, 100); break;
+          case 'consultation_price': { const n = Number(value); if (!Number.isFinite(n) || n < 0 || n > 10000) throw new HttpError(400, 'Enter a price between 0 and 10,000 USD (0 makes consultations free).'); value = Math.round(n * 100) / 100; break; }
           case 'default_currency': value = s(value, 3).toUpperCase(); if (!/^[A-Z]{3}$/.test(value as string)) throw new HttpError(400, 'Use a 3-letter currency code.'); break;
           case 'maintenance': { const v = (value ?? {}) as Record<string, unknown>; value = { enabled: v.enabled === true, message: s(v.message, 500) }; break; }
           case 'announcement': { const v = (value ?? {}) as Record<string, unknown>; value = { enabled: v.enabled === true, text: s(v.text, 300), level: ['info', 'warning', 'success'].includes(s(v.level, 10)) ? s(v.level, 10) : 'info' }; break; }

@@ -999,6 +999,9 @@
       g.appendChild(settingPanel('Accepted payment methods', 'Subscription payments through JamesInvoicing are recorded automatically. Payments you receive another way (M-Pesa, PayPal, bank) are recorded by hand in Payments. No payment credentials or API secrets are stored here.',
         [h('div', { class: 'field' }, boxes.map(function (b) { return h('label', { class: 'check' }, b[1], h('span', { text: b[2] })); })), field('Payment instructions for clients', instr, 'Public: shown to clients where payment details are needed.')],
         function () { return saveSetting('payment_methods', { methods: boxes.filter(function (b) { return b[1].checked; }).map(function (b) { return b[0]; }), instructions: instr.value }); }));
+      var cp = inp({ type: 'number', min: '0', max: '10000', step: '0.01', value: V('consultation_price') == null ? 15 : V('consultation_price') });
+      g.appendChild(settingPanel('Consultation price', 'The 30-minute consultation on the Services and booking pages. Clients pay with crypto or card through JamesInvoicing right after booking. The server always charges this amount; set 0 to make consultations free.',
+        [field('Price (USD)', cp)], function () { return saveSetting('consultation_price', Number(cp.value)); }));
       var jiBody = h('div', null, h('div', { class: 'muted', text: 'Checking the JamesInvoicing connection…' }));
       g.appendChild(h('div', { class: 'panel' }, h('div', { class: 'panel-h' }, h('h2', { text: 'JamesInvoicing (subscription payments)' })), h('div', { class: 'panel-b' }, jiBody)));
       var drawJI = function () {

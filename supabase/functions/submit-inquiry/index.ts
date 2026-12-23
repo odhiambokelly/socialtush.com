@@ -15,6 +15,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 const SUPPORT = Deno.env.get('SUPPORT_EMAIL') ?? 'support@socialtush.com';
 const FROM = Deno.env.get('FROM_EMAIL') ?? 'noreply@socialtush.com';
 const HTSEND_KEY = Deno.env.get('HTSEND_API_KEY') ?? '';
+const JI_KEY = Deno.env.get('JAMESINVOICING_API_KEY') ?? '';
 const SITE = 'https://socialtush.com';
 const LOGO = 'https://socialtush.com/assets/images/400_640c7883f383c.png';
 const ORIGINS = (Deno.env.get('ALLOWED_ORIGINS') ??
@@ -188,11 +189,44 @@ Deno.serve(async (req) => {
     ['Message', message], ['Account', userId ? 'Logged-in customer' : 'Guest'],
   ];
 
+  // ---- paid consultation: JamesInvoicing invoice (price from platform settings, never from the browser) ----
+  let pay: { pay_url: string; card_url: string; amount: number; invoice_number: string | null } | null = null;
+  let payError: string | null = null;
+  if (kind === 'booking') {
+    const { data: priceRow } = await admin.from('platform_settings').select('value').eq('key', 'consultation_price').maybeSingle();
+    const price = Number(priceRow?.value ?? 15);
+    if (Number.isFinite(price) && price > 0) {
+      try {
+        if (!JI_KEY) throw new Error('payments are not connected');
+        const orderId = `ST-CONSULT-${ref}`;
+        const res = await fetch('https://jamesinvoicing.com/api/public/v1/integration/orders', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${JI_KEY}`, 'Content-Type': 'application/json', 'Idempotency-Key': orderId,
+            'X-JI-Platform': 'custom', 'X-JI-Site-Url': SITE, 'X-JI-Integration-Label': 'SocialTush subscriptions' },
+          body: JSON.stringify({ platform_order_id: orderId, platform_order_number: ref, platform_product_id: 'consultation',
+            platform_product_name: 'SocialTush 30-minute consultation', customer_email: email, customer_name: name,
+            description: `SocialTush consultation ${ref}${bookingDate ? ' on ' + bookingDate + ' ' + bookingTime + ' EAT' : ''}`,
+            fiat_amount: price, fiat_currency: 'USD', expires_in_minutes: 1440 }),
+        });
+        const jb = await res.json().catch(() => ({}));
+        if (!res.ok || !jb.pay_url) throw new Error(`JamesInvoicing ${res.status}: ${jb.error ?? 'no payment link'}`);
+        await admin.rpc('st_billing_save_consultation', { p_ref: ref, p_user: userId, p_email: email, p_amount: price, p_order_id: orderId,
+          p_provider: { invoice_id: jb.invoice?.invoice_id, invoice_number: jb.invoice?.invoice_number, pay_url: jb.pay_url, expires_at: jb.invoice?.expires_at } });
+        pay = { pay_url: jb.pay_url, card_url: jb.pay_url + (jb.pay_url.includes('?') ? '&' : '?') + 'method=card', amount: price, invoice_number: jb.invoice?.invoice_number ?? null };
+        summary.push(['Consultation fee', `$${price.toFixed(2)} — awaiting payment`], ['Payment link', jb.pay_url]);
+      } catch (e) {
+        payError = 'The payment link could not be created right now. We will email it to you.';
+        console.error('consultation invoice', ref, String(e));
+        summary.push(['Consultation fee', `$${price.toFixed(2)} — payment link failed, send it manually`]);
+      }
+    }
+  }
+
   const first = name.split(' ')[0];
   const nextSteps: Record<Kind, string> = {
     contact: 'We have received your message and will reply to this email address as soon as possible.',
     order: 'We will review your request and email you a clear, final quote before any work begins. No payment is taken until you approve the price.',
-    booking: 'This is a booking request. We will email you to confirm the time, or suggest the nearest available slot.',
+    booking: 'Your consultation is reserved. Complete the payment to confirm it; we will then email you to confirm the time, or suggest the nearest available slot.',
     affiliate: 'We will review your application and get back to you with the next steps for joining the SocialTush affiliate program.',
   };
 
@@ -205,6 +239,9 @@ Deno.serve(async (req) => {
     await sendEmail(email, `We received your ${LABEL[kind].toLowerCase()} (${ref})`,
       layout(`Thanks, ${first}`, `<h1 style="margin:0 0 14px;font-size:22px;color:#14201f;">Thanks, ${esc(first)}!</h1>
         <p style="margin:0 0 6px;font-size:16px;line-height:1.6;">${esc(nextSteps[kind])}</p>
+        ${pay ? `<p style="margin:14px 0 4px;font-size:16px;"><strong>Consultation fee: $${pay.amount.toFixed(2)}</strong></p>
+        <p style="margin:10px 0 18px;"><a href="${esc(pay.pay_url)}" style="display:inline-block;background:#0b7f7c;color:#fff;text-decoration:none;font-weight:bold;padding:12px 20px;border-radius:8px;margin:0 8px 8px 0;">Pay with crypto</a><a href="${esc(pay.card_url)}" style="display:inline-block;background:#f9d51c;color:#14201f;text-decoration:none;font-weight:bold;padding:12px 20px;border-radius:8px;margin:0 0 8px;">Pay with card</a></p>
+        <p style="margin:0 0 10px;font-size:13px;color:#6a7877;">The payment link is valid for 24 hours. Payments are processed by JamesInvoicing.</p>` : ''}
         <p style="margin:0;font-size:14px;color:#6a7877;">Your reference number is <strong style="color:#14201f;">${ref}</strong>. Please quote it in any reply.</p>
         ${rows(summary.filter(([k]) => !['Account', 'Reference'].includes(k)))}
         <p style="margin:0;font-size:14px;color:#6a7877;">Questions? Reply to <a href="mailto:${SUPPORT}" style="color:#0b7f7c;">${SUPPORT}</a> or call +254-727424569.</p>`));
@@ -214,5 +251,5 @@ Deno.serve(async (req) => {
     console.error('email failed', ref, e);
   }
 
-  return json({ ok: true, ref, email_sent: sent }, 200, origin);
+  return json({ ok: true, ref, email_sent: sent, ...(pay ? { pay_url: pay.pay_url, card_url: pay.card_url, amount: pay.amount } : {}), ...(payError ? { pay_error: payError } : {}) }, 200, origin);
 });
