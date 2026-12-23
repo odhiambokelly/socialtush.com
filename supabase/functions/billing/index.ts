@@ -28,6 +28,12 @@ async function mail(to: string, subject: string, text: string) {
     body: JSON.stringify({ from: FROM, from_name: 'SocialTush', to: [to], subject, html }) }).catch(() => null);
   if (r && !r.ok) console.error('mail', to, r.status, (await r.text()).slice(0, 200));
 }
+// payment receipts: every verified payment gets a PDF receipt; the portal function renders, stores and emails it
+async function portalDocs() {
+  const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
+  const r = await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/portal`, { method: 'POST', headers: { 'x-st-internal': key, 'Content-Type': 'application/json' }, body: '{}' }).catch((e) => { console.error('portal docs', String(e)); return null; });
+  if (r && !r.ok) console.error('portal docs', r.status, (await r.text()).slice(0, 200)); else await r?.body?.cancel();
+}
 // portal invoices: the database queues the client/admin notices (payment confirmed, project started, commission); send them now
 async function deliverPortalEmails() {
   const { data } = await admin.rpc('st_portal_pending_emails', { p_users: null });
@@ -125,6 +131,7 @@ Deno.serve(async (req) => {
             const { data, error } = await admin.rpc('st_billing_paid', { p_order_id: orderId, p_provider_invoice: String(body.order?.invoice_id ?? ev.invoice_id ?? ''), p_event: eventId });
             if (error) throw new Error(error.message);
             result = data?.already_paid ? 'already paid' : 'payment recorded';
+            if (!data?.already_paid) await portalDocs();
             if (!data?.already_paid && data?.kind === 'portal') await deliverPortalEmails();
             if (!data?.already_paid && data?.kind === 'consultation') {
               const amt = `$${Number(data.amount).toFixed(2)}`;
@@ -155,6 +162,7 @@ Deno.serve(async (req) => {
   let b: Record<string, unknown> = {};
   try { b = JSON.parse(raw || '{}'); } catch { /* empty */ }
   if (b.action === 'run') {
+    await portalDocs();   // safety net: any receipt PDF not made yet
     if (!JI_KEY) return json({ ok: false, error: 'JAMESINVOICING_API_KEY is not set' });
     const { data: due, error } = await admin.rpc('st_billing_due', { p_limit: 20 });
     if (error) return json({ ok: false, error: error.message }, 500);

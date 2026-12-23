@@ -243,6 +243,212 @@ function b64(bytes: Uint8Array) {
   return btoa(s);
 }
 
+// ---------------------------------------------------------------- official documents: PAYMENT RECEIPT and SERVICE COMPLETION RECEIPT
+// Two different documents, rendered as two independent PDFs, numbered, stored and downloaded separately.
+const CO = { name: 'SOCIALTUSH', legal: 'SocialTush, a brand of Kokombo Fast', address: '20 Nyangweso, Homa Bay 40311, Kenya', email: 'support@socialtush.com', phone: '+254 727 424 569', web: 'socialtush.com' };
+let logoBytes: Uint8Array | null = null;
+async function logo() {
+  if (logoBytes) return logoBytes;
+  try { const r = await fetch(LOGO); if (r.ok) logoBytes = new Uint8Array(await r.arrayBuffer()); } catch { /* the name is printed anyway */ }
+  return logoBytes;
+}
+const METHOD_LABEL: Record<string, string> = { mpesa: 'M-Pesa', paypal: 'PayPal', bank: 'Bank transfer', card: 'Card', cash: 'Cash', other: 'Other', jamesinvoicing: 'Crypto / card via JamesInvoicing' };
+type Doc = { pdf: PDFDocument; page: ReturnType<PDFDocument['addPage']>; y: number; font: any; bold: any };
+const C_TEAL = rgb(0.02, 0.25, 0.24), C_TEAL2 = rgb(0.04, 0.5, 0.49), C_INK = rgb(0.08, 0.13, 0.12), C_GREY = rgb(0.4, 0.47, 0.46), C_LINE = rgb(0.87, 0.91, 0.9), C_SOFT = rgb(0.95, 0.97, 0.96), C_GOLD = rgb(0.98, 0.84, 0.11), C_GREEN = rgb(0.07, 0.48, 0.27);
+const txt = (t: unknown) => String(t ?? '').replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"').replace(/[\u2013\u2014]/g, '-').replace(/\u2022/g, '-').replace(/[^\x20-\x7E\u00A0-\u00FF\n]/g, '');
+const fmtMoney = (n: unknown, cur = 'USD') => `${cur === 'USD' ? '$' : cur + ' '}${Number(n ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const fmtDate = (v: unknown, withTime = false) => {
+  if (!v) return '-';
+  const d = new Date(String(v).length === 10 ? String(v) + 'T12:00:00Z' : String(v));
+  return d.toLocaleString('en-GB', { timeZone: 'Africa/Nairobi', day: '2-digit', month: 'short', year: 'numeric', ...(withTime ? { hour: '2-digit', minute: '2-digit', hour12: false } : {}) }) + (withTime ? ' EAT' : '');
+};
+function wrapLines(d: Doc, t: string, max: number, size: number, f = d.font) {
+  const out: string[] = [];
+  for (const para of txt(t).split('\n')) {
+    let cur = '';
+    for (const w of para.split(/\s+/)) { const nx = cur ? cur + ' ' + w : w; if (f.widthOfTextAtSize(nx, size) > max && cur) { out.push(cur); cur = w; } else cur = nx; }
+    out.push(cur);
+  }
+  return out;
+}
+function ensure(d: Doc, need: number) { if (d.y - need < 70) { d.page = d.pdf.addPage([595, 842]); d.y = 790; } }
+function put(d: Doc, t: unknown, x: number, y: number, size = 10, f = d.font, color = C_INK) { d.page.drawText(txt(t), { x, y, size, font: f, color }); }
+function putR(d: Doc, t: unknown, xr: number, y: number, size = 10, f = d.font, color = C_INK) { const s = txt(t); d.page.drawText(s, { x: xr - f.widthOfTextAtSize(s, size), y, size, font: f, color }); }
+function para(d: Doc, t: string, x: number, max: number, size = 10, gap = 13.5, color = C_INK) { for (const l of wrapLines(d, t, max, size)) { ensure(d, gap); put(d, l, x, d.y, size, d.font, color); d.y -= gap; } }
+function label(d: Doc, t: string, x: number, y: number) { put(d, t.toUpperCase(), x, y, 7.5, d.bold, C_GREY); }
+async function header(d: Doc, title: string, number: string, stamp: string, stampColor: any) {
+  d.page.drawRectangle({ x: 0, y: 742, width: 595, height: 100, color: C_TEAL });
+  d.page.drawRectangle({ x: 0, y: 738, width: 595, height: 4, color: C_GOLD });
+  const lb = await logo();
+  let tx = 40;
+  if (lb) { try { const img = await d.pdf.embedPng(lb); d.page.drawCircle({ x: 72, y: 792, size: 30, color: rgb(1, 1, 1) }); d.page.drawImage(img, { x: 46, y: 766, width: 52, height: 52 }); tx = 114; } catch { /* name only */ } }
+  put(d, CO.name, tx, 800, 22, d.bold, rgb(1, 1, 1));
+  put(d, CO.legal, tx, 784, 8.5, d.font, rgb(0.8, 0.9, 0.88));
+  put(d, `${CO.address}  |  ${CO.phone}`, tx, 772, 8.5, d.font, rgb(0.8, 0.9, 0.88));
+  put(d, `${CO.email}  |  ${CO.web}`, tx, 760, 8.5, d.font, rgb(0.8, 0.9, 0.88));
+  put(d, title, 40, 704, 20, d.bold, C_TEAL);
+  put(d, number, 40, 686, 11, d.bold, C_INK);
+  // confirmation indicator
+  const w = d.bold.widthOfTextAtSize(stamp, 13) + 34;
+  d.page.drawRectangle({ x: 555 - w, y: 684, width: w, height: 30, color: stampColor, borderColor: stampColor, borderWidth: 1 });
+  d.page.drawCircle({ x: 555 - w + 14, y: 699, size: 6, color: rgb(1, 1, 1) });
+  put(d, stamp, 555 - w + 26, 694.5, 13, d.bold, rgb(1, 1, 1));
+  d.y = 660;
+}
+function infoBox(d: Doc, x: number, y: number, w: number, heading: string, rows: [string, string][]) {
+  const h = 26 + rows.length * 15;
+  d.page.drawRectangle({ x, y: y - h, width: w, height: h, color: C_SOFT, borderColor: C_LINE, borderWidth: 0.6 });
+  label(d, heading, x + 12, y - 16);
+  rows.forEach(([k, v], i) => {
+    const yy = y - 32 - i * 15;
+    if (k) { put(d, k, x + 12, yy, 8.5, d.font, C_GREY); put(d, v, x + 96, yy, 9, d.bold, C_INK); } else put(d, v, x + 12, yy, 9.5, i === 0 ? d.bold : d.font, C_INK);
+  });
+  return h;
+}
+function signature(d: Doc, leftNote: string, name?: string | null, title?: string | null) {
+  ensure(d, 72); d.y -= 22;
+  d.page.drawLine({ start: { x: 330, y: d.y }, end: { x: 555, y: d.y }, thickness: 0.8, color: C_INK });
+  put(d, name ? txt(name) : 'Authorized signatory', 330, d.y - 13, 9, d.bold);
+  put(d, (title ? txt(title) + ', ' : '') + 'for and on behalf of SOCIALTUSH', 330, d.y - 25, 8, d.font, C_GREY);
+  const lines = wrapLines(d, leftNote, 260, 8);
+  lines.forEach((l, i) => put(d, l, 40, d.y - 2 - i * 11, 8, d.font, C_GREY));
+  d.y -= Math.max(40, lines.length * 11 + 10);
+}
+function footer(d: Doc, docId: string, kind: string) {
+  for (const p of d.pdf.getPages()) {
+    p.drawLine({ start: { x: 40, y: 50 }, end: { x: 555, y: 50 }, thickness: 0.5, color: C_LINE });
+    p.drawText(txt(`${kind} issued by SOCIALTUSH (${CO.web})  |  Document ID ${docId}  |  Questions: ${CO.email}`), { x: 40, y: 36, size: 7.5, font: d.font, color: C_GREY });
+  }
+}
+async function newDoc(title: string) {
+  const pdf = await PDFDocument.create();
+  pdf.setTitle(title); pdf.setAuthor('SOCIALTUSH'); pdf.setCreator('SOCIALTUSH'); pdf.setProducer('SOCIALTUSH');
+  const font = await pdf.embedFont(StandardFonts.Helvetica), bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  return { pdf, page: pdf.addPage([595, 842]), y: 790, font, bold } as Doc;
+}
+async function receiptPdf(data: Record<string, any>) {
+  const r = data.doc, s = r.snapshot ?? {}, cur = r.currency || 'USD';
+  const d = await newDoc(`Payment receipt ${r.number}`);
+  await header(d, 'PAYMENT RECEIPT', r.number, 'PAID', C_GREEN);
+  const top = d.y;
+  const hl = infoBox(d, 40, top, 252, 'Received from', [['', s.client_name || s.client_email], ['', s.client_company || ''], ['Email', s.client_email || '-'], ['Phone', s.client_phone || '-']].filter((x) => x[1]) as [string, string][]);
+  const hr = infoBox(d, 303, top, 252, 'Receipt details', [['Receipt no.', r.number], ['Invoice no.', s.invoice_number || '-'], ['Transaction ref.', r.reference], ['Payment method', METHOD_LABEL[r.method] ?? r.method], ['Payment date', fmtDate(r.paid_at, true)], ['Status', 'PAID']]);
+  d.y = top - Math.max(hl, hr) - 22;
+  if (r.replaces_id && data.original) { d.page.drawRectangle({ x: 40, y: d.y - 8, width: 515, height: 22, color: rgb(1, 0.96, 0.86) }); put(d, `Corrected receipt: replaces ${data.original.number}. Reason: ${r.replace_reason ?? ''}`, 50, d.y - 1, 8.5, d.bold, rgb(0.5, 0.33, 0)); d.y -= 30; }
+  label(d, 'Paid for', 40, d.y); d.y -= 15;
+  put(d, s.service || 'SocialTush services', 40, d.y, 12, d.bold); d.y -= 16;
+  if (s.description && s.description !== s.service) { para(d, s.description, 40, 515, 9.5, 13, C_GREY); }
+  if (s.project) { put(d, 'Project: ' + s.project, 40, d.y, 9, d.font, C_GREY); d.y -= 14; }
+  d.y -= 8;
+  // itemised invoice lines
+  ensure(d, 60);
+  d.page.drawRectangle({ x: 40, y: d.y - 7, width: 515, height: 22, color: C_TEAL });
+  put(d, 'Description', 50, d.y, 9, d.bold, rgb(1, 1, 1)); putR(d, 'Qty', 380, d.y, 9, d.bold, rgb(1, 1, 1)); putR(d, 'Unit price', 465, d.y, 9, d.bold, rgb(1, 1, 1)); putR(d, 'Amount', 545, d.y, 9, d.bold, rgb(1, 1, 1));
+  d.y -= 24;
+  for (const it of (s.items ?? []) as any[]) {
+    const lines = wrapLines(d, it.description, 300, 9.5);
+    ensure(d, lines.length * 13 + 8);
+    lines.forEach((l, i) => put(d, l, 50, d.y - i * 13, 9.5));
+    putR(d, String(it.qty), 380, d.y, 9.5); putR(d, fmtMoney(it.unit_price, cur), 465, d.y, 9.5); putR(d, fmtMoney(it.amount, cur), 545, d.y, 9.5);
+    d.y -= lines.length * 13 + 6;
+    d.page.drawLine({ start: { x: 40, y: d.y + 10 }, end: { x: 555, y: d.y + 10 }, thickness: 0.5, color: C_LINE });
+  }
+  d.y -= 6;
+  const sub = (s.items ?? []).reduce((a: number, x: any) => a + Number(x.amount || 0), 0);
+  const rows: [string, string, boolean][] = [['Subtotal', fmtMoney(sub, cur), false]];
+  if (Number(s.discount) > 0) rows.push(['Discount', '-' + fmtMoney(s.discount, cur), false]);
+  rows.push(['Taxes', Number(s.tax) > 0 ? fmtMoney(s.tax, cur) : 'None charged', false], ['Fees', Number(s.fees) > 0 ? fmtMoney(s.fees, cur) : 'None charged', false]);
+  if (s.invoice_total != null) rows.push(['Invoice total', fmtMoney(s.invoice_total, cur), true]);
+  ensure(d, rows.length * 15 + 110);
+  for (const [k, v, b] of rows) { put(d, k, 345, d.y, 9.5, b ? d.bold : d.font, b ? C_INK : C_GREY); putR(d, v, 545, d.y, 9.5, b ? d.bold : d.font); d.y -= 15; }
+  // payment summary
+  d.y -= 8;
+  const boxH = r.balance_after != null ? 74 : 52;
+  d.page.drawRectangle({ x: 40, y: d.y - boxH + 14, width: 515, height: boxH, color: rgb(0.89, 0.96, 0.92), borderColor: C_GREEN, borderWidth: 1 });
+  put(d, 'AMOUNT RECEIVED', 56, d.y - 4, 9, d.bold, C_GREEN);
+  putR(d, fmtMoney(r.amount, cur) + ' ' + cur, 540, d.y - 10, 20, d.bold, C_GREEN);
+  put(d, `${METHOD_LABEL[r.method] ?? r.method}  |  ref ${r.reference}  |  ${fmtDate(r.paid_at)}`, 56, d.y - 20, 8.5, d.font, C_INK);
+  if (r.balance_after != null) {
+    put(d, Number(r.balance_after) > 0 ? 'Remaining balance on invoice ' + (s.invoice_number || '') : 'Invoice ' + (s.invoice_number || '') + ' is paid in full', 56, d.y - 44, 9.5, d.bold, C_INK);
+    putR(d, fmtMoney(r.balance_after, cur), 540, d.y - 44, 11, d.bold, Number(r.balance_after) > 0 ? rgb(0.7, 0.25, 0.05) : C_GREEN);
+  }
+  d.y -= boxH + 10;
+  if (Number(data.refunded) > 0) { put(d, `Note: ${fmtMoney(data.refunded, cur)} of this payment was later refunded to the client (recorded separately).`, 40, d.y, 8.5, d.bold, rgb(0.5, 0.33, 0)); d.y -= 16; }
+  signature(d, `SOCIALTUSH confirms receipt of ${fmtMoney(r.amount, cur)} ${cur} from ${s.client_name || s.client_email} for the service described above. This is a payment receipt, not a certificate of completed work.`);
+  footer(d, r.id, 'Payment receipt');
+  return await d.pdf.save();
+}
+async function completionPdf(data: Record<string, any>) {
+  const c = data.doc, s = c.snapshot ?? {};
+  const d = await newDoc(`Service completion receipt ${c.number}`);
+  await header(d, 'SERVICE COMPLETION RECEIPT', c.number, 'COMPLETED', C_TEAL2);
+  const top = d.y;
+  const hl = infoBox(d, 40, top, 252, 'Client', [['', s.client_name || s.client_email], ['', s.client_company || ''], ['Email', s.client_email || '-'], ['Phone', s.client_phone || '-']].filter((x) => x[1]) as [string, string][]);
+  const hr = infoBox(d, 303, top, 252, 'References', [['Completion ref.', c.number], ['Invoice no.', s.invoice_number || '-'], ['Payment receipt', s.receipt_number || '-'], ['Project ref.', s.project_ref || '-'], ['Issued', fmtDate(c.issued_at)]]);
+  d.y = top - Math.max(hl, hr) - 22;
+  if (c.replaces_id && data.original) { d.page.drawRectangle({ x: 40, y: d.y - 8, width: 515, height: 22, color: rgb(1, 0.96, 0.86) }); put(d, `Corrected document: replaces ${data.original.number}. Reason: ${c.replace_reason ?? ''}`, 50, d.y - 1, 8.5, d.bold, rgb(0.5, 0.33, 0)); d.y -= 30; }
+  label(d, 'Service delivered', 40, d.y); d.y -= 15; put(d, c.service, 40, d.y, 13, d.bold); d.y -= 22;
+  // key facts row
+  const facts: [string, string][] = [['Service commenced', fmtDate(c.commenced_on)], ['Service completed', fmtDate(c.completed_on)], ['Delivery status', c.delivery_status], ['Client acceptance', c.acceptance || 'Not recorded']];
+  const fw = 515 / 4;
+  d.page.drawRectangle({ x: 40, y: d.y - 50, width: 515, height: 58, color: C_SOFT, borderColor: C_LINE, borderWidth: 0.6 });
+  facts.forEach(([k, v], i) => { label(d, k, 50 + i * fw, d.y - 8); wrapLines(d, v, fw - 18, 8.5, d.bold).slice(0, 3).forEach((l, j) => put(d, l, 50 + i * fw, d.y - 22 - j * 10, 8.5, d.bold)); });
+  d.y -= 72;
+  label(d, 'Description of completed work', 40, d.y); d.y -= 15; para(d, c.description, 40, 515, 9.5, 13.5); d.y -= 8;
+  if (c.deliverables) { ensure(d, 40); label(d, 'Agreed deliverables', 40, d.y); d.y -= 15; para(d, c.deliverables, 40, 515, 9.5, 13.5); d.y -= 8; }
+  if (c.notes) { ensure(d, 40); label(d, 'Completion notes', 40, d.y); d.y -= 15; para(d, c.notes, 40, 515, 9.5, 13.5); d.y -= 8; }
+  ensure(d, 70);
+  d.page.drawRectangle({ x: 40, y: d.y - 34, width: 515, height: 44, color: rgb(0.89, 0.96, 0.95), borderColor: C_TEAL2, borderWidth: 1 });
+  wrapLines(d, `SOCIALTUSH confirms that the service described above has been completed and delivered to ${s.client_name || s.client_email} on ${fmtDate(c.completed_on)}.`, 490, 10, d.bold)
+    .forEach((l, i) => put(d, l, 52, d.y - 8 - i * 13, 10, d.bold, C_TEAL));
+  d.y -= 50;
+  signature(d, 'This document certifies completion and delivery of the work. It is not a payment receipt: payments are confirmed by separate payment receipts.', c.signatory_name, c.signatory_title);
+  footer(d, c.id, 'Service completion receipt');
+  return await d.pdf.save();
+}
+// renders + stores a document's PDF, then emails it once (with the PDF attached)
+async function renderDoc(type: 'receipt' | 'completion', id: string, actor: string | null, action: 'generated' | 'regenerated') {
+  const data = await rpc<Record<string, any>>('st_doc_render_data', { p_type: type, p_id: id });
+  const bytes = type === 'receipt' ? await receiptPdf(data) : await completionPdf(data);
+  const path = `documents/${type === 'receipt' ? 'receipts' : 'completions'}/${crypto.randomUUID()}.pdf`;
+  const { error } = await admin.storage.from(BUCKET).upload(path, bytes, { contentType: 'application/pdf', upsert: false });
+  if (error) { console.error('doc upload', error); throw new HttpError(500, 'The PDF could not be stored.'); }
+  await rpc('st_doc_saved', { p_type: type, p_id: id, p_path: path, p_sha: await sha256(bytes), p_actor: actor, p_action: action });
+  await emailDoc(type, id, bytes);
+  return { pdf_size: bytes.byteLength };
+}
+async function emailDoc(type: 'receipt' | 'completion', id: string, bytes: Uint8Array) {
+  const t = await rpc<Record<string, any> | null>('st_doc_email_target', { p_type: type, p_id: id });
+  if (!t || !t.email || !HTSEND_KEY) return;
+  const subject = type === 'receipt' ? `Payment receipt ${t.number}: ${fmtMoney(t.amount, t.currency)} received` : `Service completion receipt ${t.number}`;
+  const body = type === 'receipt'
+    ? `Thank you for your payment. We received ${fmtMoney(t.amount, t.currency)} ${t.currency}${t.invoice ? ' for invoice ' + t.invoice : ''} (${t.service}).\n\nYour official payment receipt ${t.number} is attached as a PDF. ${t.balance != null ? (Number(t.balance) > 0 ? 'Remaining balance on the invoice: ' + fmtMoney(t.balance, t.currency) + '.' : 'The invoice is now paid in full.') : ''}\n\nYou can download all your receipts at any time from My documents in your SocialTush dashboard.`
+    : `SocialTush has completed and delivered "${t.service}"${t.project ? ' (project ' + t.project + ')' : ''}.\n\nYour service completion receipt ${t.number} is attached as a PDF. It is also available under My documents in your SocialTush dashboard.`;
+  let ok = false, err = '';
+  try {
+    const res = await fetch('https://htsend.com/api/public/v1/send', {
+      method: 'POST', headers: { Authorization: `Bearer ${HTSEND_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from: FROM, from_name: 'SocialTush', to: [t.email], subject, html: emailHtml(subject, t.name ?? '', body, '/portal/#/documents'), attachments: [{ name: `${t.number}.pdf`, type: 'application/pdf', content: b64(bytes) }] }),
+    });
+    ok = res.ok; if (!ok) err = `HTsend ${res.status}: ${(await res.text()).slice(0, 150)}`; else await res.body?.cancel();
+  } catch (e) { err = String(e).slice(0, 200); }
+  await rpc('st_doc_emailed', { p_type: type, p_id: id, p_ok: ok, p_error: err || null });
+}
+// makes the PDF for every new receipt / newly issued completion document (called after payments, by the billing webhook and hourly)
+async function processDocs() {
+  const pend = await rpc<{ receipts: string[]; completions: string[] }>('st_docs_pending', {});
+  let made = 0;
+  for (const id of pend.receipts ?? []) { try { await renderDoc('receipt', id, null, 'generated'); made++; } catch (e) { console.error('receipt pdf', id, String(e)); } }
+  for (const id of pend.completions ?? []) { try { await renderDoc('completion', id, null, 'generated'); made++; } catch (e) { console.error('completion pdf', id, String(e)); } }
+  return made;
+}
+async function docDownload(user: string, isAdmin: boolean, type: string, id: string, ip: string | null) {
+  const f = await rpc<{ storage_path: string; file_name: string }>('st_doc_access', { p_user: user, p_is_admin: isAdmin, p_type: oneOf(type, ['receipt', 'completion'] as const, 'document type'), p_id: id, p_ip: ip });
+  const { data, error } = await admin.storage.from(BUCKET).createSignedUrl(f.storage_path, 60, { download: f.file_name });
+  if (error || !data) throw new HttpError(500, 'The download link could not be created.');
+  return { url: data.signedUrl, file_name: f.file_name, expires_in: 60 };
+}
+
 // ---------------------------------------------------------------- JamesInvoicing checkout for a portal invoice
 async function checkout(user: string, invoiceId: string) {
   const prep = await rpc<Record<string, any>>('st_portal_checkout_prepare', { p_user: user, p_id: invoiceId });
@@ -269,7 +475,7 @@ async function checkout(user: string, invoiceId: string) {
 
 // ---------------------------------------------------------------- admin permissions
 type Role = 'superadmin' | 'admin';
-const SUPER_ONLY = new Set(['admin.service.save', 'admin.service.status', 'admin.credit_note', 'admin.refund', 'admin.invoice.action', 'admin.affiliate.action', 'admin.data_request.close']);
+const SUPER_ONLY = new Set(['admin.receipt.replace', 'admin.completion.action', 'admin.service.save', 'admin.service.status', 'admin.credit_note', 'admin.refund', 'admin.invoice.action', 'admin.affiliate.action', 'admin.data_request.close']);
 const REAUTH = new Set(['admin.refund']);
 
 // ---------------------------------------------------------------- handler
@@ -284,6 +490,13 @@ Deno.serve(async (req) => {
   const ua = (req.headers.get('user-agent') ?? '').slice(0, 300);
 
   try {
+    const internal = req.headers.get('x-st-internal') ?? '';
+    if (internal) {
+      if (internal.length < 20 || internal !== SERVICE_KEY) throw new HttpError(401, 'Forbidden.');
+      const made = await processDocs();
+      await deliverPending();
+      return reply({ ok: true, documents: made });
+    }
     const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
     if (token.split('.').length !== 3) throw new HttpError(401, 'Please log in.');
     const { data: u, error: uErr } = await admin.auth.getUser(token);
@@ -305,7 +518,7 @@ Deno.serve(async (req) => {
     const { data: prof } = await admin.from('profiles').select('status').eq('id', me).maybeSingle();
     const active = prof?.status === 'active';
     let role: Role | null = null;
-    if (action.startsWith('admin.') || action === 'file.download' || action === 'invoice.pdf' || action === 'whoami') {
+    if (action.startsWith('admin.') || action === 'file.download' || action === 'document.download' || action === 'invoice.pdf' || action === 'whoami') {
       const { data: r } = await admin.from('admin_roles').select('role').eq('user_id', me).maybeSingle();
       role = (r?.role ?? null) as Role | null;
     }
@@ -384,6 +597,8 @@ Deno.serve(async (req) => {
       case 'payments': out = await rpc('st_portal_payments', C); break;
       case 'deliverables': out = await rpc('st_portal_deliverables', C); break;
       case 'revisions': out = await rpc('st_portal_revisions', C); break;
+      case 'documents': out = await rpc('st_docs_client', C); break;
+      case 'document.download': out = await docDownload(me, isAdmin, String(b.type), uuid(b.id), ip); break;
       case 'tickets': out = await rpc('st_portal_tickets', { ...C, p_status: str(b.status, 20) || null }); break;
       case 'ticket.get': out = await rpc('st_portal_ticket_get', { ...C, p_id: uuid(b.id) }); break;
       case 'ticket.create': out = await rpc('st_portal_ticket_create', { ...C, p_data: b.data ?? {}, p_ip: ip, p_ua: ua }); break;
@@ -451,6 +666,20 @@ Deno.serve(async (req) => {
       case 'admin.affiliates': out = await rpc('st_portal_affiliates_admin', {}); break;
       case 'admin.affiliate.action': out = await rpc('st_portal_affiliate_admin', { ...A, p_kind: oneOf(b.kind, ['affiliate', 'referral', 'commission', 'payout'] as const, 'kind'),
         p_id: uuid(b.id), p_status: str(b.status, 20), p_reason: str(b.reason, 500) || null, p_reference: str(b.reference, 80) || null }); break;
+      case 'admin.documents': out = await rpc('st_docs_admin', { p_kind: oneOf(b.kind, ['receipts', 'completions'] as const, 'kind'), p_search: str(b.search, 80) || null, p_from: date(b.from), p_to: date(b.to) }); break;
+      case 'admin.document.history': out = await rpc('st_doc_history', { p_type: oneOf(b.type, ['receipt', 'completion'] as const, 'type'), p_id: uuid(b.id) }); break;
+      case 'admin.receipt.regenerate': out = await renderDoc('receipt', uuid(b.id), me, 'regenerated'); break;
+      case 'admin.receipt.replace': { const r = await rpc<{ id: string }>('st_receipt_replace', { ...A, p_id: uuid(b.id), p_reason: str(b.reason, 500) }); await renderDoc('receipt', r.id, me, 'generated'); out = r; break; }
+      case 'admin.completion.prefill': out = await rpc('st_completion_prefill', { p_project: uuid(b.project_id) }); break;
+      case 'admin.completion.get': out = await rpc('st_completion_get', { p_id: uuid(b.id) }); break;
+      case 'admin.completion.save': out = await rpc('st_completion_save', { ...A, p_data: b.data ?? {} }); break;
+      case 'admin.completion.action': {
+        const op = oneOf(b.op, ['issue', 'delete', 'replace', 'void', 'regenerate'] as const, 'action');
+        if (op === 'regenerate') { out = await renderDoc('completion', uuid(b.id), me, 'regenerated'); break; }
+        out = await rpc<Record<string, any>>('st_completion_action', { ...A, p_id: uuid(b.id), p_action: op, p_reason: str(b.reason, 500) || null });
+        if (op === 'issue') await renderDoc('completion', uuid(b.id), me, 'generated');
+        break;
+      }
       case 'admin.data_requests': out = await rpc('st_portal_data_requests', {}); break;
       case 'admin.data_request.close': out = await rpc('st_portal_data_request_close', { ...A, p_id: uuid(b.id), p_status: oneOf(b.status, ['completed', 'rejected'] as const, 'status'), p_note: str(b.note, 1000) || null }); break;
       case 'admin.stats': case 'admin.report': {
@@ -462,7 +691,7 @@ Deno.serve(async (req) => {
       }
       default: throw new HttpError(400, 'Unknown action.');
     }
-    background(deliverPending());
+    background(processDocs().then(() => deliverPending()));
     return reply(out ?? {});
   } catch (e) {
     if (e instanceof HttpError) return reply({ error: e.message, code: e.code || undefined }, e.status);

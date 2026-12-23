@@ -364,7 +364,7 @@ begin
 
   perform public.st_portal_notify(i.user_id, 'payment', case when i.status = 'paid' then 'Payment confirmed: invoice ' || i.number else 'Part payment received: invoice ' || i.number end,
     'We received $' || to_char(pay.amount, 'FM999999990.00') || ' for invoice ' || i.number || '.' || case when i.status = 'paid' then ' The invoice is now paid in full.' else ' Remaining balance: $' || to_char(public.st_portal_balance(i), 'FM999999990.00') || '.' end,
-    '/portal/#/invoices/' || i.id, true);
+    '/portal/#/invoices/' || i.id, false);   -- the email goes out with the PDF payment receipt (portal-docs.sql)
 
   if i.status = 'paid' then
     -- project: created automatically once the approved quotation is paid in full

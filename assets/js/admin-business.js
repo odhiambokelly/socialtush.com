@@ -225,7 +225,8 @@
       return api('admin.project.get', { id: id }).then(function (d) {
         clear(body); var p = d.project;
         A.setHeader(p.title, 'Project ' + p.ref, [back('#/projects', 'All projects'), h('button', { class: 'btn', type: 'button', text: 'Edit details', onclick: editProject }),
-          h('a', { class: 'btn', href: '#/invoices/new?client=' + p.user_id + '&project=' + p.id, text: 'New invoice' })]);
+          h('a', { class: 'btn', href: '#/invoices/new?client=' + p.user_id + '&project=' + p.id, text: 'New invoice' }),
+          p.status === 'completed' ? h('button', { class: 'btn primary', type: 'button', text: 'Service completion receipt', onclick: function () { newCompletion(p.id, function () { location.hash = '#/documents/completions'; }); } }) : null]);
         function editProject() {
           var f = { title: inp({ value: p.title, maxlength: 140 }), category: inp({ value: p.category, maxlength: 60 }), description: area({ value: p.description || '', maxlength: 8000 }), start: inp({ type: 'date', value: p.start_date || '' }), end: inp({ type: 'date', value: p.expected_completion || '' }),
             amount: inp({ type: 'number', min: '0', step: '0.01', value: p.agreed_amount, disabled: !!p.quotation_id }), pay: sel([['unpaid', 'Unpaid'], ['partially_paid', 'Part paid'], ['paid', 'Paid'], ['refunded', 'Refunded']], p.payment_status, { disabled: !!p.quotation_id }) };
@@ -341,7 +342,7 @@
       return api('admin.invoice.get', { id: id }).then(function (d) {
         clear(body); var i = d.invoice, open = ['issued', 'partially_paid'].indexOf(i.status) >= 0;
         var acts = [back('#/invoices', 'All invoices'), i.status !== 'draft' ? h('button', { class: 'btn', type: 'button', onclick: function () { pdf(i.id, 'invoice'); } }, U.icon(U.I.dl), 'PDF') : null,
-          Number(i.amount_paid) > 0 ? h('button', { class: 'btn', type: 'button', onclick: function () { pdf(i.id, 'receipt'); } }, U.icon(U.I.dl), 'Receipt') : null];
+          Number(i.amount_paid) > 0 ? h('a', { class: 'btn', href: '#/documents' }, U.icon(U.I.dl), 'Payment receipts') : null];
         if (i.status === 'draft') acts.push(h('button', { class: 'btn', type: 'button', text: 'Edit', onclick: function () { clear(view); invoiceEdit(Object.assign({}, i, { client: d.client }), null); } }),
           h('button', { class: 'btn primary', type: 'button', text: 'Issue to client', onclick: function () { U.modal({ title: 'Issue invoice ' + i.number + '?', body: h('p', { text: 'The client is emailed and can pay with crypto or card. An issued invoice can no longer be edited; you can void it or issue a credit note.' }), submit: 'Issue invoice', onSubmit: function () { return api('admin.invoice.issue', { id: i.id }); } }).then(function (r) { if (r) { toast('Invoice issued.'); run(); } }); } }));
         if (i.status === 'draft' || (i.status === 'issued' && !d.payments.length)) acts.push(h('button', { class: 'btn danger', type: 'button', text: i.status === 'draft' ? 'Delete draft' : 'Void', onclick: voidIt }));
@@ -475,6 +476,100 @@
       });
     });
   };
+
+  // ================================================================== PAYMENT RECEIPTS & SERVICE COMPLETION DOCUMENTS (separate management)
+  function downloadDoc(type, id) { return api('document.download', { type: type, id: id }).then(function (r) { var a = h('a', { href: r.url, rel: 'noopener' }); document.body.appendChild(a); a.click(); a.remove(); }, function (e) { toast(e.message, true); }); }
+  function docHistory(type, id, title) {
+    api('admin.document.history', { type: type, id: id }).then(function (rows) {
+      U.modal({ title: 'History: ' + title, wide: true, body: U.table([{ t: 'When', f: function (e) { return dt(e.created_at); } }, { t: 'Action', f: function (e) { return U.label(e.action); } },
+        { t: 'By', f: function (e) { return e.actor_email || (e.role === 'system' ? 'System (automatic)' : e.role === 'client' ? 'Client' : '—'); } }, { t: 'Details', f: function (e) { return e.detail ? h('span', { class: 'mono small clip', text: JSON.stringify(e.detail) }) : (e.ip || '—'); } }], rows, { emptyTitle: 'No history' }) });
+    }, function (e) { toast(e.message, true); });
+  }
+  function completionEdit(doc, done) {
+    var f = { service: inp({ value: doc.service, maxlength: 200 }), description: area({ value: doc.description || '', maxlength: 8000, style: 'min-height:120px' }), deliverables: area({ value: doc.deliverables || '', maxlength: 5000, style: 'min-height:90px' }),
+      commenced: inp({ type: 'date', value: (doc.commenced_on || '').slice(0, 10) }), completed: inp({ type: 'date', value: (doc.completed_on || '').slice(0, 10) }), status: inp({ value: doc.delivery_status || 'Delivered in full', maxlength: 120 }),
+      acceptance: inp({ value: doc.acceptance || '', maxlength: 300 }), notes: area({ value: doc.notes || '', maxlength: 3000 }), sname: inp({ value: doc.signatory_name || '', maxlength: 120, placeholder: 'e.g. Odhiambo Kelly' }), stitle: inp({ value: doc.signatory_title || '', maxlength: 120, placeholder: 'e.g. Director' }) };
+    return U.modal({ title: doc.id ? 'Edit completion draft' : 'New service completion receipt', wide: true, submit: 'Save draft',
+      body: [h('div', { class: 'alert', text: 'Prefilled from the project and the approved quotation. Check every detail: once issued, the document is locked (corrections create a replacement).' }),
+        field('Service delivered', f.service), field('Description of completed work', f.description), field('Agreed deliverables', f.deliverables),
+        h('div', { class: 'row2' }, field('Service commenced', f.commenced), field('Service completed', f.completed)), h('div', { class: 'row2' }, field('Final delivery status', f.status), field('Client acceptance', f.acceptance)),
+        field('Completion notes (optional)', f.notes), h('div', { class: 'row2' }, field('Signatory name', f.sname), field('Signatory title', f.stitle))],
+      onSubmit: function () { return api('admin.completion.save', { data: { id: doc.id, project_id: doc.project_id, service: f.service.value, description: f.description.value, deliverables: f.deliverables.value, commenced_on: f.commenced.value,
+        completed_on: f.completed.value, delivery_status: f.status.value, acceptance: f.acceptance.value, notes: f.notes.value, signatory_name: f.sname.value, signatory_title: f.stitle.value } }); }
+    }).then(function (r) { if (r) { toast('Draft saved. Review it, then press Issue.'); done(r); } });
+  }
+  function newCompletion(projectId, done) {
+    api('admin.completion.prefill', { project_id: projectId }).then(function (pf) {
+      if (pf.project.status !== 'completed') return toast('Project ' + pf.project.ref + ' is not completed yet. A completion receipt can only be issued for completed work.', true);
+      if (!pf.invoice) return toast('Project ' + pf.project.ref + ' has no paid invoice yet.', true);
+      completionEdit(Object.assign({ project_id: projectId }, pf), done);
+    }, function (e) { toast(e.message, true); });
+  }
+  routes.documents = function (tabArg) {
+    var tab = tabArg === 'completions' ? 'completions' : 'receipts', q = '', from = '', to = '';
+    A.setHeader('Payment receipts & service completion documents', 'Business · documents', tab === 'completions' ? [h('button', { class: 'btn primary', type: 'button', onclick: pickProject }, U.icon(U.I.plus), 'New completion receipt')] : []);
+    function pickProject() {
+      api('admin.projects', { status: 'completed' }).then(function (ps) {
+        if (!ps.length) return toast('No completed projects yet. Mark a project completed first.', true);
+        var s2 = sel(ps.map(function (p) { return [p.id, p.ref + ' · ' + p.title + ' · ' + ((p.client && p.client.email) || '')]; }), ps[0].id);
+        U.modal({ title: 'Choose the completed project', submit: 'Continue', body: [field('Project', s2, 'Only completed projects are listed.')] }).then(function (ok) { if (ok) newCompletion(s2.value, function () { run(); }); });
+      }, function (e) { toast(e.message, true); });
+    }
+    var fromI = inp({ type: 'date', style: 'width:auto', 'aria-label': 'From' }), toI = inp({ type: 'date', style: 'width:auto', 'aria-label': 'To' });
+    var run = page(function (body) {
+      return api('admin.documents', { kind: tab, search: q, from: from ? new Date(from + 'T00:00:00').toISOString() : null, to: to ? new Date(to + 'T23:59:59').toISOString() : null }).then(function (rows) {
+        clear(body);
+        body.appendChild(h('div', { style: 'margin-bottom:12px' }, U.tabs([['receipts', 'Payment receipts'], ['completions', 'Service completion receipts']], tab, function (k) { location.hash = '#/documents/' + k; })));
+        fromI.value = from; toI.value = to;
+        body.appendChild(h('div', { class: 'btns', style: 'margin-bottom:14px' }, U.searchBox(q, tab === 'receipts' ? 'Client, invoice no., receipt no. or transaction ref.' : 'Client, invoice no. or completion ref.', function (v) { q = v; run(); }),
+          h('span', { class: 'muted', text: tab === 'receipts' ? 'Payment date' : 'Created' }), fromI, toI, h('button', { class: 'btn sm', type: 'button', text: 'Filter', onclick: function () { from = fromI.value; to = toI.value; run(); } }),
+          (from || to) ? h('button', { class: 'btn sm', type: 'button', text: 'Clear', onclick: function () { from = to = ''; run(); } }) : null));
+        if (tab === 'receipts') {
+          body.appendChild(h('div', { class: 'panel' }, U.table([
+            { t: 'Receipt no.', f: function (x) { return h('div', { class: 'who' }, h('b', { class: 'mono', text: x.number }), x.replaces ? h('span', { text: 'Replaces ' + x.replaces }) : null); } },
+            { t: 'Client', f: function (x) { return h('div', { class: 'who' }, h('b', { text: x.client_name || x.client_email }), h('span', { text: x.client_email })); } },
+            { t: 'Invoice no.', f: function (x) { return x.invoice_id ? h('a', { href: '#/invoices/' + x.invoice_id, text: x.invoice_number }) : (x.invoice_number || '—'); } },
+            { t: 'Paid', f: function (x) { return dt(x.paid_at); } }, { t: 'Reference', f: function (x) { return h('span', { class: 'mono', text: x.reference }); } },
+            { t: 'Amount', cls: 'num', f: function (x) { return h('span', null, money(x.amount, x.currency), Number(x.refunded) > 0 ? h('small', { class: 'muted', text: ' (' + money(x.refunded) + ' refunded)' }) : null); } },
+            { t: 'Status', f: function (x) { return h('span', null, b(x.status === 'issued' ? 'paid' : x.status), x.emailed_at ? h('small', { class: 'muted', text: ' · emailed' }) : null); } },
+            { t: '', f: function (x) { return h('div', { class: 'btns' }, x.ready ? h('button', { class: 'btn sm', type: 'button', onclick: function () { downloadDoc('receipt', x.id); } }, U.icon(U.I.dl), 'PDF') : h('span', { class: 'muted small', text: 'PDF pending' }),
+              x.status === 'issued' ? h('button', { class: 'btn sm', type: 'button', text: x.ready ? 'Regenerate' : 'Generate', onclick: function () { this.disabled = true; api('admin.receipt.regenerate', { id: x.id }).then(function () { toast('PDF regenerated (same receipt, new layout version).'); run(); }, function (e) { toast(e.message, true); run(); }); } }) : null,
+              x.status === 'issued' && A.isSuper() ? h('button', { class: 'btn sm danger', type: 'button', text: 'Correct', onclick: function () {
+                var reason = area({ maxlength: 500 });
+                U.modal({ title: 'Create a corrected receipt for ' + x.number + '?', danger: true, submit: 'Create replacement', body: [h('p', { text: 'The original stays on record (marked replaced). The new receipt ' + x.number + '-R gets the current client details; the amount, reference and date always come from the verified payment and cannot change.' }), field('Reason for the correction', reason)],
+                  onSubmit: function () { return api('admin.receipt.replace', { id: x.id, reason: reason.value }); } }).then(function (r) { if (r) { toast('Corrected receipt created.'); run(); } });
+              } }) : null,
+              h('button', { class: 'btn sm', type: 'button', text: 'History', onclick: function () { docHistory('receipt', x.id, x.number); } })); } }],
+            rows, { emptyTitle: 'No payment receipts', empty: 'A receipt is created automatically for every verified payment.' })));
+        } else {
+          body.appendChild(h('div', { class: 'panel' }, U.table([
+            { t: 'Completion ref.', f: function (x) { return h('div', { class: 'who' }, h('b', { class: 'mono', text: x.number || 'Draft' }), x.replaces ? h('span', { text: 'Replaces ' + x.replaces }) : null); } },
+            { t: 'Client', f: function (x) { return who(x.client); } }, { t: 'Service', f: function (x) { return h('div', { class: 'who' }, h('b', { text: x.service }), h('a', { href: '#/projects/' + x.project_id, text: x.project_ref })); } },
+            { t: 'Invoice no.', f: function (x) { return h('a', { href: '#/invoices/' + x.invoice_id, text: x.invoice_number }); } }, { t: 'Completed', f: function (x) { return dOnly(x.completed_on); } },
+            { t: 'Status', f: function (x) { return h('span', null, b(x.status === 'issued' ? 'completed' : x.status), x.emailed_at ? h('small', { class: 'muted', text: ' · emailed' }) : null); } },
+            { t: '', f: function (x) { return completionActions(x, run); } }], rows, { emptyTitle: 'No completion documents', empty: 'Create one from a completed, paid project with “New completion receipt”.' })));
+        }
+      });
+    });
+  };
+  function completionActions(x, run) {
+    var act = function (op, lbl, cls, text, needReason) {
+      return h('button', { class: 'btn sm ' + (cls || ''), type: 'button', text: lbl, onclick: function () {
+        var reason = needReason ? area({ maxlength: 500 }) : null;
+        U.modal({ title: lbl + '?', submit: lbl, danger: cls === 'danger', body: [h('p', { text: text }), reason ? field('Reason', reason) : null],
+          onSubmit: function () { return api('admin.completion.action', { id: x.id, op: op, reason: reason ? reason.value : null }); } })
+          .then(function (r) { if (!r) return; toast(op === 'issue' ? 'Issued. The client can download it now and receives it by email.' : op === 'replace' ? 'Replacement draft created. Edit it, then issue it.' : 'Done.'); run(); });
+      } });
+    };
+    var out = [];
+    if (x.status === 'draft') out.push(h('button', { class: 'btn sm', type: 'button', text: 'Edit', onclick: function () { api('admin.completion.get', { id: x.id }).then(function (d) { completionEdit(d.doc, function () { run(); }); }); } }),
+      act('issue', 'Issue', 'primary', 'The document gets its ST-SCR number, is locked, and is sent to the client. Only issue it if the work is really completed and delivered.'), act('delete', 'Delete draft', 'danger', 'The draft is deleted.'));
+    if (x.status === 'issued') out.push(x.ready ? h('button', { class: 'btn sm', type: 'button', onclick: function () { downloadDoc('completion', x.id); } }, U.icon(U.I.dl), 'PDF') : h('span', { class: 'muted small', text: 'PDF pending' }),
+      h('button', { class: 'btn sm', type: 'button', text: 'Regenerate', onclick: function () { this.disabled = true; api('admin.completion.action', { id: x.id, op: 'regenerate' }).then(function () { toast('PDF regenerated.'); run(); }, function (e) { toast(e.message, true); }); } }),
+      act('replace', 'Correct', 'danger', 'The issued document stays on record (marked replaced) and an editable replacement draft is created.', true), act('void', 'Void', 'danger', 'Withdraw this completion document. It stays on record as void.', true));
+    out.push(h('button', { class: 'btn sm', type: 'button', text: 'History', onclick: function () { docHistory('completion', x.id, x.number || 'draft'); } }));
+    return h('div', { class: 'btns' }, out);
+  }
 
   // ================================================================== BUSINESS ANALYTICS
   var range = { key: '30' };

@@ -413,7 +413,7 @@
         clear(body); var i = d.invoice, open = (i.status === 'issued' || i.status === 'partially_paid') && Number(i.balance) > 0;
         setHeader('Invoice ' + i.number, 'Invoices & payments', [back('#/invoices', 'All invoices'),
           h('button', { class: 'btn', type: 'button', onclick: function () { pdf(i.id, 'invoice'); } }, U.icon(U.I.dl), 'PDF'),
-          Number(i.amount_paid) > 0 ? h('button', { class: 'btn', type: 'button', onclick: function () { pdf(i.id, 'receipt'); } }, U.icon(U.I.dl), 'Receipt') : null]);
+          Number(i.amount_paid) > 0 ? h('a', { class: 'btn', href: '#/documents' }, U.icon(U.I.dl), 'Payment receipts') : null]);
         if (open) {
           var payBox = h('div', { class: 'paybox' }, h('div', null, h('div', { class: 'k', text: 'Amount due' }), h('div', { class: 'v', text: money(i.balance) }), h('small', { class: 'muted', text: 'Due ' + dOnly(i.due_date) })),
             h('div', { class: 'btns' },
@@ -457,6 +457,32 @@
       });
     });
   }
+
+  // ================================================================== MY DOCUMENTS (payment receipts and service completion receipts, kept separate)
+  function downloadDoc(type, id) {
+    return api('document.download', { type: type, id: id }).then(function (r) { var a = h('a', { href: r.url, rel: 'noopener' }); document.body.appendChild(a); a.click(); a.remove(); }, function (e) { toast(e.message, true); });
+  }
+  routes.documents = function () {
+    setHeader('My documents', 'Official SOCIALTUSH receipts and completion documents');
+    var run = page(function (body) {
+      return api('documents').then(function (d) {
+        clear(body);
+        var dl = function (type, x) { return x.ready ? h('button', { class: 'btn sm', type: 'button', onclick: function () { downloadDoc(type, x.id); } }, U.icon(U.I.dl), 'PDF') : h('span', { class: 'muted small', text: 'Preparing…' }); };
+        body.appendChild(U.panel('A. Payment receipts', [h('p', { class: 'muted', style: 'margin-top:0', text: 'One receipt for every verified payment. Receipts are also emailed to you as a PDF.' }),
+          U.table([{ t: 'Receipt no.', f: function (x) { return h('div', { class: 'who' }, h('b', { class: 'mono', text: x.number }), x.replaces ? h('span', { text: 'Corrected copy of ' + x.replaces }) : null); } },
+            { t: 'Invoice no.', f: function (x) { return x.invoice_number || '—'; } }, { t: 'Payment date', f: function (x) { return dt(x.paid_at); } },
+            { t: 'Service paid for', f: function (x) { return h('span', { class: 'clip', text: x.service }); } }, { t: 'Amount paid', cls: 'num', f: function (x) { return money(x.amount, x.currency); } },
+            { t: 'Status', f: function (x) { return h('span', null, badge('paid'), Number(x.refunded) > 0 ? h('small', { class: 'muted', text: ' ' + money(x.refunded) + ' refunded' }) : null, x.balance_after > 0 ? h('small', { class: 'muted', text: ' · ' + money(x.balance_after) + ' still due' }) : null); } },
+            { t: '', f: function (x) { return dl('receipt', x); } }], d.receipts, { emptyTitle: 'No payment receipts yet', empty: 'A receipt is created automatically as soon as a payment is verified.' })]));
+        body.appendChild(h('div', { style: 'margin-top:16px' }, U.panel('B. Service completion receipts', [h('p', { class: 'muted', style: 'margin-top:0', text: 'Issued by SocialTush when a project is completed and delivered. This is a separate document from your payment receipts.' }),
+          U.table([{ t: 'Completion ref.', f: function (x) { return h('div', { class: 'who' }, h('b', { class: 'mono', text: x.number }), x.replaces ? h('span', { text: 'Corrected copy of ' + x.replaces }) : null); } },
+            { t: 'Invoice no.', f: function (x) { return x.invoice_number || '—'; } }, { t: 'Project / service', f: function (x) { return h('div', { class: 'who' }, h('b', { text: x.service }), h('span', { text: x.project_ref || '' })); } },
+            { t: 'Completion date', f: function (x) { return dOnly(x.completed_on); } }, { t: 'Status', f: function (x) { return h('span', null, badge('completed'), ' ', h('small', { class: 'muted', text: x.delivery_status })); } },
+            { t: '', f: function (x) { return dl('completion', x); } }], d.completions, { emptyTitle: 'No completion receipts yet', empty: 'You receive one when SocialTush confirms a project is completed.' })])));
+        if (d.receipts.some(function (x) { return !x.ready; }) || d.completions.some(function (x) { return !x.ready; })) setTimeout(function () { if (location.hash === '#/documents') run(); }, 6000);
+      });
+    });
+  };
 
   // ================================================================== 9. DELIVERABLES   10. REVISIONS
   routes.files = function () {
