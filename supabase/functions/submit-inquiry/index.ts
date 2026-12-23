@@ -162,6 +162,15 @@ Deno.serve(async (req) => {
     const { data } = await admin.auth.getUser(token);
     userId = data.user?.id ?? null;
   }
+  // suspended or deleted accounts cannot send requests; maintenance mode pauses new requests
+  const { data: maint } = await admin.from('platform_settings').select('value').eq('key', 'maintenance').maybeSingle();
+  if ((maint?.value as { enabled?: boolean } | undefined)?.enabled) {
+    return json({ error: (maint!.value as { message?: string }).message || 'SocialTush is under maintenance. Please try again shortly or email ' + SUPPORT + '.' }, 503, origin);
+  }
+  if (userId) {
+    const { data: prof } = await admin.from('profiles').select('status').eq('id', userId).maybeSingle();
+    if (prof && prof.status !== 'active') return json({ error: 'Your account is not active. Please contact ' + SUPPORT + '.' }, 403, origin);
+  }
 
   const ref = makeRef(kind);
   const { error: dbErr } = await admin.from('inquiries').insert({
