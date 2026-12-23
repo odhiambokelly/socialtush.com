@@ -29,7 +29,9 @@
     else if (u != null && u < 5) up = [[1e5, 8], [1e6, 6]];
     else if (u != null && u < 20) up = [[1e5, 8], [1e6, 6], [1e7, 2]];
     else up = [[1e5, 8], [1e6, 6], [1e7, 4], [2.5e7, 4], [5e7, 3]];
-    if (saver) { down = down.filter(function (x) { return x[0] <= 1e7; }).map(function (x) { return [x[0], x[0] === 1e7 ? Math.min(2, x[1]) : x[1]]; }); up = up.filter(function (x) { return x[0] <= 1e7; }).map(function (x) { return [x[0], x[0] === 1e7 ? 1 : x[1]]; }); }
+    // data saver: nothing above 10 MB; fewer 1 MB samples so the 10 MB transfers (which fill faster lines) dominate the percentile
+    if (saver) { down = down.filter(function (x) { return x[0] <= 1e7; }).map(function (x) { return [x[0], x[0] === 1e7 ? Math.min(3, x[1]) : x[0] === 1e6 && down.some(function (y) { return y[0] === 1e7; }) ? 4 : x[1]]; });
+      up = up.filter(function (x) { return x[0] <= 1e7; }).map(function (x) { return [x[0], x[0] === 1e7 ? 1 : x[1]]; }); }
     var m = [{ type: 'latency', numPackets: 1 }, { type: 'download', bytes: 1e5, count: 1, bypassMinDuration: true }, { type: 'latency', numPackets: 20 }];
     down.forEach(function (x) { m.push({ type: 'download', bytes: x[0], count: x[1] }); });
     up.forEach(function (x) { m.push({ type: 'upload', bytes: x[0], count: x[1] }); });
@@ -53,7 +55,7 @@
     function upProbe() {
       var ctl = new AbortController(), t0 = performance.now(), timedOut = false, stop = setTimeout(function () { timedOut = true; ctl.abort(); }, 3000);
       return fetch(srv.upload_url, { method: 'POST', body: new Uint8Array(1e6), cache: 'no-store', signal: ctl.signal }).then(function (r) { return r.text(); })
-        .then(function () { clearTimeout(stop); return 8 / ((performance.now() - t0) / 1000); }, function () { clearTimeout(stop); return timedOut ? 8 / 3 * 0.9 : null; });
+        .then(function () { clearTimeout(stop); return 8 / ((performance.now() - t0) / 1000); }, function () { clearTimeout(stop); return timedOut ? 1 : null; });   // not finished in 3 s: below ~2.7 Mbps, use the smallest upload plan
     }
     return downProbe().then(function (d) { return upProbe().then(function (u) { return { down: d, up: u }; }); });
   }
@@ -104,7 +106,7 @@
   // ------------------------------------------------------------------ state
   var cfg = C.config(null), servers = DEFAULT_SERVERS.slice(), packetLossAvailable = false, configLoaded = false;
   var net = null;            // network info from the IP checker (display only)
-  var running = false, test = null, lastResult = null, deviceLoc = null;
+  var running = false, test = null, lastResult = null, deviceLoc = null, testsStarted = 0;
   if (LOCAL && QS.get('sp_server')) {                       // local validation only: controlled test servers
     servers = [QS.get('sp_server'), QS.get('sp_server2')].filter(Boolean).map(function (b, i) {
       return { id: 'local' + (i + 1), name: 'Local test server ' + (i + 1), download_url: b + '/__down', upload_url: b + '/__up', meta_url: b + '/meta', locations_url: b + '/locations' };
@@ -293,7 +295,7 @@
           vpn: v.status === 'clean' ? false : (v.color === 'red' ? true : null), vpnLabel: v.label || null };
         showProvider();
       })
-      .catch(function () { net = net || { source: 'none' }; showProvider(); });
+      .catch(function () { if (!net || net.source === 'pending') net = { source: 'none' }; showProvider(); });
   }
   function providerName(n) { return n && (n.isp || n.org) ? (n.isp || n.org) : null; }
   function showProvider() {
@@ -391,7 +393,7 @@
   }
 
   function runTest() {
-    running = true; lastResult = null;
+    running = true; lastResult = null; testsStarted++;
     var done; var finished = new Promise(function (res) { done = res; });
     var hb = setInterval(function () { try { localStorage.setItem('st-sp-running', String(Date.now())); } catch (e) { /* ignore */ } }, 2000);
     var T = test = { key: randKey(), id: null, ref: null, saveError: null, startedAt: new Date(), t0: performance.now(), cancelled: false, over: false,
@@ -896,5 +898,5 @@
   renderHistory();
 
   // test hooks for the automated validation suite (read-only)
-  window.STSpeedTestPage = { state: function () { return { running: running, last: lastResult, gauge: { pos: gauge.pos, target: gauge.target, value: gauge.value, mode: gauge.mode }, cfg: cfg, servers: servers, configLoaded: configLoaded, chart: { d: chart.d.length, u: chart.u.length, l: chart.l.length } }; } };
+  window.STSpeedTestPage = { state: function () { return { running: running, started: testsStarted, last: lastResult, estimate: test && test.estimate, plan: test && test.plan && { down: test.plan.downCount, up: test.plan.upCount }, gauge: { pos: gauge.pos, target: gauge.target, value: gauge.value, mode: gauge.mode }, cfg: cfg, servers: servers, configLoaded: configLoaded, chart: { d: chart.d.length, u: chart.u.length, l: chart.l.length } }; } };
 })();
