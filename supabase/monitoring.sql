@@ -117,3 +117,6 @@ select cron.schedule('st-seo-monitor', '*/10 * * * *', $job$
     timeout_milliseconds := 10000
   );
 $job$);
+
+-- The seo-monitor Edge Function uses the service role. Newer Supabase projects do not grant new tables to it automatically.
+grant select, insert, update, delete on public.seo_monitors, public.seo_monitor_events to service_role;

@@ -72,3 +72,6 @@ grant execute on function public.converter_stats(integer) to authenticated;
 
 -- Make yourself an administrator: replace the e-mail address with the one you log in with on socialtush.com.
 -- insert into public.converter_admins (user_id) select id from auth.users where email = 'YOUR-LOGIN-EMAIL@example.com';
+
+-- Newer Supabase projects do not grant new tables to the service role automatically.
+grant select, insert, update, delete on public.converter_events, public.converter_admins to service_role;

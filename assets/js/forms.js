@@ -114,7 +114,15 @@
             done.querySelectorAll('[data-ref]').forEach(function (el) { el.textContent = res.body.ref; });
             done.querySelectorAll('[data-email]').forEach(function (el) { el.textContent = data.email; });
             var note = done.querySelector('[data-mailnote]');
-            if (note && !res.body.email_sent) note.textContent = 'Your request is saved, but our confirmation email could not be sent right now. We will still get back to you.';
+            if (!res.body.email_sent) {
+              // Don't claim a confirmation was sent when it wasn't
+              done.querySelectorAll('[data-email]').forEach(function (el) {
+                var p = el.closest('p'); if (!p) return;
+                var s = p.cloneNode(true); var e = s.querySelector('[data-email]'); if (e) e.parentNode.removeChild(e);
+                p.textContent = (s.textContent.split("We've sent")[0] || '').trim() + ' We will reply to ' + data.email + '.';
+              });
+              if (note) note.textContent = 'Your request is saved. Our confirmation email could not be sent right now, but we have your details and will still get back to you.';
+            }
             done.scrollIntoView({ block: 'center' });
             done.focus();
           }

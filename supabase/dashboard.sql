@@ -71,3 +71,6 @@ drop trigger if exists st_trim_audits on public.seo_audits;
 create trigger st_trim_audits after insert on public.seo_audits for each row execute function public.st_trim_user_rows();
 drop trigger if exists st_trim_keywords on public.seo_keyword_lists;
 create trigger st_trim_keywords after insert on public.seo_keyword_lists for each row execute function public.st_trim_user_rows();
+
+-- Newer Supabase projects do not grant new tables to the service role automatically.
+grant select, insert, update, delete on public.seo_audits, public.seo_keyword_lists to service_role;

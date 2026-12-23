@@ -43,3 +43,6 @@ create policy "Customers read their own requests"
 -- Only expose what the account page needs
 revoke all on public.inquiries from anon, authenticated;
 grant select (ref, created_at, kind, status, service, booking_date, booking_time) on public.inquiries to authenticated;
+
+-- The Edge Functions use the service role. Newer Supabase projects do not grant new tables to it automatically.
+grant select, insert, update, delete on public.inquiries to service_role;
