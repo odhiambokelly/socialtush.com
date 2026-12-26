@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Free AI Image Upscaler: 2x and 4x Real-ESRGAN | SocialTush</title>
+<meta name="description" content="Upscale photos 2x or 4x with the Real-ESRGAN AI model, with noise reduction and sharpening. PNG, JPG and WEBP. Free, and your image never leaves your device.">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<link rel="canonical" href="https://socialtush.com/ai-image-upscaler"/>
+<meta property="og:type" content="website">
+<meta property="og:locale" content="en_US">
+<meta property="og:site_name" content="SocialTush">
+<meta property="og:url" content="https://socialtush.com/ai-image-upscaler">
+<meta property="og:title" content="Free AI Image Upscaler: 2x and 4x Real-ESRGAN | SocialTush">
+<meta property="og:description" content="Upscale photos 2x or 4x with the Real-ESRGAN AI model, with noise reduction and sharpening. PNG, JPG and WEBP. Free, and your image never leaves your device.">
+<meta property="og:image" content="https://socialtush.com/assets/images/800_644bfdbb815de.png">
+<meta property="og:image:alt" content="SocialTush logo">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Free AI Image Upscaler: 2x and 4x Real-ESRGAN | SocialTush">
+<meta name="twitter:description" content="Upscale photos 2x or 4x with the Real-ESRGAN AI model, with noise reduction and sharpening. PNG, JPG and WEBP. Free, and your image never leaves your device.">
+<meta name="twitter:image" content="https://socialtush.com/assets/images/800_644bfdbb815de.png">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://socialtush.com/"}, {"@type": "ListItem", "position": 2, "name": "Free tools", "item": "https://socialtush.com/seo-tools"}, {"@type": "ListItem", "position": 3, "name": "AI Image Upscaler", "item": "https://socialtush.com/ai-image-upscaler"}]}, {"@type": "WebApplication", "name": "SocialTush AI Image Upscaler", "url": "https://socialtush.com/ai-image-upscaler", "applicationCategory": "MultimediaApplication", "operatingSystem": "Any (web browser)", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "description": "Upscale photos 2x or 4x with the Real-ESRGAN AI model, with noise reduction and sharpening. PNG, JPG and WEBP. Free, and your image never leaves your device."}, {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Is this a real AI upscaler or just resizing?", "acceptedAnswer": {"@type": "Answer", "text": "It is a real AI model: Real-ESRGAN (general v3), a published image-restoration network released under the BSD-3 licence. It runs in your browser and rebuilds detail. It does not just stretch the image, and the comparison slider shows the difference."}}, {"@type": "Question", "name": "Is my image uploaded?", "acceptedAnswer": {"@type": "Answer", "text": "No. The model is downloaded to your browser once and runs on your own device. Your image is never sent to SocialTush or any other server."}}, {"@type": "Question", "name": "Why is there a size limit?", "acceptedAnswer": {"@type": "Answer", "text": "The model runs on your device, so the limit depends on your hardware. With GPU acceleration (WebGPU) you can enhance larger images; on CPU the limits are lower to keep the page responsive. The tool shows the exact limit for your device before you start."}}, {"@type": "Question", "name": "How does 2x work if the model is 4x?", "acceptedAnswer": {"@type": "Answer", "text": "The model always enhances at 4x, then the result is reduced to 2x with high-quality resampling, which is how the official Real-ESRGAN tools produce other scales. You still get the AI-restored detail."}}, {"@type": "Question", "name": "What do noise reduction and sharpening do?", "acceptedAnswer": {"@type": "Answer", "text": "Noise reduction chooses how strongly the model removes grain and compression artefacts (it blends the two official Real-ESRGAN models, exactly like their denoise-strength setting). Sharpening applies an optional unsharp mask after enhancement."}}, {"@type": "Question", "name": "Can it recover faces or text perfectly?", "acceptedAnswer": {"@type": "Answer", "text": "No AI can recover detail that is not in the image. Results are best on photos with moderate blur or compression. Very small or heavily damaged images may still look soft or slightly painted."}}]}]}</script>
+<meta name="theme-color" content="#0b7f7c">
+<link rel="icon" href="assets/images/400_640c788b15514-aspect-ratio-1-1-width-48-format-png.png" type="image/png">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/images/800_640c788b15514-aspect-ratio-1-1-width-180-format-png.png">
+<link rel="alternate" type="application/rss+xml" title="SocialTush Blog" href="rss.xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/home.css?v=18">
+<link rel="stylesheet" href="assets/css/upscaler.css?v=2">
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <nav class="wrap nav" aria-label="Main">
+    <a class="brand" href="./"><img src="assets/images/400_640c7883f383c.png" alt="" width="44" height="44">SocialTush</a>
+    <ul class="menu" id="menu">
+      <li><a href="services">Services</a></li>
+      <li><a href="pricing">Pricing</a></li>
+      <li><a href="about-us">About</a></li>
+      <li><a href="team">Team</a></li>
+      <li><a href="website-status-checker?url=socialtush.com" class="st-status-link" data-st-status><span class="st-dot" aria-hidden="true"></span>Status</a></li>
+      <li><a href="blog">Blog</a></li>
+      <li class="has-sub on"><button type="button" class="sub-toggle" aria-expanded="false" aria-controls="tools-sub">Free tools</button>
+        <ul class="sub" id="tools-sub">
+          <li><a href="seo-tools"><strong>All SEO tools</strong></a></li>
+          <li><a href="url-link-extract">URL Link Extract</a></li>
+          <li><a href="website-status-checker">Website Status Checker</a></li>
+          <li><a href="ip-checker">IP Checker</a></li>
+          <li><a href="speed-test">Internet Speed Test</a></li>
+          <li><a href="email-checker">Email Checker</a></li>
+          <li><a href="password-generator">Password Generator</a></li>
+          <li><a href="qr-code-generator">QR Code Generator</a></li>
+          <li><a href="image-compressor">Image Compressor</a></li><li><a href="file-converter">File Converter</a></li><li><a href="seo-checker">SEO Checker</a></li><li><a href="image-resizer">Image Resizer &amp; Cropper</a></li><li><a href="pdf-tools">PDF Tools</a></li><li><a href="ai-humanizer">AI Humanizer</a></li><li><a href="ai-image-upscaler" aria-current="page">AI Image Upscaler</a></li><li><a href="word-counter">Word Counter</a></li><li><a href="json-formatter">JSON Formatter</a></li><li><a href="base64-encoder-decoder">Base64 Encoder/Decoder</a></li><li><a href="url-encoder-decoder">URL Encoder/Decoder</a></li><li><a href="code-minifier">HTML/CSS/JS Minifier</a></li><li><a href="color-picker">Color Picker &amp; Gradients</a></li><li><a href="html-viewer">HTML Viewer</a></li>
+        </ul></li>
+      <li><a href="affiliate">Affiliate</a></li>
+      <li><a href="contact-us">Contact</a></li>
+    </ul>
+    <div class="nav-actions">
+      <a class="icon-btn client-zone-link" href="login" aria-label="Log in or sign up" title="Log in / Sign up">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>
+      </a>
+      <a class="btn btn-primary" href="contact-us">Get a quote</a>
+      <button class="icon-btn menu-toggle" type="button" aria-controls="menu" aria-expanded="false" aria-label="Open menu">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+    </div>
+  </nav>
+</header>
+
+<main id="main" class="up">
+<section class="up-hero"><div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="./">Home</a> / <a href="seo-tools">Free tools</a> / AI Image Upscaler</nav>
+  <h1>Free AI Image Upscaler (2x and 4x)</h1>
+  <p>Increase image resolution with Real-ESRGAN, an open AI image-restoration model that rebuilds detail instead of just stretching pixels. It runs on your own device, so your photos are never uploaded.</p>
+  <ul class="up-badges"><li>Real AI model, not resizing</li><li>PNG, JPG and WEBP</li><li>Noise reduction and sharpening</li><li>Nothing uploaded or stored</li></ul>
+</div></section>
+<section class="up-app"><div class="wrap">
+  <div class="up-grid">
+    <div class="up-card">
+      <div class="up-drop" id="up-drop">
+        <input type="file" id="up-file" accept="image/png,image/jpeg,image/webp" aria-label="Choose an image to upscale">
+        <div class="up-drop-inner"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+          <b>Drop an image here or click to choose</b><span>PNG, JPG or WEBP · up to 20 MB · you can also paste an image</span></div>
+        <div class="up-picked" id="up-picked" hidden><img id="up-preview" alt="Original image preview"><dl><dt>File</dt><dd id="up-filename"></dd><dt>Resolution</dt><dd id="up-in-res"></dd><dt>Size</dt><dd id="up-in-size"></dd></dl></div>
+      </div>
+      <div class="up-progress" id="up-progress" hidden><i id="up-bar"></i></div>
+      <p class="up-status" id="up-status" role="status" aria-live="polite"></p>
+    </div>
+    <div class="up-card up-opts">
+      <div class="up-group"><span>Upscale</span><div class="up-seg" role="radiogroup"><label><input type="radio" name="up-scale" value="2" id="up-scale-2" checked><span>2x</span></label><label><input type="radio" name="up-scale" value="4" id="up-scale-4"><span>4x</span></label></div><p class="up-hint">4x needs more memory; the tool checks your device before it starts.</p></div>
+      <div class="up-group"><span>Noise reduction</span><div class="up-seg" role="radiogroup"><label><input type="radio" name="up-noise" value="low"><span>Low</span></label><label><input type="radio" name="up-noise" value="medium" checked><span>Medium</span></label><label><input type="radio" name="up-noise" value="high"><span>High</span></label></div><p class="up-hint">Higher removes more grain and JPEG artefacts; lower keeps fine texture.</p></div>
+      <div class="up-group"><span>Sharpening</span><div class="up-seg" role="radiogroup"><label><input type="radio" name="up-sharpen" value="off" checked><span>Off</span></label><label><input type="radio" name="up-sharpen" value="light"><span>Light</span></label><label><input type="radio" name="up-sharpen" value="strong"><span>Strong</span></label></div></div>
+      <div class="up-group"><span>Save as</span><div class="up-seg" role="radiogroup"><label><input type="radio" name="up-format" value="png" checked><span>PNG</span></label><label><input type="radio" name="up-format" value="jpeg"><span>JPG</span></label><label><input type="radio" name="up-format" value="webp"><span>WEBP</span></label></div></div>
+      <p class="up-plan" id="up-plan" aria-live="polite"></p>
+      <div class="up-actions"><button type="button" class="up-go" id="up-go" disabled>Enhance image</button><button type="button" class="up-btn" id="up-cancel" hidden>Cancel</button><button type="button" class="up-btn" id="up-reset">Clear</button><span class="up-engine" id="up-engine">Checking your device…</span></div>
+    </div>
+  </div>
+  <div class="up-result" id="up-result" hidden>
+    <div class="up-card">
+      <div class="up-cmp-wrap" id="up-cmp-wrap"><div class="up-cmp" id="up-cmp"><img id="up-after" class="after" alt="AI-enhanced image"><img id="up-before" class="before" alt="Original image"><span class="line"></span><span class="tag l">Original (stretched by your browser)</span><span class="tag r">AI enhanced</span></div></div>
+      <input type="range" class="up-range" id="up-range" min="0" max="100" value="50" aria-label="Move the comparison divider">
+      <label class="up-hint" style="display:inline-flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" id="up-zoom"> Zoom in to compare details</label>
+      <div class="up-info">
+        <table class="up-table"><tr><th>Original resolution</th><td id="up-r-in"></td></tr><tr><th>New resolution</th><td id="up-out-res"></td></tr><tr><th>Original file size</th><td id="up-r-insize"></td></tr><tr><th>New file size</th><td id="up-out-size"></td></tr></table>
+        <table class="up-table"><tr><th>Processing</th><td id="up-r-time"></td></tr><tr><th>Model</th><td id="up-r-model"></td></tr><tr><th>Aspect ratio</th><td>Unchanged</td></tr><tr><th>Saved to</th><td>Your device only</td></tr></table>
+      </div>
+      <p class="up-actions" style="margin-top:16px"><a class="up-btn up-btn-main" id="up-download" href="#" download>Download enhanced image</a><span class="up-hint" style="margin:0"><span id="up-r-out"></span> <span id="up-r-outsize" hidden></span></span></p>
+    </div>
+  </div>
+</div></section>
+<section class="alt"><div class="wrap prose">
+  <h2>How it works</h2>
+  <ol><li><strong>Your image is checked on your device.</strong> The file type is verified from its content (PNG, JPG or WEBP), with limits on file size and dimensions.</li>
+  <li><strong>The AI model runs in your browser.</strong> Real-ESRGAN general v3 processes the image in small tiles using ONNX Runtime, on your GPU (WebGPU) when available or on your CPU.</li>
+  <li><strong>Detail is rebuilt, then refined.</strong> The model restores edges and textures and reduces noise and JPEG artefacts at 4x. For 2x the result is reduced with high-quality resampling. Optional sharpening is applied last, and transparency in PNG and WEBP images is kept.</li>
+  <li><strong>You compare and download.</strong> Use the slider to compare with the original, check the new resolution and file size, and save the result.</li></ol>
+  <h2>Limits and honest expectations</h2>
+  <ul><li>The maximum image size depends on your device: with GPU acceleration about 2 megapixels for 2x and 1 megapixel for 4x; on CPU about 0.6 megapixels for 2x (for example 900 × 650) and 0.3 megapixels for 4x (for example 640 × 470).</li>
+  <li>On CPU, an image near the limit can take one to two minutes. The progress bar and time estimate show the real progress, tile by tile, and you can cancel at any time.</li>
+  <li>AI cannot invent detail that was never captured. Heavily damaged or tiny images may still look soft.</li></ul>
+  <h2>Frequently asked questions</h2>
+  <div class="faq" style="margin:0"><details><summary>Is this a real AI upscaler or just resizing?</summary><p>It is a real AI model: Real-ESRGAN (general v3), a published image-restoration network released under the BSD-3 licence. It runs in your browser and rebuilds detail. It does not just stretch the image, and the comparison slider shows the difference.</p></details><details><summary>Is my image uploaded?</summary><p>No. The model is downloaded to your browser once and runs on your own device. Your image is never sent to SocialTush or any other server.</p></details><details><summary>Why is there a size limit?</summary><p>The model runs on your device, so the limit depends on your hardware. With GPU acceleration (WebGPU) you can enhance larger images; on CPU the limits are lower to keep the page responsive. The tool shows the exact limit for your device before you start.</p></details><details><summary>How does 2x work if the model is 4x?</summary><p>The model always enhances at 4x, then the result is reduced to 2x with high-quality resampling, which is how the official Real-ESRGAN tools produce other scales. You still get the AI-restored detail.</p></details><details><summary>What do noise reduction and sharpening do?</summary><p>Noise reduction chooses how strongly the model removes grain and compression artefacts (it blends the two official Real-ESRGAN models, exactly like their denoise-strength setting). Sharpening applies an optional unsharp mask after enhancement.</p></details><details><summary>Can it recover faces or text perfectly?</summary><p>No AI can recover detail that is not in the image. Results are best on photos with moderate blur or compression. Very small or heavily damaged images may still look soft or slightly painted.</p></details></div>
+  <p class="up-hint">Real-ESRGAN by Xintao Wang et al. is released under the BSD-3-Clause licence. ONNX Runtime by Microsoft is released under the MIT licence.</p>
+  <h2>More free tools</h2>
+  <p>Try the <a href="image-compressor">image compressor</a>, <a href="image-resizer">image resizer</a>, <a href="file-converter">file converter</a> or the <a href="ai-humanizer">AI humanizer</a>.</p>
+</div></section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="foot-grid">
+      <div>
+        <a class="brand" href="./"><img src="assets/images/400_640c7883f383c.png" alt="" width="44" height="44">SocialTush</a>
+        <p style="margin:0 0 .6rem">Engage and grow. Digital marketing for businesses of every size.</p>
+        <p style="margin:0">A brand of Kokombo Fast, Homa Bay, Kenya.</p>
+      </div>
+      <div>
+        <h3>Services</h3>
+        <ul>
+          <li><a href="services">Social media marketing</a></li>
+          <li><a href="services">SEO &amp; backlinks</a></li>
+          <li><a href="services">Websites</a></li>
+          <li><a href="services">Content &amp; logos</a></li>
+          <li><a href="schedule-booking">Book a consultation</a></li>
+        </ul>
+      </div>
+      <div>
+        <h3>Company</h3>
+        <ul>
+          <li><a href="about-us">About us</a></li>
+          <li><a href="team">Team</a></li>
+          <li><a href="pricing">Pricing</a></li>
+          <li><a href="blog">Blog</a></li>
+          <li><a href="affiliate">Affiliate program</a></li>
+        </ul>
+      </div>
+      <div>
+        <h3>Support</h3>
+        <ul>
+          <li><a href="contact-us">Contact us</a></li>
+          <li><a href="login">Log in</a></li>
+          <li><a href="signup">Create an account</a></li>
+          <li><a href="password-generator">Password generator</a></li>
+          <li><a href="ip-checker">IP address checker</a></li>
+          <li><a href="speed-test">Internet speed test</a></li>
+          <li><a href="email-checker">Email checker</a></li>
+          <li><a href="qr-code-generator">QR code generator</a></li>
+          <li><a href="image-compressor">Image compressor</a></li><li><a href="file-converter">File converter</a></li><li><a href="seo-checker">SEO checker &amp; broken links</a></li><li><a href="image-resizer">Image resizer &amp; cropper</a></li><li><a href="pdf-tools">PDF tools (merge, split)</a></li><li><a href="ai-humanizer">AI humanizer &amp; summarizer</a></li><li><a href="ai-image-upscaler">AI image upscaler</a></li><li><a href="word-counter">Word &amp; character counter</a></li><li><a href="json-formatter">JSON formatter</a></li><li><a href="base64-encoder-decoder">Base64 encoder &amp; decoder</a></li><li><a href="url-encoder-decoder">URL encoder &amp; decoder</a></li><li><a href="code-minifier">HTML, CSS &amp; JS minifier</a></li><li><a href="color-picker">Color picker &amp; gradients</a></li><li><a href="html-viewer">HTML viewer</a></li>
+          <li><a href="refund-policy">Refund policy</a></li>
+          <li><a href="terms-and-conditions">Terms &amp; conditions</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; <span id="year">2026</span> SocialTush. All rights reserved.</span>
+      <span><a href="website-status-checker?url=socialtush.com" class="st-status-foot" data-st-status><span class="st-dot" aria-hidden="true"></span><span data-st-text>Website status</span></a></span>
+      <span><a href="mailto:support@socialtush.com">support@socialtush.com</a> &middot; <a href="tel:+254727424569">+254 727 424 569</a></span>
+    </div>
+  </div>
+</footer>
+
+<script>
+(function () {
+  var btn = document.querySelector('.menu-toggle'), menu = document.getElementById('menu');
+  btn.addEventListener('click', function () {
+    var open = menu.classList.toggle('open');
+    btn.setAttribute('aria-expanded', String(open));
+    btn.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+  });
+  menu.addEventListener('click', function (e) { if (e.target.tagName === 'A') { menu.classList.remove('open'); btn.setAttribute('aria-expanded', 'false'); } });
+  document.getElementById('year').textContent = new Date().getFullYear();
+  var items = document.querySelectorAll('.reveal');
+  if (!('IntersectionObserver' in window)) { items.forEach(function (el) { el.classList.add('in'); }); return; }
+  var io = new IntersectionObserver(function (entries) {
+    entries.forEach(function (en) { if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); } });
+  }, { rootMargin: '0px 0px -8% 0px' });
+  items.forEach(function (el) { io.observe(el); });
+})();
+</script>
+<script src="assets/js/ai-image-upscaler.js?v=1" defer></script>
+<script src="assets/js/auth-nav.js?v=3"></script>
+<script src="/assets/js/status-dot.js?v=1" defer></script>
+<script src="/assets/js/platform.js?v=4" defer></script>
+</body>
+</html>
