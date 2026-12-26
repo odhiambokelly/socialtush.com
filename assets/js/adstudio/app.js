@@ -25,7 +25,7 @@
   }
   async function init() {
     try { var c = await E.api('config'); if (c && c.settings) { CFG = c; } if (c && c.rules && c.rules.platforms) { RULES = mergeRules(RULES, c.rules); } } catch (e) { /* built-in defaults */ }
-    if (!CFG.enabled) { $('ads-off').hidden = false; $('ads-off').textContent = 'AI Ad Studio is temporarily switched off by the administrator. Performance analysis still works.'; document.querySelectorAll('[data-tab]').forEach(function (b) { if (b.dataset.tab !== 'results') b.disabled = true; }); showTab('results'); }
+    if (!CFG.enabled) { $('ads-off').hidden = false; $('ads-off').textContent = 'AI Ad Studio is temporarily switched off by the administrator. Performance analysis still works.'; document.querySelectorAll('[data-tab]').forEach(function (b) { if (b.dataset.tab !== 'results') b.disabled = true; }); showTab('results'); fillSelects(); $('ads-engine').hidden = true; return; }
     fillSelects();
     DEV = await E.checkDevice(CFG.settings.models);
     if (root.__ST_TEST_PROVIDER && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) DEV = Object.assign(DEV, { ok: true, reason: null, model: { id: 'test', label: 'Test responder', mb: 1 }, device: 'test' });

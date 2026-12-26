@@ -6,6 +6,7 @@ import json, re, zipfile, io, time
 res=[]; errs=[]
 def check(n,c,x=''): res.append(bool(c)); print(('PASS ' if c else 'FAIL ')+n, '' if c else str(x)[:300])
 BIZ='Mama Njeri Bakery'
+OFF=[False]
 with sync_playwright() as p:
     br=p.chromium.launch()
     ctx=br.new_context(viewport={'width':1366,'height':900}, accept_downloads=True, permissions=['clipboard-read','clipboard-write'])
@@ -17,6 +18,7 @@ with sync_playwright() as p:
         if 'functions/v1/adstudio' in r.request.url:
             b=json.loads(r.request.post_data or '{}')
             if b.get('action')=='analyze': return r.fulfill(status=422, content_type='application/json', body=json.dumps({'error':'The website took longer than 8 seconds to answer.'}))
+            if b.get('action')=='config' and OFF[0]: return r.fulfill(status=200, content_type='application/json', body=json.dumps({'enabled':False,'settings':{'models':{'gpu':{'id':'x','dtype':'q4','label':'x','mb':1},'cpu':{'id':'x','dtype':'q8','label':'x','mb':1}},'image_generation':False,'limits':{'max_platforms':11,'max_description':3000,'max_calendar_days':90,'analyses_per_hour':20},'languages':['English'],'platforms':['facebook']},'rules':None}))
             return r.fulfill(status=503, body='{}')
         return r.abort()
     ctx.route('**/*', route)
@@ -175,6 +177,8 @@ with sync_playwright() as p:
     pg.screenshot(path='/tmp/ads-mobile.png')
     pg.set_viewport_size({'width':1366,'height':900}); pg.locator('#sec-ads').scroll_into_view_if_needed(); pg.screenshot(path='/tmp/ads-desktop.png')
     pg.locator('#sec-creative').scroll_into_view_if_needed(); pg.screenshot(path='/tmp/ads-creative.png')
+    OFF[0]=True; pg.goto('http://localhost:8765/ai-ad-generator.html?off'); pg.wait_for_timeout(1500)
+    check('admin switch-off: no model can be loaded, only performance analysis', pg.locator('#ads-engine').is_hidden() and pg.locator('#eng-load').is_hidden() and 'switched off' in pg.inner_text('#ads-off') and pg.locator('[data-panel=results]').is_visible())
     check('no JS errors', not errs, errs)
     br.close()
 print(f'{sum(res)}/{len(res)} passed')
