@@ -10,11 +10,11 @@ with sync_playwright() as p:
         pg=ctx.new_page(); pg.on('pageerror', lambda e: errs.append(str(e)))
         pg.goto(S+'/blog.html', wait_until='domcontentloaded'); pg.wait_for_timeout(500)
         if w==1366:
-            check('blog index: 1 featured + 4 cards, 5 topic pills', pg.locator('.bp-feature').count()==1 and pg.locator('.bp-grid .bp-card').count()==4 and pg.locator('.bp-pill').count()==6)
+            check('blog index: 1 featured + 6 cards, 5 topic pills', pg.locator('.bp-feature').count()==1 and pg.locator('.bp-grid .bp-card').count()==6 and pg.locator('.bp-pill').count()==6)
             imgs=pg.evaluate("[...document.images].filter(i=>i.closest('.bp')).map(i=>i.naturalWidth)")
             check('all card images load', imgs and all(x>0 for x in imgs), imgs)
             pg.screenshot(path='/home/claude/uitest/blog-index.png', full_page=True)
-        for f in ['is-your-website-quietly-losing-you-customers','who-really-owns-your-business-online','should-you-pay-for-ads-before-fixing-your-google-business-profile','10-rules-to-build-a-wildly-successful-business','email-marketing-for-small-businesses-getting-started']:
+        for f in ['is-your-website-quietly-losing-you-customers','who-really-owns-your-business-online','should-you-pay-for-ads-before-fixing-your-google-business-profile','10-rules-to-build-a-wildly-successful-business','email-marketing-for-small-businesses-getting-started','why-your-business-emails-land-in-spam','are-website-visitors-leaving-without-asking']:
             pg.goto(S+'/blog/'+f+'.html', wait_until='domcontentloaded'); pg.wait_for_timeout(300)
             if w==1366:
                 links=pg.eval_on_selector_all('.bp-body a[href]','els=>els.map(a=>a.getAttribute("href"))')

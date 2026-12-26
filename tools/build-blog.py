@@ -16,7 +16,7 @@ TAG_ORDER = ['websites', 'business-strategy', 'googleranking', 'email-marketing'
 def nice(d): y, m, dd = map(int, d.split('-')); return date(y, m, dd).strftime('%-d %b %Y')
 def words(htm): return len(re.sub(r'<[^>]+>', ' ', htm).split())
 def read_mins(p): return max(3, round((words(body_html(p)) + sum(words(q + ' ' + a) for q, a in p['faq']) + sum(words(t) for t in p['takeaways'])) / 200))
-def body_html(p): return p['body'] % dict({k: x(k) for k in SRC}, psi_short=x('psi', 'PageSpeed Insights'))
+def body_html(p): return p['body'] % dict({k: x(k) for k in SRC}, psi_short=x('psi', 'PageSpeed Insights'), gmail_short=x('gmail', 'Gmail sender guidelines'), htsend_link=x('htsend', 'HTsend (htsend.com)'), htchat_link=x('htchat', 'HTchat (htchat.app)'))
 
 def prefix(s, depth):
     """make root-relative links work from a page `depth` folders deep (keeps http, /, #, mailto, tel and data links)"""

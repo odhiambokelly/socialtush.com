@@ -14,6 +14,8 @@ SRC = {
     'gmail': ('Email sender guidelines FAQ (Gmail Help)', 'https://support.google.com/a/answer/14229414'),
     'yahoo': ('Sender Best Practices (Yahoo Sender Hub)', 'https://senders.yahooinc.com/best-practices/'),
     'canspam': ('CAN-SPAM Act: A Compliance Guide for Business (FTC)', 'https://www.ftc.gov/business-guidance/resources/can-spam-act-compliance-guide-business'),
+    'htsend': ('HTsend: email API and deliverability infrastructure', 'https://htsend.com/'),
+    'htchat': ('HTchat: live chat and AI chatbot for websites', 'https://htchat.app/'),
 }
 
 def x(key, text=None):
@@ -70,6 +72,7 @@ body='''
 <li><b>Email address:</b> check it is spelled correctly everywhere. Our <a href="email-checker">Email Checker</a> confirms an address can receive mail.</li>
 <li><b>Booking or checkout:</b> go all the way to the last step.</li>
 </ul>
+<p>And ask yourself what happens when a visitor has a quick question and does not want to fill in a form. We cover that in <a href="blog/are-website-visitors-leaving-without-asking">are your website visitors leaving without asking?</a></p>
 <p>If replies from your business email keep landing in spam, that is a deliverability problem, and it usually comes down to how your domain&rsquo;s email is set up. We explain the rules mailbox providers now enforce in our guide to <a href="blog/email-marketing-for-small-businesses-getting-started">email marketing for small businesses</a>.</p>
 
 <h2 id="security">5. Is it secure and up to date?</h2>
@@ -352,7 +355,7 @@ body='''
 <tr><td>Spam complaints</td><td>Keep the rate below 0.3%%</td><td>Gmail advises staying below 0.1%% and never reaching 0.3%%</td></tr>
 <tr><td>Unsubscribing</td><td>Easy and honoured promptly</td><td>One-click unsubscribe for marketing email, honoured within about two days</td></tr>
 </tbody></table>
-<p>SPF, DKIM and DMARC are DNS records that prove your emails really come from your domain. Your email platform gives you the exact records to add. If your business still uses a free webmail address, move to an address on your own domain first; our <a href="pay/professional-email-setup">professional email setup</a> handles the records for you. You can confirm an address is able to receive mail with our free <a href="email-checker">Email Checker</a>.</p>
+<p>SPF, DKIM and DMARC are DNS records that prove your emails really come from your domain. Your email platform gives you the exact records to add. If your business still uses a free webmail address, move to an address on your own domain first; our <a href="pay/professional-email-setup">professional email setup</a> handles the records for you. You can confirm an address is able to receive mail with our free <a href="email-checker">Email Checker</a>. If your emails already land in spam, start with <a href="blog/why-your-business-emails-land-in-spam">why business emails land in spam and how to fix it</a>.</p>
 
 <h2 id="first-emails">4. What to send first</h2>
 <p>Start with an automated welcome series. It reaches people when their interest is highest:</p>
@@ -389,6 +392,150 @@ faq=[
 related=['who-really-owns-your-business-online', 'is-your-website-quietly-losing-you-customers'],
 cta=('Get a professional email on your own domain', 'We set up your business email on your domain, with SPF, DKIM and DMARC configured so your messages reach the inbox.', 'pay/professional-email-setup', 'Set up my business email'),
 sources=['gmail', 'yahoo', 'canspam', 'gdpr'],
+),
+# ------------------------------------------------------------------------------------------------ 6
+dict(
+slug='why-your-business-emails-land-in-spam',
+title='Why Do Your Business Emails Land in Spam? A Plain-English Fix',
+seo_title='Why Business Emails Go to Spam and How to Fix It',
+description='If your invoices, replies or newsletters land in spam, customers never see them. Learn the real reasons business email goes to spam and the steps that fix it.',
+dek='An email in the spam folder is an email your customer never read: a missed invoice, an unanswered quote, a newsletter nobody saw. The causes are usually technical, fixable and the same everywhere in the world.',
+tag='email-marketing', published='2026-12-26', updated='2026-12-26', cover='deliverability',
+keywords=['why do my emails go to spam', 'email deliverability', 'SPF DKIM DMARC setup', 'business email spam folder', 'email sending platform'],
+takeaways=[
+  'Mailbox providers decide where your email lands based mostly on who you are (authentication), how recipients react (complaints) and how clean your list is.',
+  'Gmail and Yahoo now require authentication and easy unsubscribing, and treat a spam complaint rate of 0.3% as a hard line.',
+  'Sending business email from a free webmail address, to old or bought lists, is the fastest way into the spam folder.',
+  'A sending platform built around deliverability does much of this work for you, but your list and your content still matter.'],
+question='How many of your customers never saw your last email, and how would you even know?',
+body="""
+<p>You sent the quote. The customer never replied. Weeks later you find out it was sitting in their spam folder the whole time. Every business that relies on email has a version of this story, and most never find out how many messages went missing.</p>
+<p>The good news: spam filtering is not random. Gmail, Outlook, Yahoo and the rest look for the same signals, and almost all of them are within your control.</p>
+
+<h2 id="identity">1. Mailbox providers cannot confirm who you are</h2>
+<p>Anyone can type any &ldquo;From&rdquo; address into an email. To stop impersonation, mailbox providers check three DNS records on your domain:</p>
+<ul>
+<li><b>SPF</b> lists the servers allowed to send email for your domain.</li>
+<li><b>DKIM</b> adds a digital signature proving the message was not altered and really came from your domain.</li>
+<li><b>DMARC</b> tells receivers what to do when SPF or DKIM fail, and sends you reports.</li>
+</ul>
+<p>These are no longer optional extras. Gmail requires bulk senders to have SPF, DKIM and a DMARC record, with the From domain aligned (%(gmail)s), and Yahoo asks every sender for SPF or DKIM at minimum (%(yahoo)s). If you send from a free webmail address, you cannot set these up for your business at all, which is one reason a professional address on your own domain matters. Our <a href="pay/professional-email-setup">professional email setup</a> configures all three records for you.</p>
+
+<h2 id="complaints">2. People are marking you as spam</h2>
+<p>Every time a recipient clicks &ldquo;Report spam&rdquo;, your reputation drops. Gmail advises keeping the reported spam rate below 0.1%% and never reaching 0.3%%, and Yahoo uses the same 0.3%% line (%(gmail_short)s). Complaints usually come from people who do not remember signing up, cannot find the unsubscribe link, or get emails far more often than they expected.</p>
+<div class="callout"><b>Make leaving easy:</b> a clear unsubscribe link costs you one subscriber. A spam complaint costs you deliverability for everyone else on your list.</div>
+
+<h2 id="list">3. Your list is old, bought or full of bad addresses</h2>
+<p>Addresses that no longer exist bounce. Abandoned addresses can be turned into spam traps that providers use to catch careless senders. Bought lists contain people who never agreed to hear from you. All three tell mailbox providers that you do not look after your list. Remove addresses that bounce, stop emailing people who have not opened or clicked in a long time, and never buy lists. Before adding an address by hand, you can check it can receive mail with our free <a href="email-checker">Email Checker</a>.</p>
+
+<h2 id="behaviour">4. Your sending looks suspicious</h2>
+<p>A domain that sends nothing for months and then suddenly sends thousands of emails looks exactly like a compromised account. Increase volume gradually, send at a steady rhythm and keep transactional email (invoices, receipts, password resets) separate from marketing where your platform allows it. And make sure the forms on your website that collect these addresses actually work: our <a href="blog/is-your-website-quietly-losing-you-customers">15-minute website health check</a> covers that.</p>
+
+<h2 id="content">5. The content triggers filters</h2>
+<p>Content matters less than identity and reputation, but it still counts. Avoid misleading subject lines (they are also illegal under laws such as the US CAN-SPAM Act: %(canspam)s), image-only emails with no text, link shorteners and attachments nobody expected. Write like a person, include your real business address and make the purpose of the email obvious.</p>
+
+<h2 id="platform">6. Use a platform built for deliverability</h2>
+<p>Sending marketing or bulk email from your normal inbox is asking for trouble. A dedicated sending platform handles authentication, unsubscribes and bounces properly. As one example, %(htsend_link)s is an email API and deliverability platform that runs live SPF, DKIM and DMARC checks on your domain, filters out invalid, disposable and suppressed addresses before sending, adds one-click unsubscribe headers to marketing email and paces sending with daily limits. It offers 3,000 free emails with no card required, which is enough to test it properly. Whichever platform you choose, look for the same essentials.</p>
+<p class="disclosure"><b>Disclosure:</b> HTsend and SocialTush were founded by the same person. We mention it because it fits the problem described here; check any platform against your own needs.</p>
+
+<h2 id="checklist">Your deliverability checklist</h2>
+<table><thead><tr><th>Check</th><th>Why it matters</th></tr></thead><tbody>
+<tr><td>Email sent from your own domain</td><td>Lets you authenticate and builds your own reputation</td></tr>
+<tr><td>SPF, DKIM and DMARC published</td><td>Required by Gmail for bulk senders; expected by everyone</td></tr>
+<tr><td>One-click unsubscribe on marketing email</td><td>Required for bulk senders; prevents complaints</td></tr>
+<tr><td>Bounces and inactive contacts removed</td><td>Protects you from spam traps and bad reputation</td></tr>
+<tr><td>Steady, gradual sending volume</td><td>Sudden spikes look like a hacked account</td></tr>
+<tr><td>Honest subject lines and a postal address</td><td>Legal requirements in many countries and a trust signal</td></tr>
+</tbody></table>
+<p>For the bigger picture of building a list and what to send, read our guide to <a href="blog/email-marketing-for-small-businesses-getting-started">email marketing for small businesses</a>.</p>
+""",
+faq=[
+  ('Why do my emails go to spam even though I am not spamming?', 'Usually because your domain is not authenticated with SPF, DKIM and DMARC, you send from a free webmail address, your list contains old or invalid addresses, or recipients have marked earlier emails as spam.'),
+  ('What spam complaint rate is too high?', 'Gmail advises staying below 0.1% and never reaching 0.3%. Yahoo also uses 0.3% as its limit.'),
+  ('Do I need DMARC if I only send a few emails?', 'Gmail requires DMARC for bulk senders, but every business benefits from it because it helps prove your emails are genuine and protects your domain from impersonation.'),
+  ('Can I send newsletters from Gmail or Outlook directly?', 'For a handful of people, yes. For a real list, use a sending platform that handles authentication, unsubscribes and bounces, otherwise you risk your normal business email landing in spam too.')],
+related=['email-marketing-for-small-businesses-getting-started', 'who-really-owns-your-business-online'],
+cta=('Get your business email set up properly', 'We set up email on your own domain with SPF, DKIM and DMARC, so your replies and invoices reach the inbox.', 'pay/professional-email-setup', 'Set up my business email'),
+sources=['gmail', 'yahoo', 'canspam', 'htsend'],
+),
+
+# ------------------------------------------------------------------------------------------------ 7
+dict(
+slug='are-website-visitors-leaving-without-asking',
+title='Are Your Website Visitors Leaving Without Asking? Live Chat and AI, Done Right',
+seo_title='Live Chat and AI Chatbots for Small Business Websites',
+description='Most visitors with a question leave instead of filling in a form. Learn how live chat and AI chatbots help, how to use them well and what to look for in a tool.',
+dek='Every day, people land on your website with one small question: does it ship to my country, is it available on Saturday, how much is it really? If nobody answers, most of them simply leave.',
+tag='websites', published='2026-12-26', updated='2026-12-26', cover='live-chat',
+keywords=['live chat for website', 'AI chatbot for small business', 'website chat widget', 'convert website visitors', 'customer support chat'],
+takeaways=[
+  'A contact form asks visitors to wait; a chat lets them ask at the moment they are deciding.',
+  'An AI chatbot is useful when it answers from your own pages and hands over to a person when it cannot help.',
+  'Chat only builds trust if replies are fast, honest and respectful of privacy.',
+  'Measure first-reply time, how many chats the AI resolves and how satisfied customers are.'],
+question='When a visitor has a question at eleven at night, or on a public holiday, who answers it on your website today?',
+body="""
+<p>Think about how you shop online. When you have a small question, you rarely fill in a form and wait a day for the answer. You look for a quick reply, and if you cannot find one, you open the next result. Your own visitors behave the same way, wherever in the world they are.</p>
+<p>That is the problem live chat solves: it lets people ask at the exact moment they are deciding. Done badly, it is an annoying pop-up. Done well, it is one of the most direct ways to turn visitors into customers.</p>
+
+<h2 id="why">Why visitors leave without asking</h2>
+<ul>
+<li><b>Forms feel slow.</b> &ldquo;We will get back to you&rdquo; means waiting, and people are comparing several options at once.</li>
+<li><b>The answer is hidden.</b> Shipping, prices or availability are buried several pages deep, or not on the site at all.</li>
+<li><b>Time zones.</b> Your visitors browse in their evening, which may be your night.</li>
+<li><b>Hesitation.</b> Some people need a little reassurance before buying from a business they do not know yet.</li>
+</ul>
+<p>If your site also has slow pages or broken contact links, fix those first: our <a href="blog/is-your-website-quietly-losing-you-customers">15-minute website health check</a> walks you through it.</p>
+
+<h2 id="live-chat">What live chat does well</h2>
+<p>A chat window lets visitors ask in their own words, and lets you answer while they are still on the page. It also shows you what people actually want to know. Those questions are gold: each one is a sign that your website should explain something better.</p>
+
+<h2 id="ai">Where an AI chatbot fits, and where it does not</h2>
+<p>An AI chatbot can answer common questions instantly, at any hour. The good ones answer from your own content (your pages, your FAQs, your past replies) rather than inventing answers, and hand the conversation to a person when they are unsure. The bad ones guess, loop or pretend to be human. Three rules:</p>
+<ol>
+<li><b>Feed it your real information</b> and keep that information up to date.</li>
+<li><b>Always offer a person.</b> A clear handoff to your team is what keeps a chatbot from becoming a wall.</li>
+<li><b>Be honest that it is an assistant,</b> not a human pretending.</li>
+</ol>
+
+<h2 id="well">How to do chat well</h2>
+<ul>
+<li><b>Reply fast</b> during the hours you say you are available, and say clearly when you are not.</li>
+<li><b>Do not ambush visitors</b> with a pop-up the moment the page opens; a gentle greeting on the right page works better.</li>
+<li><b>Respect privacy.</b> Chat transcripts contain personal data. If you serve people in the EU the GDPR applies (%(gdpr)s), and many other countries have their own rules.</li>
+<li><b>Keep the page fast.</b> A chat widget should load without slowing your page down; check your speed against Google&rsquo;s Core Web Vitals (%(vitals)s).</li>
+<li><b>Capture the lead.</b> When a visitor is interested, ask for the best way to follow up, with their permission.</li>
+</ul>
+
+<h2 id="choose">What to look for in a chat tool</h2>
+<table><thead><tr><th>Feature</th><th>Why it matters</th></tr></thead><tbody>
+<tr><td>AI that answers from your own content, with human handoff</td><td>Instant answers without making things up</td></tr>
+<tr><td>Shared team inbox, saved replies and notes</td><td>Several people can answer consistently</td></tr>
+<tr><td>Lead capture and follow-up</td><td>Interested visitors do not slip away</td></tr>
+<tr><td>Easy install on your platform</td><td>Works with WordPress, Shopify and other builders</td></tr>
+<tr><td>Reports on reply times and satisfaction</td><td>You can see whether it is working</td></tr>
+<tr><td>A free plan to test</td><td>Try it on real visitors before paying</td></tr>
+</tbody></table>
+<p>One option that ticks these boxes is %(htchat_link)s. It combines a live chat widget, an AI chatbot that answers from your pages, Q&amp;A and past team replies with handoff to a person, a shared team inbox with saved replies and notes, leads rated hot, warm or cold, and reports on first-reply times, AI resolution and customer satisfaction. It installs with one script tag or official plugins for WordPress, WooCommerce and WHMCS, has a free-forever plan with no card needed, and paid plans start at $12 a month.</p>
+<p class="disclosure"><b>Disclosure:</b> HTchat and SocialTush were founded by the same person. Compare it with other tools against the checklist above.</p>
+
+<h2 id="measure">How to know it is working</h2>
+<ul>
+<li><b>First-reply time:</b> how long visitors wait for a first answer.</li>
+<li><b>Resolution:</b> how many questions the AI answers without needing a person.</li>
+<li><b>Satisfaction:</b> a quick rating at the end of each chat.</li>
+<li><b>Leads and sales:</b> how many chats turn into enquiries or orders.</li>
+</ul>
+<p>Review the most common questions every month and add the answers to your website (our free <a href="seo-checker">SEO Checker</a> helps you keep those pages clear for Google too). Over time your site gets clearer, and your chat gets quieter for the right reasons. If you want your site itself improved first, see our fixed-price <a href="pay/business-website">business website</a> and <a href="pay/one-page-landing-page">landing page</a> services.</p>
+""",
+faq=[
+  ('Is live chat worth it for a small business?', 'If visitors often have questions before buying, yes. Chat lets them ask while they are deciding, and the questions show you what your website should explain better.'),
+  ('Will an AI chatbot give customers wrong answers?', 'It can if it guesses. Choose a chatbot that answers from your own content and hands over to a person when it is not sure, and keep your information up to date.'),
+  ('Does a chat widget slow down my website?', 'A well-built widget should load without hurting your page speed. Check your pages against Google&rsquo;s Core Web Vitals after installing any widget.'),
+  ('Do I need someone online all the time?', 'No. An AI chatbot can answer common questions at any hour, and visitors can leave a message for your team when nobody is available.')],
+related=['is-your-website-quietly-losing-you-customers', 'should-you-pay-for-ads-before-fixing-your-google-business-profile'],
+cta=('Want a website that turns visitors into customers?', 'We build fast, mobile-friendly business websites with clear calls to action, ready for chat and analytics.', 'pay/business-website', 'Get a business website'),
+sources=['htchat', 'gdpr', 'vitals'],
 ),
 ]
 

@@ -14,7 +14,7 @@ def serif(size):
     return f
 sans = lambda size: ImageFont.truetype(GF + 'Poppins-Medium.ttf', size)
 PALETTES = {'website-health': ((4, 26, 25), (10, 74, 70)), 'ownership': ((12, 20, 34), (28, 52, 82)), 'local-search': ((24, 18, 8), (82, 58, 20)),
-            'ten-rules': ((6, 30, 29), (14, 90, 84)), 'email': ((22, 12, 30), (64, 32, 82))}
+            'ten-rules': ((6, 30, 29), (14, 90, 84)), 'email': ((22, 12, 30), (64, 32, 82)), 'deliverability': ((10, 18, 30), (20, 60, 70)), 'live-chat': ((28, 10, 18), (90, 34, 48))}
 def motif(d, kind, gold):
     random.seed(kind)
     if kind == 'website-health':   # status bars
@@ -38,6 +38,16 @@ def motif(d, kind, gold):
     elif kind == 'email':            # envelope
         x0, y0, x1, y1 = 860, 140, 1110, 310
         d.rounded_rectangle([x0, y0, x1, y1], 14, outline=gold, width=5); d.line([(x0 + 6, y0 + 8), ((x0 + x1) / 2, y0 + 100), (x1 - 6, y0 + 8)], fill=gold, width=5)
+def motif2(d, kind, gold):
+    if kind == 'deliverability':     # inbox tray with a check mark
+        x0, y0 = 860, 150
+        d.rounded_rectangle([x0, y0, x0 + 240, y0 + 170], 16, outline=gold, width=5)
+        d.line([(x0, y0 + 100), (x0 + 70, y0 + 100), (x0 + 90, y0 + 130), (x0 + 150, y0 + 130), (x0 + 170, y0 + 100), (x0 + 240, y0 + 100)], fill=gold, width=5)
+        d.line([(x0 + 85, y0 + 50), (x0 + 112, y0 + 76), (x0 + 160, y0 + 28)], fill=(34, 197, 94, 255), width=9)
+    elif kind == 'live-chat':        # two chat bubbles
+        d.rounded_rectangle([830, 140, 1060, 250], 26, fill=(255, 255, 255, 40)); d.polygon([(870, 248), (900, 248), (860, 285)], fill=(255, 255, 255, 40))
+        d.rounded_rectangle([930, 280, 1130, 370], 26, fill=gold); d.polygon([(1080, 368), (1110, 368), (1118, 400)], fill=gold)
+        for i in range(3): d.ellipse([985 + i * 32, 316, 1001 + i * 32, 332], fill=(28, 10, 18, 255))
 def wrap(d, text, font, width):
     words, lines, cur = text.split(), [], ''
     for w in words:
@@ -58,7 +68,7 @@ for p in POSTS:
     glow = Image.new('RGBA', (W, H), (0, 0, 0, 0)); gd = ImageDraw.Draw(glow)
     gd.ellipse([700, -260, 1400, 380], fill=(214, 178, 96, 60)); glow = glow.filter(ImageFilter.GaussianBlur(90)); im = Image.alpha_composite(im, glow)
     lay = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(lay)
-    motif(d, p['cover'], gold)
+    motif(d, p['cover'], gold); motif2(d, p['cover'], gold)
     d.rectangle([72, 96, 72 + 56, 100], fill=gold)
     d.text((72, 118), TAGS[p['tag']].upper(), font=sans(24), fill=gold, spacing=4)
     title = p['title'].split('?')[0] + ('?' if '?' in p['title'] else '') if len(p['title']) > 60 else p['title']
