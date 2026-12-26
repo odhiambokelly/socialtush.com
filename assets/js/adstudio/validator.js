@@ -79,7 +79,7 @@
 
     // 8. Facts check: figures and claims must come from the business information
     var known = factDigits(facts);
-    var invented = figures(allWithTags).filter(function (f) { return !known[f.digits] && !known[f.digits.replace(/0+$/, '')] && f.digits.length > 0 && !/^(24|7|365|1|2|3)$/.test(f.digits); });
+    var invented = figures(allWithTags.replace(/(^|\n)\s*\d{1,2}[.)]\s+/g, '$1')).filter(function (f) { return !known[f.digits] && !known[f.digits.replace(/0+$/, '')] && f.digits.length > 0 && !/^(24|7|365|1|2|3)$/.test(f.digits); });
     if (invented.length) policy.push({ level: 'fail', msg: 'Figures not in your business information: ' + invented.map(function (f) { return f.raw; }).join(', ') + '. Remove them or add them to your details if they are true.' });
     var low = norm(allWithTags), factLow = norm(facts);
     var claims = rules.risk.guarantees.filter(function (w) { return low.indexOf(w) >= 0 && factLow.indexOf(w) < 0; });

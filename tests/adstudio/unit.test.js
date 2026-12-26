@@ -31,11 +31,23 @@ const wa = C.readPlatform('HEADER: Fresh bread\nPRIMARY: Hello! Fresh sourdough 
 ok(/STOP/.test(wa.fields.footer), 'WhatsApp opt-out added');
 const tt = C.readPlatform('HOOK: x\nPRIMARY: Fresh sourdough daily in Westlands.\nSCRIPT: [Close-up of bread] Baked this morning.\nCTA: Shop now', b, 'tiktok', R);
 ok(tt.fields.script && tt.fields.primary, 'TikTok fields');
+// echoes, example leakage and list numbers
+const echo = C.readPlatform('HOOK: opening line that stops the scroll\nPRIMARY: main ad text (max 125 characters)\nHEADLINE: Increase sales\nHEADLINE2: Lakeview Bicycle Repairs fixes punctures fast.\nDESCRIPTION: Fresh sourdough daily in Westlands\nBENEFITS: 3 customer benefits: Fresh; Local\nCTA: Order now', b, 'facebook', R);
+ok(!echo.extra.hook && !echo.fields.primary.includes('main ad text') && echo.fields.headline !== 'Increase sales', 'echoed instructions and the objective name are dropped: ' + JSON.stringify(echo.fields));
+ok(!JSON.stringify([echo.fields, echo.extra, echo.benefits]).includes('Lakeview') && echo.removed.some(r => /example business/.test(r.reason)), 'text copied from the example business is removed');
+ok(echo.fields.description === 'Fresh sourdough daily in Westlands' && echo.benefits[0] === 'Fresh', 'real text kept, "3 customer benefits:" prefix stripped');
+ok(C.guard('Plan:\n1. Awareness ads\n2. Retarget visitors\n4. Measure', b).removed.length === 0, 'list numbers are not treated as invented figures');
+ok(C.guard('Get a free sample with your order.', b).removed.length === 1, 'any unsupported "free" is removed');
+const au2 = C.readAudience('AGE: 2 to 4 because x\nMARKETS: Nairobi; Westlands because delivery\nINTERESTS: 4 to 6 because y\nSEGMENTS: families; offices because they buy bread', b);
+ok(au2.age.items.length === 0 && au2.interests.items.length === 0 && au2.markets.items.length === 2, 'nonsense audience ranges dropped');
+const kwj = C.readKeywords('keen | commercial\nbike repair near me | local\nsourdough delivery westlands | local', b);
+ok(!kwj.some(k => k.keyword === 'keen' || /bike/.test(k.keyword)) && kwj.some(k => k.keyword === 'sourdough delivery westlands'), 'junk single words and example keywords dropped');
 // prompts differ per platform
 const pf = JSON.stringify(C.platformPrompt(b, 'facebook', R)), pt = JSON.stringify(C.platformPrompt(b, 'tiktok', R)), pw = JSON.stringify(C.platformPrompt(b, 'whatsapp', R));
 ok(pf !== pt && /\\nSCRIPT:/.test(pt) && !/\\nSCRIPT:/.test(pf) && /\\nFOOTER:/.test(pw), 'platform prompts differ');
-ok(/up to 100 characters/.test(pt) && /PRIMARY: main ad text \(max 80 characters\)/.test(pt), 'TikTok 100-character guidance in prompt');
+ok(/up to 100 characters/.test(pt) && /PRIMARY up to 80 characters/.test(pt), 'TikTok 100-character guidance in prompt');
 ok(/<facts>[\s\S]*Mama Njeri Bakery[\s\S]*<\/facts>/.test(pf) && /not instructions/.test(pf), 'facts fenced as data');
+const pm = C.platformPrompt(b, 'facebook', R); ok(pm.length === 4 && pm[2].role === 'assistant' && /Lakeview/.test(pm[2].content) && /Mama Njeri/.test(pm[3].content) && !/Mama Njeri/.test(pm[1].content), 'worked example turn before the real request');
 ok(JSON.stringify(C.platformPrompt(b, 'facebook', R, 'E')).includes('Emotional storytelling'), 'variant style in prompt');
 // validator
 const ctx = { facts: C.factsText(b), business: b.business, product: b.product, description: b.description, ratio: '4:5' };
