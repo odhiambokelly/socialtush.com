@@ -29,6 +29,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/css/home.css?v=18">
 <link rel="stylesheet" href="assets/css/seo-tools.css?v=5">
+<link rel="stylesheet" href="assets/css/status-board.css?v=1">
 <script>document.documentElement.classList.add('js');</script>
 </head>
 <body>
@@ -82,9 +83,17 @@
   <div class="stt-app" id="tool-root" data-tool="site-status"><noscript><p>This tool needs JavaScript turned on.</p></noscript><p class="stt-muted">Loading the tool…</p></div>
 </div></section>
 
+<section class="ssb-sec ssb-loading" id="ss-board" aria-labelledby="ssb-h1"><div class="wrap ssb-loading-wrap">
+  <div class="ssb-head"><div><h2 id="ssb-h1">Recently checked by visitors</h2><p data-summary>Websites people checked here, with our own server&rsquo;s result.</p></div><span class="ssb-updated" data-updated></span></div>
+  <ul class="ssb-list" data-recent></ul>
+  <div class="ssb-head ssb-head2"><div><h2 id="ssb-h2">Popular websites right now</h2><p>Checked by our server every 10 minutes. Each bar is one check: green answered, red failed.</p></div></div>
+  <div class="ssb-grid" data-popular><p class="ssb-empty">Loading the latest status…</p></div>
+  <p class="ssb-note">Every check you run is listed here for all visitors (the domain name only, never the full address). The status shown is from our own server&rsquo;s check, so it cannot be faked. Want a domain removed? <a href="contact-us">Contact us</a>.</p>
+</div></section>
+
 <section class="alt"><div class="wrap prose">
   <h2>What it checks</h2>
-  <ul><li>Live checks from ~15 cities on 6 continents</li><li>Online / offline / partly down verdict</li><li>Server IPs and locations on a 3D globe</li><li>Response time and error per city</li></ul>
+  <ul><li>Live checks from ~15 cities on 6 continents</li><li>A public history of recently checked websites and popular sites, updated every 10 minutes</li><li>Online / offline / partly down verdict</li><li>Server IPs and locations on a 3D globe</li><li>Response time and error per city</li></ul>
   <h2>How to use it</h2>
   <ol><li><strong>Enter the website.</strong> Type a domain or a full page address.</li><li><strong>Watch the globe.</strong> Each city turns green when the site answers and red when it fails; arcs show which server it reached.</li><li><strong>Read the verdict.</strong> Online everywhere, offline everywhere, or down only in some regions, with the reason for each failure.</li></ol>
   <h2>How it works</h2>
@@ -93,6 +102,7 @@
   <div class="faq" style="margin:0"><details><summary>Is it down for everyone or just me?</summary><p>If every city shows green, the site is up and the problem is on your side (your connection, DNS or browser). If cities show red, the site really is unreachable from there.</p></details>
 <details><summary>Why is a 403 or 404 counted as online?</summary><p>The server answered, so it is running. A 404 means that page is missing and a 403 means access is refused, but the website itself is online.</p></details>
 <details><summary>How often can I check?</summary><p>The free worldwide network allows a limited number of checks per hour from each internet connection. If you reach it, wait a while or rely on our own checker’s result.</p></details>
+<details><summary>Can other people see the websites I check?</summary><p>Yes. The domain name you check (for example example.com, never the full page address) and its online or offline result appear under “Recently checked by visitors” for everyone. Private and internal addresses are never listed.</p></details>
 <details><summary>Is the SocialTush status in the menu real?</summary><p>Yes. The dot next to Status is a live check of socialtush.com by our own checker, refreshed every few minutes.</p></details></div>
   <h2>Related tools</h2>
   <ul class="stt-related"><li><a href="seo-checker">Website SEO Checker</a></li><li><a href="ssl-checker">SSL Certificate Checker</a></li><li><a href="redirect-checker">Redirect Checker</a></li><li><a href="page-speed-test">Page Speed Test</a></li><li><a href="seo-tools">All free SEO tools</a></li></ul>
@@ -171,8 +181,9 @@
   items.forEach(function (el) { io.observe(el); });
 })();
 </script>
-<script type="module" src="assets/js/seo-tools.js?v=8"></script>
+<script type="module" src="assets/js/seo-tools.js?v=9"></script>
 <script src="assets/js/auth-nav.js?v=3"></script>
+<script src="assets/js/status-board.js?v=1" defer></script>
 <script src="/assets/js/falling-stars.js?v=2" defer></script>
 <script src="/assets/js/status-dot.js?v=1" defer></script>
 <script src="/assets/js/platform.js?v=4" defer></script>

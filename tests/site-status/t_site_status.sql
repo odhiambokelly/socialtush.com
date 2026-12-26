@@ -1,0 +1,21 @@
+begin;
+do $$ declare j json; i int; begin
+  perform public.st_ss_record('google.com','scan',true,200,120,null,null,null,null);
+  perform public.st_ss_record('google.com','scan',false,0,null,'timed out',null,null,null);
+  perform public.st_ss_record('down-site.com','visitor',false,0,null,'DNS failed',null,null,'h1');
+  perform public.st_ss_record('example.org','visitor',true,200,300,null,14,15,'h1');
+  perform public.st_ss_record('example.org','visitor',true,200,280,null,99,15,'h2');
+  insert into site_status_hidden values ('hidden.com'); perform public.st_ss_record('hidden.com','visitor',true,200,1,null,null,null,'h1');
+  begin perform public.st_ss_record('Bad Host','visitor',true,200,1,null,null,null,'h1'); raise exception 'FAIL host'; exception when others then if sqlerrm <> 'Invalid host.' then raise; end if; end;
+  for i in 1..40 loop perform public.st_ss_record('spam'||i||'.com','visitor',true,200,1,null,null,null,'h9'); end loop;
+  if (select count(*) from site_status_checks where ip_hash='h9') <> 30 then raise exception 'FAIL ip limit'; end if;
+  j := public.st_ss_board();
+  if json_array_length(j->'popular') <> 24 then raise exception 'FAIL popular'; end if;
+  if (select (x->>'uptime_24h')::numeric from json_array_elements(j->'popular') x where x->>'host'='google.com') <> 50 then raise exception 'FAIL uptime'; end if;
+  if (select json_array_length(x->'history') from json_array_elements(j->'popular') x where x->>'host'='google.com') <> 2 then raise exception 'FAIL history'; end if;
+  if json_array_length(j->'recent') <> 24 then raise exception 'FAIL recent count %', json_array_length(j->'recent'); end if;
+  if (j->'recent')::text like '%hidden.com%' then raise exception 'FAIL hidden'; end if;
+  if exists (select 1 from site_status_checks where ip_hash='h2' and world_total is not null) then raise exception 'FAIL bogus world kept'; end if;
+  if has_table_privilege('anon','public.site_status_checks','select') or has_function_privilege('anon','public.st_ss_board()','execute') then raise exception 'FAIL priv'; end if;
+  raise notice 'ALL SITE STATUS TESTS PASSED (board %, %)', json_array_length(j->'popular'), j->'stats';
+end $$; rollback;

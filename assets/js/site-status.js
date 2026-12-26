@@ -112,6 +112,7 @@ export function mount(root, ui) {
       rows.push({ key: 'dns', label: 'DNS (Google Public DNS)', ok: false, text: 'domain not found', code: 0 });
       banner.className = 'ss-banner ss-offline'; draw();
       banner.querySelector('.ss-state').textContent = host + ' is OFFLINE'; banner.querySelector('.ss-sub').textContent = 'The domain does not exist in DNS (NXDOMAIN), so no one can reach it.';
+      window.dispatchEvent(new CustomEvent('st-status-checked', { detail: { host, state: 'offline' } }));
       return;
     }
     [...d.v4, ...d.v6].slice(0, 4).forEach(addServer);
@@ -153,6 +154,7 @@ export function mount(root, ui) {
     await Promise.all([ours, world]);
     draw();
     const v = verdictOf(rows);
+    window.dispatchEvent(new CustomEvent('st-status-checked', { detail: { host, state: v.state, up: v.up, total: v.total } }));
     if (v.state === 'online' || v.state === 'partial') { const s = [...servers.values()][0]; if (s) globe.focus(s.lon, s.lat); }
     out.append(actions(btn('Check again', () => root.querySelector('form').requestSubmit(), 'btn btn-primary')),
       limitNote('Checked at ' + new Date().toLocaleString() + '. Worldwide checks by the free Globalping network (about 15 cities per check; it allows a limited number of checks per hour from each connection). Server locations from ipapi.is.'));
