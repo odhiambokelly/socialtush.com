@@ -39,7 +39,7 @@ chips = '<nav class="chips" aria-label="Jump to a category"><ul class="wrap" sty
     '<li><a href="#cat-%s">%s</a></li>' % (s, e(t)) for s, t in CATS)
 
 FAQ = [
-    ('How much do your services cost?', 'Every service has one fixed price, from $15 to $220. The price you see is the full price you pay: nothing is added at checkout. Ad spend, hosting, domains and payment provider fees are paid separately where they apply.'),
+    ('How much do your services cost?', 'Every service has one fixed price, starting from $15. The price you see is the full price you pay: nothing is added at checkout. Ad spend, hosting, domains and payment provider fees are paid separately where they apply.'),
     ('How do I buy a service?', 'Choose a service and press Buy now. Create a free account (or log in) and confirm your email address. Then place the order and pay the invoice with crypto or card. Our team starts as soon as the payment is confirmed, and you get a receipt by email.'),
     ('Why do I need to confirm my email address?', 'We send your invoice, receipts, project updates and finished files by email, so every order needs a working email address. Confirming it also protects your account from fake sign-ups.'),
     ('How do monthly services work?', 'Services marked "per month" cover one month of work. There is no automatic charge: they renew only if you order again for the next month.'),
@@ -52,7 +52,7 @@ services_main = '''<main id="main">
 <section class="page-hero"><div class="wrap">
   <nav class="crumbs" aria-label="Breadcrumb"><a href="./">Home</a> / Services</nav>
   <h1>Fixed-price digital marketing services</h1>
-  <p class="lead">25 services with clear, fixed prices from $15 to $220. Buy online in minutes, and our team starts as soon as your payment is confirmed.</p>
+  <p class="lead">25 services with clear, fixed prices starting from $15. Buy online in minutes, and our team starts as soon as your payment is confirmed.</p>
   <div class="hero-ctas" style="margin:0"><a class="btn btn-primary" href="#cat-social-media">Browse services</a><a class="btn btn-ghost" href="order">Request a custom quote</a></div>
 </div></section>
 %s
@@ -106,27 +106,106 @@ def patch(path, main_html, title, desc, graph_extra, faq=None):
     open(path, 'w', encoding='utf-8').write(s)
 
 patch(os.path.join(ROOT, 'services.html'), services_main, 'Fixed-Price Social Media, SEO &amp; Website Services | SocialTush',
-      'Buy 25 fixed-price digital marketing services from $15 to $220: social media, logo and branding, SEO, Google Business Profile, websites, email, ads and content.',
+      'Buy fixed-price digital marketing services from $15: social media, logo and branding, SEO, Google Business Profile, websites, email, ads and content.',
       [offer_catalog()], FAQ)
 
-# ---------------------------------------------------------------- pricing.html
-rows = []
-for slug, title in CATS:
-    trs = ''.join('<tr><td><a href="services#%s">%s</a></td><td class="pr">$%d%s</td><td><a class="btn btn-primary btn-sm" href="%s">Buy now</a></td></tr>' % (
-        p['slug'], e(p['name'].replace(' (per month)', '')), p['price'], ' <small>/ month</small>' if '(per month)' in p['name'] else '', buy_url(p))
-        for p in products if p['cat'] == slug)
-    rows.append('<div class="pt-block reveal"><h2>%s</h2><table class="pt"><thead><tr><th scope="col">Service</th><th scope="col">Price</th><th scope="col"><span class="sr-only">Buy</span></th></tr></thead><tbody>%s</tbody></table></div>' % (e(title), trs))
-pricing_main = '''<main id="main">
-<section class="page-hero"><div class="wrap"><nav class="crumbs" aria-label="Breadcrumb"><a href="./">Home</a> / Pricing</nav>
-<h1>Simple, fixed pricing</h1><p class="lead" style="margin:0">25 services from $15 to $220. The price you see is the full price you pay. Create a free account, confirm your email and buy online.</p></div></section>
-<section><div class="wrap"><div class="pt-wrap">%s</div>
-<p class="pc-note">Prices in US dollars. Ad spend, hosting, domains and payment provider fees are paid separately where they apply. Monthly services renew only if you order again. Pay with crypto or card; you get a receipt for every payment. <a href="services">See what each service includes</a>.</p>
+# ---------------------------------------------------------------- pricing.html (premium agency layout)
+BY = {p['slug']: p for p in products}
+PACKS = [('Starter', 'social-management-lite', False), ('Recommended', 'growth-month', True), ('Visibility', 'seo-growth-month', False)]
+def pack(label, slug, featured):
+    p = BY[slug]
+    items = [i for i in p['items'] if not i.lower().startswith('renews only')]
+    items = [re.sub(r'; renews only if you order again$', '', i, flags=re.I) for i in items]
+    return ('<article class="pp-pack%s"><div class="pp-pack-label">%s%s</div><h3>%s</h3><p class="pp-pack-sum">%s</p>'
+            '<p class="pp-pack-price"><span class="cur">$</span>%d<span class="per">/ month</span></p>'
+            '<ul class="pp-list">%s</ul><a class="pp-btn%s" href="%s">Choose %s</a></article>') % (
+        ' is-featured' if featured else '', e(label), '<span class="pp-ribbon">Most complete</span>' if featured else '',
+        e(p['name'].replace(' (per month)', '')), e(p['summary']), p['price'], ''.join('<li>%s</li>' % e(i) for i in items),
+        ' pp-btn-gold' if featured else '', buy_url(p), e(p['name'].replace(' (per month)', '').replace('Done-for-you ', '')))
+def menu_row(p):
+    per = ' <small>/ month</small>' if '(per month)' in p['name'] else ''
+    return ('<li class="pp-item"><div class="pp-item-main"><a class="pp-item-name" href="services#%s">%s</a><span class="pp-item-sum">%s</span></div>'
+            '<span class="pp-dots" aria-hidden="true"></span><span class="pp-item-price">$%d%s</span><a class="pp-item-buy" href="%s" aria-label="Buy %s">Buy</a></li>') % (
+        p['slug'], e(p['name'].replace(' (per month)', '')), e(p['summary']), p['price'], per, buy_url(p), e(p['name']))
+menu = ''.join('<section class="pp-cat" id="menu-%s"><h3>%s</h3><ul class="pp-menu">%s</ul></section>' % (
+    slug, e(title), ''.join(menu_row(p) for p in products if p['cat'] == slug)) for slug, title in CATS)
+cons = BY['strategy-consultation']
+ICON = {
+ 'team': '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+ 'tag': '<path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><circle cx="7" cy="7" r="1.5"/>',
+ 'doc': '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h6"/>',
+ 'chart': '<path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/>',
+ 'lock': '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+ 'mail': '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 6-10 7L2 6"/>',
+ 'card': '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/>',
+ 'shield': '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>'}
+def ic(k): return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">%s</svg>' % ICON[k]
+PFAQ = [
+ ('Are these the full prices?', 'Yes. Each service has one fixed price, shown in US dollars. Nothing is added at checkout. Ad spend, hosting, domains and payment provider fees are paid separately where they apply, and we always say so on the service.'),
+ ('How do I pay?', 'Place your order from your SocialTush account and your invoice opens straight away. Pay securely with crypto or card. You receive a PDF receipt by email for every payment.'),
+ ('Why do I need an account with a confirmed email?', 'Your invoice, receipts, progress updates and finished files are delivered to your account and email address, so we only accept orders from confirmed email addresses.'),
+ ('Do monthly services renew automatically?', 'No. Monthly services cover one month of work and renew only when you order the next month yourself. There are no automatic charges.'),
+ ('What if I need something not listed?', 'Tell us about your project and we will send a custom quote before any work starts.'),
+]
+pricing_main = """<main id="main" class="pp">
+<section class="pp-hero"><div class="wrap">
+  <nav class="crumbs pp-crumbs" aria-label="Breadcrumb"><a href="./">Home</a> / Pricing</nav>
+  <p class="pp-eyebrow">Pricing</p>
+  <h1>Premium digital services, <em>honestly</em> priced.</h1>
+  <p class="pp-lead">Fixed prices, a dedicated team and no surprises. Choose a monthly package or pick exactly the service you need, starting from $%(min)d.</p>
+  <div class="pp-cta"><a class="pp-btn pp-btn-gold" href="#packages">View packages</a><a class="pp-btn pp-btn-line" href="#menu">Full service menu</a></div>
+  <ul class="pp-trust"><li>%(i_tag)s Fixed prices from $%(min)d</li><li>%(i_card)s Crypto or card</li><li>%(i_doc)s Invoice and receipt for every payment</li><li>%(i_chart)s Track progress in your dashboard</li></ul>
 </div></section>
-<section class="alt"><div class="wrap"><div class="contact-cta" style="max-width:820px;margin:0 auto">
-<h2>Need something bigger?</h2><p>For larger or ongoing projects that are not listed, tell us what you need and we will send a custom quote.</p>
-<div class="hero-ctas"><a class="btn btn-yellow" href="order">Request a custom quote</a><a class="btn btn-ghost" href="contact-us">Send us a message</a></div></div></div></section>
-</main>''' % '\n'.join(rows)
-patch(os.path.join(ROOT, 'pricing.html'), pricing_main, 'Pricing: Fixed-Price Services from $15 | SocialTush',
-      'SocialTush pricing: 25 fixed-price services from $15 to $220 for social media, branding, SEO, websites, email, ads and content. The price you see is the price you pay.',
-      [offer_catalog()])
+
+<section class="pp-sec" id="packages"><div class="wrap">
+  <div class="pp-head"><p class="pp-eyebrow dark">Monthly packages</p><h2>Ongoing growth, handled for you</h2><p>Hand your marketing to our team for a month at a time. No contracts and no automatic renewals.</p></div>
+  <div class="pp-packs">%(packs)s</div>
+  <p class="pp-fine">Ad spend is paid directly to Meta or Google. Each package covers one month of work and renews only if you order again.</p>
+  <div class="pp-reco"><div class="pp-reco-badge">Recommended first step</div><div class="pp-reco-body"><h3>Not sure where to start?</h3><p>Book a 30-minute strategy consultation. We review your social media, website or ads and send you a written action plan.</p></div><div class="pp-reco-price"><b>$%(cons_price)d</b><a class="pp-btn pp-btn-dark" href="%(cons_url)s">Book consultation</a></div></div>
+</div></section>
+
+<section class="pp-sec pp-menu-sec" id="menu"><div class="wrap">
+  <div class="pp-head"><p class="pp-eyebrow dark">Service menu</p><h2>Every service, one clear price</h2><p>Choose exactly what you need. Every price below is the full price you pay.</p></div>
+  <nav class="pp-tabs" aria-label="Service categories">%(tabs)s</nav>
+  <div class="pp-cats">%(menu)s</div>
+</div></section>
+
+<section class="pp-sec pp-incl"><div class="wrap">
+  <div class="pp-head"><p class="pp-eyebrow dark">With every order</p><h2>What you can count on</h2></div>
+  <div class="pp-incl-grid">
+    <div>%(i_team)s<h3>A dedicated team</h3><p>Designers, writers and marketers work on your order, and you can reach us through your dashboard or support.</p></div>
+    <div>%(i_tag)s<h3>One fixed price</h3><p>The price you see is the price you pay. Anything extra, like ad spend, is stated up front.</p></div>
+    <div>%(i_doc)s<h3>Proper paperwork</h3><p>Every order has an invoice, and every payment gets a numbered PDF receipt by email.</p></div>
+    <div>%(i_chart)s<h3>Progress you can see</h3><p>Follow your project, approve work and download files in your client dashboard.</p></div>
+  </div>
+</div></section>
+
+<section class="pp-sec"><div class="wrap"><div class="pp-safe">
+  <div class="pp-safe-main"><p class="pp-eyebrow dark">Pay with confidence</p><h2>Secure, transparent payments</h2>
+  <ul class="pp-safe-list"><li>%(i_lock)s<span><b>Secure checkout.</b> Pay by crypto or card through our payment partner. We never see or store your card details.</span></li>
+  <li>%(i_mail)s<span><b>Confirmed accounts only.</b> Orders come from accounts with a verified email address, so your invoices and files always reach you.</span></li>
+  <li>%(i_shield)s<span><b>Clear policies.</b> Read our <a href="refund-policy">refund policy</a> and <a href="terms-and-conditions">terms</a> before you order.</span></li></ul></div>
+  <div class="pp-safe-side"><h3>Talk to us first</h3><p>Questions about a service or a bigger project? We reply quickly.</p><a class="pp-btn pp-btn-dark" href="contact-us">Contact us</a><a class="pp-link" href="order">Request a custom quote &rarr;</a></div>
+</div></div></section>
+
+<section class="pp-sec pp-faq-sec"><div class="wrap">
+  <div class="pp-head"><p class="pp-eyebrow dark">Questions</p><h2>Pricing questions</h2></div>
+  <div class="faq pp-faq">%(faq)s</div>
+</div></section>
+
+<section class="pp-final"><div class="wrap"><h2>Ready when you are.</h2><p>Pick a package or a single service and our team gets started as soon as your payment is confirmed.</p>
+<div class="pp-cta"><a class="pp-btn pp-btn-gold" href="#packages">View packages</a><a class="pp-btn pp-btn-line" href="services">See what each service includes</a></div></div></section>
+</main>""" % dict(min=min(p['price'] for p in products), packs=''.join(pack(*x) for x in PACKS), cons_price=cons['price'], cons_url=buy_url(cons),
+    tabs=''.join('<a href="#menu-%s">%s</a>' % (s_, e(t)) for s_, t in CATS), menu=menu,
+    faq=''.join('<details><summary>%s</summary><p>%s</p></details>' % (e(q), e(a)) for q, a in PFAQ),
+    **{'i_' + k: ic(k) for k in ICON})
+patch(os.path.join(ROOT, 'pricing.html'), pricing_main, 'Pricing: Premium Digital Marketing Services from $%d | SocialTush' % min(p['price'] for p in products),
+      'Fixed-price social media, branding, SEO, website and ads services from $%d. Monthly packages or single services, paid securely by crypto or card with a receipt for every payment.' % min(p['price'] for p in products),
+      [offer_catalog()], PFAQ)
+ps = open(os.path.join(ROOT, 'pricing.html'), encoding='utf-8').read()
+if 'pricing-premium.css' not in ps:
+    ps = ps.replace('<link rel="stylesheet" href="assets/css/catalogue.css?v=1">', '<link rel="stylesheet" href="assets/css/catalogue.css?v=1">\n<link rel="stylesheet" href="assets/css/pricing-premium.css?v=1">', 1)
+if 'family=Fraunces' not in ps:
+    ps = ps.replace('family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap', 'family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;1,9..144,500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap', 1)
+open(os.path.join(ROOT, 'pricing.html'), 'w', encoding='utf-8').write(ps)
 print('built services.html and pricing.html from', len(products), 'products')

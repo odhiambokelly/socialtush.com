@@ -63,7 +63,9 @@ with sync_playwright() as p:
     pg.goto(SITE + '/portal/index.html', wait_until='domcontentloaded'); pg.wait_for_selector('#app:not([hidden])', timeout=8000); wait_idle(pg, 800)
     check('S2 after logging in the client lands on that product checkout ($35)', pg.evaluate('location.hash') == '#/buy/seo-health-audit' and has(pg, 'SEO health audit') and has(pg, '$35.00'))
     pg.goto(SITE + '/pricing.html', wait_until='domcontentloaded'); pg.wait_for_timeout(500)
-    check('S3 Pricing page: 25 rows with Buy now, no "$7"', pg.locator('table.pt tbody tr').count() == 25 and pg.locator('table.pt a:has-text("Buy now")').count() == 25 and '$7 ' not in pg.inner_text('main'))
+    check('S3 Pricing page: 25 menu items with Buy, 3 packages (Recommended in the middle), no "$7" or ranges', pg.locator('.pp-item').count() == 25 and pg.locator('.pp-item a.pp-item-buy[href*="#/buy/"]').count() == 25 and pg.locator('.pp-pack').count() == 3 and pg.locator('.pp-pack').nth(1).get_attribute('class').endswith('is-featured') and '$7 ' not in pg.inner_text('main') and '$220 –' not in pg.inner_text('main'))
+    hrefs = pg.eval_on_selector_all('.pp-pack a, .pp-reco a', 'els => els.map(e => e.getAttribute("href"))')
+    check('S3 package and consultation buttons open the right checkouts', hrefs == ['portal/index.html#/buy/social-management-lite', 'portal/index.html#/buy/growth-month', 'portal/index.html#/buy/seo-growth-month', 'portal/index.html#/buy/strategy-consultation'], hrefs)
     for page_ in ['index.html', 'login.html', 'order.html', 'team.html', 'refund-policy.html', 'terms-and-conditions.html']:
         pg.goto(SITE + '/' + page_, wait_until='domcontentloaded'); pg.wait_for_timeout(300)
         t = pg.inner_text('body')
