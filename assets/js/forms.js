@@ -36,7 +36,7 @@
       var v = (f.value || '').trim(), msg = '';
       if (f.required && !v) msg = f.dataset.required || 'This field is required.';
       else if (v && f.type === 'email' && !EMAIL_RE.test(v)) msg = 'Enter a valid email address, like name@example.com.';
-      else if (v && f.name === 'phone' && !/^[+\d][\d\s().-]{5,29}$/.test(v)) msg = 'Enter a valid phone number, e.g. +254 712 345 678.';
+      else if (v && f.name === 'phone' && !/^[+\d][\d\s().-]{5,29}$/.test(v)) msg = 'Enter a valid phone number with country code, e.g. +1 555 123 4567.';
       else if (v && f.minLength > 0 && v.length < f.minLength) msg = 'Please write at least ' + f.minLength + ' characters.';
       else if (v && f.type === 'date' && f.min && v < f.min) msg = 'Choose a date from ' + f.min + ' onwards.';
       else if (v && f.type === 'date' && f.max && v > f.max) msg = 'Choose a date before ' + f.max + '.';
@@ -76,6 +76,21 @@
     });
     var tz = form.querySelector('[name=timezone]');
     if (tz) { try { tz.value = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (x) {} }
+
+    // "Other" topic: a required box appears so we know what the message is about
+    if (svc && Array.prototype.some.call(svc.options, function (o) { return o.value === 'Other'; })) {
+      var box = document.createElement('div'); box.className = 'f-field f-other'; box.hidden = true;
+      box.innerHTML = '<label for="f-other-' + kind + '">What is it about?</label><input type="text" id="f-other-' + kind + '" name="detail:other" data-label="Other topic" maxlength="120" minlength="3" data-required="Tell us what your message is about." placeholder="For example: a partnership, a press enquiry, a custom project"><div class="f-err" aria-live="polite"></div>';
+      var anchor = svc.closest('.f-row') || svc.closest('.f-field');
+      anchor.parentNode.insertBefore(box, anchor.nextSibling);
+      var other = box.querySelector('input');
+      var sync = function () {
+        var on = svc.value === 'Other';
+        box.hidden = !on; box.style.display = on ? '' : 'none'; other.required = on; other.disabled = !on;
+        if (on) { setTimeout(function () { other.focus(); }, 0); } else { other.value = ''; setErr(other, ''); }
+      };
+      svc.addEventListener('change', sync); sync();
+    }
 
     form.querySelectorAll('input, select, textarea').forEach(function (f) {
       f.addEventListener('blur', function () { if (f.getAttribute('aria-invalid') === 'true' || f.value) check([f]); });

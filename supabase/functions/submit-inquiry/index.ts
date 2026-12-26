@@ -23,9 +23,15 @@ const ORIGINS = (Deno.env.get('ALLOWED_ORIGINS') ??
   .split(',').map((s) => s.trim()).filter(Boolean);
 
 const SERVICES = [
+  // current topics (contact and order forms)
+  'Social media', 'Design & branding', 'SEO & Google visibility', 'Websites & email', 'Content, ads & growth',
+  'An existing order or invoice', 'Partnership or affiliate program',
+  // older topics still used by the booking and affiliate forms
   'Social media marketing', 'Search engine optimization (SEO)', 'Backlink building', 'Live website',
   'Custom email address', 'Articles & content writing', 'Logo design', 'Social media ad consultation', 'Other',
 ];
+const OTHER_LABEL = 'Other topic';
+const DAY = 864e5;
 const KINDS = ['contact', 'order', 'booking', 'affiliate'] as const;
 type Kind = typeof KINDS[number];
 const LABEL: Record<Kind, string> = { contact: 'Message', order: 'Order request', booking: 'Consultation booking', affiliate: 'Affiliate application' };
@@ -84,8 +90,8 @@ function layout(title: string, inner: string) {
 <tr><td style="padding:32px 34px;">${inner}</td></tr>
 <tr><td style="padding:24px 34px;background:#f6faf8;border-top:1px solid #e2ebe8;font-size:14px;line-height:1.6;color:#3d4b4a;">
 <strong style="color:#14201f;">What SocialTush offers</strong><br>
-Social media marketing &middot; SEO &middot; Backlink building &middot; Live websites &middot; Custom email addresses &middot; Articles &amp; content &middot; Logo design &middot; Ad consultations<br>
-Custom pricing from <strong>$7</strong> to $5,000, quoted upfront with no hidden fees.<br>
+Social media &middot; Design &amp; branding &middot; SEO &amp; Google visibility &middot; Websites &amp; email &middot; Content, ads &amp; growth<br>
+25 fixed-price services from <strong>$15</strong>, paid securely by card or crypto.<br>
 <a href="${SITE}/services" style="color:#0b7f7c;font-weight:bold;text-decoration:none;">Services</a> &middot;
 <a href="${SITE}/pricing" style="color:#0b7f7c;font-weight:bold;text-decoration:none;">Pricing</a> &middot;
 <a href="${SITE}/schedule-booking" style="color:#0b7f7c;font-weight:bold;text-decoration:none;">Book a consultation</a></td></tr>
@@ -145,15 +151,44 @@ Deno.serve(async (req) => {
     if (!/^\d{2}:\d{2}$/.test(bookingTime)) errors.push('Choose a time.');
   }
   if (kind === 'affiliate' && !service) errors.push('Choose your area of specialisation.');
+  if (service === 'Other' && (details[OTHER_LABEL] ?? '').length < 3) errors.push('Tell us what your message is about.');
+  // spam signals: links, markup and links in the name
+  const links = (message.match(/https?:\/\/|www\./gi) ?? []).length;
+  if (links > 3) errors.push('Please include no more than 3 links in your message.');
+  if (/<\s*a\s|<\/?(script|iframe|img)\b|\[url[=\]]/i.test(message)) errors.push('Please write your message as plain text, without HTML or link codes.');
+  if (/https?:|www\.|<|>/i.test(name)) errors.push('Enter your name without links or symbols.');
   if (errors.length) return json({ error: errors.join(' ') }, 400, origin);
 
-  // rate limit: 5 submissions per 10 minutes per visitor
+  // the email address must belong to a real domain that can receive mail
+  const domain = email.split('@')[1];
+  try {
+    const lookup = async (type: string) => (await (await fetch(`https://dns.google/resolve?name=${encodeURIComponent(domain)}&type=${type}`, { signal: AbortSignal.timeout(4000) })).json());
+    const mx = await lookup('MX');
+    const hasMx = (mx.Answer ?? []).some((a: { type: number }) => a.type === 15);
+    if (mx.Status === 3) return json({ error: 'The email domain ' + domain + ' does not exist. Please check your email address.' }, 400, origin);
+    if (!hasMx && !((await lookup('A')).Answer ?? []).length) return json({ error: 'The email address ' + email + ' cannot receive mail. Please check it.' }, 400, origin);
+  } catch { /* DNS lookup unavailable: do not block real customers */ }
+
+  // abuse limits: per visitor (5 per 10 minutes, 20 per day), per email address (3 per hour, so nobody can flood
+  // someone's inbox with our confirmations), the same message only once a day, and a site-wide flood brake
+  const since = (ms: number) => new Date(Date.now() - ms).toISOString();
+  const countWhere = async (col: string, val: string, ms: number) => {
+    const { count } = await admin.from('inquiries').select('id', { count: 'exact', head: true }).eq(col, val).gte('created_at', since(ms));
+    return count ?? 0;
+  };
   const ip = (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim();
   const ipHash = ip ? (await sha256('socialtush:' + ip)).slice(0, 32) : null;
-  if (ipHash) {
-    const { count } = await admin.from('inquiries').select('id', { count: 'exact', head: true })
-      .eq('ip_hash', ipHash).gte('created_at', new Date(Date.now() - 10 * 60e3).toISOString());
-    if ((count ?? 0) >= 5) return json({ error: 'Too many requests. Please try again in a few minutes.' }, 429, origin);
+  if (ipHash && ((await countWhere('ip_hash', ipHash, 10 * 60e3)) >= 5 || (await countWhere('ip_hash', ipHash, DAY)) >= 20)) {
+    return json({ error: 'Too many requests. Please try again later or email ' + SUPPORT + '.' }, 429, origin);
+  }
+  if ((await countWhere('email', email, 3600e3)) >= 3) return json({ error: 'We already received several messages from this email address in the last hour. We will reply soon.' }, 429, origin);
+  if (message) {
+    const { data: dup } = await admin.from('inquiries').select('ref').eq('email', email).eq('kind', kind).eq('message', message).gte('created_at', since(DAY)).limit(1).maybeSingle();
+    if (dup) return json({ error: 'We already received this message (reference ' + dup.ref + '). We will reply to ' + email + '.' }, 409, origin);
+  }
+  {
+    const { count } = await admin.from('inquiries').select('id', { count: 'exact', head: true }).gte('created_at', since(10 * 60e3));
+    if ((count ?? 0) >= 60) return json({ error: 'We are receiving a lot of messages right now. Please try again in a few minutes or email ' + SUPPORT + '.' }, 503, origin);
   }
 
   // link to the customer's account when they are logged in
@@ -224,7 +259,7 @@ Deno.serve(async (req) => {
 
   const first = name.split(' ')[0];
   const nextSteps: Record<Kind, string> = {
-    contact: 'We have received your message and will reply to this email address as soon as possible.',
+    contact: 'Thank you for contacting SocialTush. Your message has reached our team, and the SocialTush team aims to reply to you within 10 minutes. A copy of your message is below.',
     order: 'We will review your request and email you a clear, final quote before any work begins. No payment is taken until you approve the price.',
     booking: 'Your consultation is reserved. Complete the payment to confirm it; we will then email you to confirm the time, or suggest the nearest available slot.',
     affiliate: 'We will review your application and get back to you with the next steps for joining the SocialTush affiliate program.',
