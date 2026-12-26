@@ -114,3 +114,10 @@ input[type=file].input { padding: 8px; }
 .sp-barrow .b i { display: block; height: 100%; border-radius: 6px; }
 .sp-barrow .n { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
 .sp-switchrow { display: inline-flex; gap: 8px; align-items: center; font-weight: 600; padding-top: 24px; }
+
+/* fixed-price checkout */
+.buy-head { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+.buy-price { text-align: right; } .buy-price b { display: block; font-size: 2rem; line-height: 1.1; color: var(--a-ink); } .buy-price small { color: var(--a-muted); }
+.svc ul.ticks, .panel ul.ticks { list-style: none; padding: 0; margin: .5rem 0 0; display: grid; gap: 4px; }
+.svc ul.ticks li, .panel ul.ticks li { padding-left: 22px; position: relative; font-size: .9rem; }
+.svc ul.ticks li::before, .panel ul.ticks li::before { content: '✓'; position: absolute; left: 2px; color: #137a46; font-weight: 800; }

@@ -551,7 +551,8 @@ Deno.serve(async (req) => {
 
     switch (action) {
       // ============================================== client
-      case 'whoami': out = { id: me, email: myEmail, status: prof?.status ?? null, role }; break;
+      case 'whoami': out = { id: me, email: myEmail, email_confirmed: Boolean(u.user.email_confirmed_at), status: prof?.status ?? null, role }; break;
+      case 'buy': out = await rpc('st_portal_buy', { ...C, p_service: uuid(b.service_id), p_data: { notes: str(b.notes, 3000), website_url: str(b.website_url, 300) }, p_ip: ip, p_ua: ua }); break;
       case 'overview': out = await rpc('st_portal_overview', C); break;
       case 'services': out = await rpc('st_portal_services', { p_admin: false }); break;
       case 'request.create': out = await rpc('st_portal_request_create', { ...C, p_data: b.data ?? {}, p_ip: ip, p_ua: ua }); break;

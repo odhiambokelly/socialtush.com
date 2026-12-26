@@ -142,14 +142,56 @@
         body.appendChild(h('div', { style: 'margin-bottom:16px' }, U.tabs([['', 'All']].concat(r.categories.map(function (c) { return [c.id, c.name]; })), cat, function (k) { cat = k; run(); })));
         var list = r.services.filter(function (s2) { return !cat || s2.category_id === cat; });
         body.appendChild(list.length ? h('div', { class: 'svc-grid' }, list.map(function (s2) {
-          var book = s2.slug === 'social-media-ad-consultation';
-          return h('div', { class: 'svc' }, h('span', { class: 'cat', text: s2.category }), h('h3', { text: s2.name }), h('p', { text: s2.summary || '' }),
-            s2.description ? h('details', null, h('summary', { text: 'More details' }), h('p', { class: 'pre', text: s2.description })) : null,
-            h('div', { class: 'svc-f' }, h('span', { class: 'price', text: priceText(s2) }), s2.delivery_days ? h('small', { class: 'muted', text: 'about ' + s2.delivery_days + ' day' + (s2.delivery_days > 1 ? 's' : '') }) : null),
-            book ? h('a', { class: 'btn primary', href: '/schedule-booking#service=social-media-ad-consultation', text: 'Book & pay ' + priceText(s2) })
+          var fixed = s2.price_type === 'fixed' && Number(s2.price) > 0;
+          return h('div', { class: 'svc', 'data-slug': s2.slug }, h('span', { class: 'cat', text: s2.category }), h('h3', { text: s2.name }), h('p', { text: s2.summary || '' }),
+            s2.description ? h('details', null, h('summary', { text: 'What you get' }), h('ul', { class: 'ticks' }, s2.description.split(/\n+/).filter(Boolean).map(function (l) { return h('li', { text: l }); }))) : null,
+            h('div', { class: 'svc-f' }, h('span', { class: 'price', text: priceText(s2) })),
+            fixed ? h('a', { class: 'btn primary', href: '#/buy/' + s2.slug, text: 'Buy now – ' + priceText(s2) })
               : h('a', { class: 'btn primary', href: '#/request/' + s2.id, text: 'Request this service' }));
         })) : h('div', { class: 'empty' }, h('b', { text: 'No services in this category yet' })));
-        body.appendChild(h('div', { class: 'alert', style: 'margin-top:16px' }, 'Need something not listed? ', h('a', { href: '#/request/other', text: 'Describe what you need' }), ' and we will quote it.'));
+        body.appendChild(h('div', { class: 'alert', style: 'margin-top:16px' }, 'Every price above is the full price you pay. Need something bigger or not listed? ', h('a', { href: '#/request/other', text: 'Describe what you need' }), ' and we will quote it.'));
+      });
+    });
+  };
+  // ---------------------------------------------------------------- Buy now (fixed-price products)
+  routes.buy = function (slug) {
+    setHeader('Checkout', 'Fixed price, nothing added at checkout', [back('#/services', 'Services')]);
+    page(function (body) {
+      return loadServices().then(function (r) {
+        clear(body);
+        var s2 = r.services.filter(function (x) { return x.slug === slug || x.id === slug; })[0];
+        if (!s2) { body.appendChild(h('div', { class: 'empty' }, h('b', { text: 'This product is no longer available' }), h('p', null, h('a', { href: '#/services', text: 'See all services' })))); return; }
+        if (!(s2.price_type === 'fixed' && Number(s2.price) > 0)) { location.hash = '#/request/' + s2.id; return; }
+        var confirmed = !ME || ME.email_confirmed !== false;
+        var notes = area({ maxlength: 3000, placeholder: 'Your business name, goals, colours you like, links to your pages, a good time for a call…', style: 'min-height:110px' });
+        var site = inp({ type: 'url', maxlength: 300, placeholder: 'https://yourbusiness.com (optional)' });
+        var err = h('div', { class: 'err', role: 'alert' });
+        var btn = h('button', { class: 'btn primary', type: 'submit', disabled: !confirmed }, 'Place order – ' + money(s2.price));
+        var emailBox = confirmed ? null : h('div', { class: 'alert red', style: 'margin-bottom:14px', 'data-email-unconfirmed': '' },
+          h('b', { text: 'Confirm your email address to buy. ' }), 'We sent a confirmation link to ' + (ME && ME.email || 'your email') + ' when you signed up. Open it, then come back to this page. ',
+          h('button', { class: 'btn sm', type: 'button', text: 'Resend confirmation email', onclick: function () {
+            var b2 = this; b2.disabled = true;
+            sb.auth.resend({ type: 'signup', email: ME.email }).then(function (x) { if (x.error) throw x.error; toast('Confirmation email sent to ' + ME.email + '.'); }).catch(function (e2) { b2.disabled = false; toast(e2.message || 'Could not send the email. Try again in a minute.', true); });
+          } }));
+        var form = h('form', { class: 'panel', novalidate: true }, h('div', { class: 'panel-b' },
+          emailBox,
+          h('div', { class: 'buy-head' }, h('div', null, h('span', { class: 'cat', text: s2.category }), h('h2', { style: 'margin:.2rem 0 .3rem', text: s2.name }), h('p', { class: 'muted', style: 'margin:0', text: s2.summary || '' })),
+            h('div', { class: 'buy-price' }, h('b', { text: money(s2.price) }), h('small', { text: 'Full price, USD' }))),
+          s2.description ? h('div', { style: 'margin:14px 0' }, h('b', { text: 'What you get' }), h('ul', { class: 'ticks' }, s2.description.split(/\n+/).filter(Boolean).map(function (l) { return h('li', { text: l }); }))) : null,
+          field('Anything we should know? (optional)', notes, 'Helps our team start straight after payment.'), field('Your website or page (optional)', site),
+          h('p', { class: 'muted small', text: 'After you place the order, your invoice opens. Pay with crypto or card; work starts as soon as the payment is confirmed. You get a receipt by email.' }),
+          err, h('div', { class: 'btns' }, btn)));
+        form.addEventListener('submit', function (e) {
+          e.preventDefault(); err.textContent = '';
+          if (!confirmed) { err.textContent = 'Please confirm your email address first.'; return; }
+          if (site.value && !/^https?:\/\//i.test(site.value.trim())) { err.textContent = 'The website must start with http:// or https://'; return site.focus(); }
+          btn.disabled = true; btn.textContent = 'Placing order…';
+          api('buy', { service_id: s2.id, notes: notes.value.trim(), website_url: site.value.trim() }).then(function (o) {
+            toast(o.existing ? 'You already have an unpaid order for this. Opening its invoice.' : 'Order placed. Invoice ' + o.invoice_number + ' is ready to pay.');
+            refreshCounts(); location.hash = '#/invoices/' + o.invoice_id;
+          }).catch(function (e2) { err.textContent = e2.message; btn.disabled = false; btn.textContent = 'Place order – ' + money(s2.price); });
+        });
+        body.appendChild(form);
       });
     });
   };
@@ -159,7 +201,7 @@
       return loadServices().then(function (r) {
         clear(body);
         var f = {
-          service: sel([['', 'Choose a service…']].concat(r.services.filter(function (s2) { return s2.slug !== 'social-media-ad-consultation'; }).map(function (s2) { return [s2.id, s2.category + ' — ' + s2.name]; })).concat([['other', 'Something else']]), serviceId || ''),
+          service: sel([['', 'Choose a service…']].concat(r.services.map(function (s2) { return [s2.id, s2.category + ' — ' + s2.name]; })).concat([['other', 'Something else']]), serviceId || ''),
           other: inp({ maxlength: 100, placeholder: 'e.g. YouTube channel setup' }),
           requirements: area({ maxlength: 5000, required: true, placeholder: 'Your goals, what you want delivered, quantities (e.g. number of articles or pages), anything we should know…', style: 'min-height:140px' }),
           website: inp({ type: 'url', maxlength: 300, placeholder: 'https://yourbusiness.com' }), social: area({ maxlength: 1500, placeholder: 'One link per line, e.g. https://facebook.com/yourpage', style: 'min-height:70px' }),
@@ -720,6 +762,12 @@
     if (!code || !/^[A-Z0-9]{6,12}$/i.test(code)) return;
     api('referral.attach', { code: code }).then(function () { try { localStorage.removeItem('st-ref'); } catch (e) {} }, function () {});
   }
+  // "Buy now" from the public pages: remember the product while the visitor logs in or signs up
+  try { if (/^#\/buy\/[a-z0-9-]{2,80}$/.test(location.hash)) localStorage.setItem('st-buy-next', location.hash); } catch (e) {}
+  function resumeBuy() {
+    var nx = null; try { nx = localStorage.getItem('st-buy-next'); localStorage.removeItem('st-buy-next'); } catch (e) {}
+    if (nx && /^#\/buy\/[a-z0-9-]{2,80}$/.test(nx) && (!location.hash || location.hash === '#/' || location.hash === '#')) location.hash = nx;
+  }
   sb.auth.getSession().then(function (r) {
     if (!r.data.session) return gate('Log in to your dashboard', 'Sign in to manage your requests, projects, invoices and support tickets.', [h('a', { class: 'btn primary', href: '/login?next=portal/index.html', text: 'Log in' }), h('a', { class: 'btn', href: '/signup', text: 'Create an account' })]);
     return api('whoami').then(function (me) {
@@ -727,7 +775,7 @@
       if (me.status !== 'active') return gate('Account ' + (me.status || 'unavailable'), me.status === 'suspended' ? 'Your account is suspended. Contact support@socialtush.com for help.' : 'Your account is not active.', [h('a', { class: 'btn', href: 'mailto:support@socialtush.com', text: 'Email support' })]);
       U.$('#who').textContent = me.email; if (me.role) U.$('#admin-link').hidden = false;
       U.$('#gate').hidden = true; U.$('#app').hidden = false;
-      attachReferral(); refreshCounts();
+      attachReferral(); refreshCounts(); resumeBuy();
       window.addEventListener('hashchange', go); go();
     }, function (e) {
       if (e.status === 401) gate('Session expired', 'Please log in again.', [h('a', { class: 'btn primary', href: '/login?next=portal/index.html', text: 'Log in' })]);
