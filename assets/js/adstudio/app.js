@@ -398,7 +398,7 @@
     var st = $('cr-cut-status'); st.textContent = 'Removing the background on your device (the first time downloads a 91 MB model)…';
     var src = CR.prod, max = 2048, r = Math.min(1, max / Math.max(src.width, src.height)), w = Math.round(src.width * r), h = Math.round(src.height * r);
     var c = new OffscreenCanvas(w, h), x = c.getContext('2d'); x.drawImage(src, 0, 0, w, h);
-    if (!bgw) bgw = new Worker('/assets/js/bgremove-worker.js?v=1');
+    if (!bgw) bgw = E.makeWorker('/assets/js/bgremove-worker.js?v=2', false);
     var forImg = src;
     bgw.onmessage = function (e) {
       var m = e.data; if (CR.prod !== forImg) return;
@@ -425,7 +425,7 @@
   }
   $('cr-ai-go').addEventListener('click', function () {
     var st = $('cr-ai-status'), b = this; b.disabled = true; st.textContent = 'Starting the image model…'; var t0 = performance.now();
-    if (!sdw) sdw = new Worker('/assets/js/adstudio/sdturbo-worker.js?v=1');
+    if (!sdw) sdw = E.makeWorker('/assets/js/adstudio/sdturbo-worker.js?v=2', false);
     sdw.onmessage = function (e) { var m = e.data; if (m.type === 'progress') st.textContent = m.text; else if (m.type === 'error') { st.textContent = 'Image generation failed: ' + m.message; b.disabled = false; E.track('image', false, performance.now() - t0, m.message); } else if (m.type === 'done') { createImageBitmap(new ImageData(new Uint8ClampedArray(m.rgba), m.width, m.height)).then(function (bmp) { CR.aiImg = bmp; draw(); st.textContent = 'Generated in ' + Math.round((performance.now() - t0) / 1000) + ' s by SD-Turbo on your graphics card.'; b.disabled = false; E.track('image', true, performance.now() - t0); }); } };
     import('/assets/vendor/transformers-3.7.2/transformers.min.js').then(function (T) { return T.AutoTokenizer.from_pretrained('Xenova/clip-vit-base-patch16'); }).then(function (tok) {
       tok.pad_token_id = 0;

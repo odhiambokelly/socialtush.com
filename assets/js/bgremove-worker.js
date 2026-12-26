@@ -2,7 +2,8 @@
  * Runs IS-Net (isnet-general-use, Apache-2.0) with ONNX Runtime Web on the visitor's device.
  * Returns an alpha mask at the original resolution. The image never leaves the browser. */
 'use strict';
-var ORT_DIR = '../vendor/ort-1.20.1/';
+var BASE = self.ST_WORKER_BASE || self.location.href; // set when started from a blob bootstrap (cross-origin isolated pages)
+var ORT_DIR = new URL('../vendor/ort-1.20.1/', BASE).href;
 var MODEL_PARTS = ['../models/isnet/isnet-general-use-fp16w.onnx.part1', '../models/isnet/isnet-general-use-fp16w.onnx.part2'];
 var MODEL_BYTES = 90643730, MODEL_SHA256 = '539c3378eed76ddcbbe24295767869383291b09a39007046462a62445c56c1ef', CACHE = 'st-models-isnet-v1';
 var SIZE = 1024, MEAN = [0.485, 0.456, 0.406], STD = [1, 1, 1];
@@ -24,7 +25,7 @@ async function fetchModel() {
   try { cache = await caches.open(CACHE); var hit = await cache.match('model'); if (hit) { var b = await hit.arrayBuffer(); if (b.byteLength === MODEL_BYTES) return b; } } catch (e) { cache = null; }
   var out = new Uint8Array(MODEL_BYTES), off = 0;
   for (var i = 0; i < MODEL_PARTS.length; i++) {
-    var res = await fetch(new URL(MODEL_PARTS[i], self.location.href).href);
+    var res = await fetch(new URL(MODEL_PARTS[i], BASE).href);
     if (!res.ok) throw new Error('model download failed (HTTP ' + res.status + ')');
     var reader = res.body.getReader();
     while (true) {
@@ -44,7 +45,7 @@ async function load() {
   if (sess) return sess;
   var gpu = await realGpu();
   importScripts(ORT_DIR + (gpu ? 'ort.webgpu.min.js' : 'ort.wasm.min.js'));
-  ort.env.wasm.wasmPaths = new URL(ORT_DIR, self.location.href).href; ort.env.wasm.numThreads = 1;
+  ort.env.wasm.wasmPaths = ORT_DIR; ort.env.wasm.numThreads = 1;
   backend = gpu ? 'webgpu' : 'wasm';
   var buf = await fetchModel();
   post('status', { text: 'Starting the AI model on your ' + (gpu ? 'GPU' : 'CPU') + '…', progress: 0.65 });

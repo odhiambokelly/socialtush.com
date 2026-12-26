@@ -2,7 +2,7 @@
  * Model: stabilityai/sd-turbo (Stability AI Community licence) exported to ONNX for ONNX Runtime Web
  * (schmuell/sd-turbo-ort-web). One denoising step at 512 x 512. Runs only on a real GPU; the page never offers it
  * otherwise. The prompt is tokenised on the page with the CLIP tokenizer and sent here as token ids. */
-var ORT_DIR = '/assets/vendor/ort-1.20.1/';
+var ORT_DIR = new URL('/assets/vendor/ort-1.20.1/', self.ST_WORKER_BASE || self.location.href).href;
 var BASE = 'https://huggingface.co/schmuell/sd-turbo-ort-web/resolve/main/';
 var CACHE = 'st-models-sdturbo-v1';
 var FILES = { text_encoder: 'text_encoder/model.onnx', unet: 'unet/model.onnx', vae_decoder: 'vae_decoder/model.onnx' };

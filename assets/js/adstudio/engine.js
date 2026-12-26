@@ -36,6 +36,17 @@
     r.ok = true; return r;
   }
 
+  /** Start a worker. On cross-origin isolated pages Chrome refuses worker scripts loaded straight from GitHub Pages
+   * (they lack COEP headers), so a tiny same-origin blob bootstraps the real script by absolute URL. */
+  function makeWorker(path, isModule) {
+    var abs = new URL(path, location.href).href;
+    if (!root.crossOriginIsolated) return new Worker(abs, isModule ? { type: 'module' } : undefined);
+    var code = isModule ? 'import ' + JSON.stringify(abs) + ';' : 'self.ST_WORKER_BASE = ' + JSON.stringify(abs) + '; importScripts(' + JSON.stringify(abs) + ');';
+    var url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+    var w = new Worker(url, isModule ? { type: 'module' } : undefined); setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+    return w;
+  }
+
   // ---------------------------------------------------------------- browser provider
   function BrowserProvider(model, device) {
     this.id = 'browser'; this.model = model; this.device = device; this.label = model.label + (device === 'webgpu' ? ' on your graphics card' : ' on your processor');
@@ -43,7 +54,7 @@
   }
   BrowserProvider.prototype._spawn = function () {
     var self = this;
-    this.worker = new Worker('/assets/js/adstudio/llm-worker.js?v=1', { type: 'module' });
+    this.worker = makeWorker('/assets/js/adstudio/llm-worker.js?v=2', true);
     this.worker.onmessage = function (e) {
       var m = e.data;
       if (m.type === 'progress') { if (self.onProgress) self.onProgress(m); return; }
@@ -56,7 +67,7 @@
       else if (m.type === 'error') { delete self.pending[m.id]; p.rej(new Error(m.message)); }
     };
     this.worker.onerror = function (e) {
-      self.dead = 'The AI model stopped unexpectedly' + (e && e.message ? ' (' + e.message + ')' : '') + '. This usually means the device ran out of memory.';
+      self.dead = self.loaded ? 'The AI model stopped unexpectedly' + (e && e.message ? ' (' + e.message + ')' : '') + '. This usually means the device ran out of memory.' : 'The AI engine could not start' + (e && e.message ? ': ' + e.message : '') + '. If this keeps happening, try another browser such as the latest Chrome or Edge.';
       if (self._loadRej) self._loadRej(new Error(self.dead));
       Object.keys(self.pending).forEach(function (k) { self.pending[k].rej(new Error(self.dead)); }); self.pending = {};
       self.loaded = false; self.loadPromise = null;
@@ -127,5 +138,5 @@
     return j;
   }
 
-  root.STAdEngine = { Engine: Engine, checkDevice: checkDevice, realGpu: realGpu, track: track, api: api, FN: FN };
+  root.STAdEngine = { makeWorker: makeWorker, Engine: Engine, checkDevice: checkDevice, realGpu: realGpu, track: track, api: api, FN: FN };
 })(typeof self !== 'undefined' ? self : this);
