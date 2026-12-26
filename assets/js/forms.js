@@ -46,8 +46,28 @@
     return bad;
   }
 
+  // Cloudflare Turnstile: proves a real person is sending (checked again on the server)
+  var TS_SITEKEY = '0x4AAAAAAHCtabs9vqFXR7Vf';
+  var tsQueue = [];
+  window.stTurnstileReady = function () { tsQueue.splice(0).forEach(function (fn) { fn(); }); };
+  function loadTurnstile(cb) {
+    if (window.turnstile) return cb();
+    tsQueue.push(cb);
+    if (!document.getElementById('cf-turnstile-js')) {
+      var sc = document.createElement('script'); sc.id = 'cf-turnstile-js'; sc.async = true; sc.defer = true;
+      sc.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?onload=stTurnstileReady&render=explicit';
+      document.head.appendChild(sc);
+    }
+  }
+
   function init(form) {
     var kind = form.getAttribute('data-inquiry');
+    var tsBox = document.createElement('div'); tsBox.className = 'f-turnstile'; tsBox.style.margin = '4px 0 14px'; tsBox.style.minHeight = '65px';
+    var submitBtn = form.querySelector('button[type=submit]'); submitBtn.parentNode.insertBefore(tsBox, submitBtn);
+    var tsId = null;
+    loadTurnstile(function () { tsId = window.turnstile.render(tsBox, { sitekey: TS_SITEKEY, action: kind, theme: 'light', size: 'flexible' }); });
+    form._tsToken = function () { try { return tsId !== null ? window.turnstile.getResponse(tsId) || '' : ''; } catch (x) { return ''; } };
+    form._tsReset = function () { try { if (tsId !== null) window.turnstile.reset(tsId); } catch (x) {} };
     var started = Date.now();
     var status = form.querySelector('.f-status');
     var btn = form.querySelector('button[type=submit]');
@@ -104,9 +124,11 @@
       if (form.website && form.website.value) return;
       if (Date.now() - started < 3000) { status.className = 'f-status bad'; status.textContent = 'Please take a moment to check your details, then send again.'; return; }
 
-      var data = { kind: kind, started_at: started, website: '', details: {} };
+      var token = form._tsToken ? form._tsToken() : '';
+      if (window.turnstile && !token) { status.className = 'f-status bad'; status.textContent = 'Please complete the security check above the button, then send again.'; return; }
+      var data = { kind: kind, started_at: started, website: '', details: {}, turnstile_token: token };
       new FormData(form).forEach(function (v, k) {
-        if (k === 'website') return;
+        if (k === 'website' || k === 'cf-turnstile-response') return;
         if (k.indexOf('detail:') === 0) data.details[form.querySelector('[name="' + k + '"]').getAttribute('data-label') || k.slice(7)] = String(v).trim();
         else data[k] = String(v).trim();
       });
@@ -153,6 +175,7 @@
         if (res.status === 404) { fallback('The form service is not set up yet.'); return; }
         status.className = 'f-status bad';
         status.textContent = res.body.error || res.body.message || 'Something went wrong. Please try again.';
+        if (form._tsReset) form._tsReset();
       }).catch(function () {
         btn.disabled = false; btn.textContent = label;
         fallback('We could not reach our server.');

@@ -8,6 +8,7 @@
 //   SUPPORT_EMAIL    optional  default support@socialtush.com
 //   FROM_EMAIL       optional  default noreply@socialtush.com (must be on your verified HTsend domain)
 //   ALLOWED_ORIGINS  optional  comma-separated list; defaults below
+//   TURNSTILE_SECRET_KEY optional  Cloudflare Turnstile secret; when set, every form must pass the Turnstile check
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided automatically by Supabase.
 
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
@@ -16,6 +17,7 @@ const SUPPORT = Deno.env.get('SUPPORT_EMAIL') ?? 'support@socialtush.com';
 const FROM = Deno.env.get('FROM_EMAIL') ?? 'noreply@socialtush.com';
 const HTSEND_KEY = Deno.env.get('HTSEND_API_KEY') ?? '';
 const JI_KEY = Deno.env.get('JAMESINVOICING_API_KEY') ?? '';
+const TURNSTILE_SECRET = Deno.env.get('TURNSTILE_SECRET_KEY') ?? '';   // Cloudflare Turnstile (widget "SocialTush forms")
 const SITE = 'https://socialtush.com';
 const LOGO = 'https://socialtush.com/assets/images/400_640c7883f383c.png';
 const ORIGINS = (Deno.env.get('ALLOWED_ORIGINS') ??
@@ -120,6 +122,20 @@ Deno.serve(async (req) => {
   // bot checks: hidden field must be empty and the form must have been open for 3+ seconds
   const started = Number(b.started_at);
   if (str(b.website, 200) || !started || Date.now() - started < 3000) return json({ error: 'Please wait a moment and try again.' }, 400, origin);
+
+  // Cloudflare Turnstile: required as soon as the TURNSTILE_SECRET_KEY secret is set
+  if (TURNSTILE_SECRET) {
+    const token = str(b.turnstile_token, 2048);
+    if (!token) return json({ error: 'Please complete the security check, then send again.' }, 400, origin);
+    const ipT = (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim();
+    const form = new FormData(); form.append('secret', TURNSTILE_SECRET); form.append('response', token); if (ipT) form.append('remoteip', ipT);
+    const v = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: form }).then((r) => r.json()).catch(() => null);
+    if (!v || !v.success) {
+      console.error('turnstile failed', v ? JSON.stringify(v['error-codes'] ?? []) : 'no answer');
+      return json({ error: 'The security check failed or expired. Please try it again.' }, 400, origin);
+    }
+    if (v.hostname && !/(^|\.)socialtush\.com$|^localhost$/.test(v.hostname)) return json({ error: 'This form can only be sent from socialtush.com.' }, 403, origin);
+  }
 
   const kind = str(b.kind, 20) as Kind;
   if (!KINDS.includes(kind)) return json({ error: 'Unknown form.' }, 400, origin);
