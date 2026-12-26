@@ -31,12 +31,12 @@ Deno.test('URL validation rejects dangerous addresses', () => {
 Deno.test('HTML extraction is text-only and finds the parts', () => {
   const html = `<html lang="en"><head><title>Mama Njeri Bakery | Fresh Sourdough</title><meta name="description" content="Fresh sourdough &amp; pastries in Westlands."><script>alert('x')</script><style>p{}</style></head>
   <body><h1>Fresh sourdough every morning</h1><h2>Delivered in Westlands</h2><p>Our sourdough is baked daily with flour, water and salt, and delivered across Westlands every morning.</p>
-  <a href="/order">Order now</a><button>Chat on WhatsApp</button><a href="/about">About us</a><p>One loaf costs KES 350 and a box of pastries KSh 600.</p><!-- <h1>hidden</h1> --></body></html>`;
+  <a href="/order">Order now &rarr;</a><span>&unknownentity;</span><button>Chat on WhatsApp</button><a href="/about">About us</a><p>One loaf costs KES 350 and a box of pastries KSh 600.</p><!-- <h1>hidden</h1> --></body></html>`;
   const d = M.extract(html, 'https://example.co.ke/');
   if (d.title !== 'Mama Njeri Bakery | Fresh Sourdough') throw new Error('title ' + d.title);
   if (d.description !== 'Fresh sourdough & pastries in Westlands.') throw new Error('description');
   if (d.headings.join('|') !== 'Fresh sourdough every morning|Delivered in Westlands') throw new Error('headings ' + d.headings);
-  if (!d.ctas.includes('Order now') || !d.ctas.includes('Chat on WhatsApp') || d.ctas.includes('About us')) throw new Error('ctas ' + d.ctas);
+  if (!d.ctas.includes('Order now \u2192') || !d.ctas.includes('Chat on WhatsApp') || d.ctas.includes('About us')) throw new Error('ctas ' + d.ctas);
   if (!d.prices.includes('KES 350') || !d.prices.includes('KSh 600')) throw new Error('prices ' + d.prices);
   if (JSON.stringify(d).includes('alert') || JSON.stringify(d).includes('hidden')) throw new Error('script/comment leaked');
   if (d.language !== 'en') throw new Error('lang');
