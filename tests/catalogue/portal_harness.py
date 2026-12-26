@@ -27,6 +27,10 @@ def parse_multipart(req):
 def portal_route(route):
     r = route.request
     if r.method == 'OPTIONS': return route.fulfill(status=200, headers={'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*'})
+    if r.method == 'POST' and (r.post_data or '').find('"checkout.') >= 0:
+        b = json.loads(r.post_data); calls.append(b)
+        try: out = bridge.public(b); return route.fulfill(status=200, headers={'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json'}, body=json.dumps(out, default=str))
+        except bridge.E as e: return route.fulfill(status=e.status, headers={'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json'}, body=json.dumps({'error': e.msg}))
     me = (r.headers.get('authorization') or '').split('.')[1]
     try:
         if (r.headers.get('content-type') or '').startswith('multipart/form-data'):

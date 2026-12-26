@@ -14,6 +14,11 @@ update public.services set status = 'archived', updated_at = now()
 where slug in ('social-media-ad-consultation', 'social-media-marketing', 'seo', 'backlink-building', 'live-website', 'custom-email-address', 'articles-content', 'logo-design')
   and status <> 'archived';
 
+-- renamed products keep their row (and any orders): old slug -> new slug
+update public.services s set slug = v.new_slug, updated_at = now()
+from (values ('seo-growth-month', 'seo-growth-package'), ('website-care-monthly', 'website-care-plan'), ('growth-month', 'growth-package')) v(old_slug, new_slug)
+where s.slug = v.old_slug and not exists (select 1 from public.services x where x.slug = v.new_slug);
+
 -- ---------------------------------------------------------------- the 25 products (price = what the client pays, nothing added at checkout)
 insert into public.services (category_id, name, slug, summary, description, price_type, price, delivery_days, status, sort)
 select c.id, v.name, v.slug, v.summary, v.description, 'fixed', v.price, null, 'published', v.sort
@@ -22,8 +27,8 @@ from (values
    'A complete makeover of one social media profile so it looks professional and converts visitors.',
    E'One platform of your choice\nNew profile and cover images in your brand colours\nRewritten bio with a clear call to action\nHighlights or featured section set up\nLink-in-bio page set up', 101),
   ('social-media', 'Strategy consultation', 'strategy-consultation', 15,
-   'A 30-minute video or WhatsApp call with our team about your social media, website or ads, plus a written action list.',
-   E'30-minute call on Google Meet, Zoom or WhatsApp\nReview of your current social media, website or ads\nAnswers to your questions\nWritten action list sent after the call', 102),
+   'A video or WhatsApp call with our team about your social media, website or ads, plus a written action list.',
+   E'Call on Google Meet, Zoom or WhatsApp\nReview of your current social media, website or ads\nAnswers to your questions\nWritten action list sent after the call', 102),
   ('social-media', 'Post design pack', 'post-design-pack', 25,
    'Ten branded social media post designs with captions, ready to publish.',
    E'10 post designs in your brand style\nA caption and hashtags for every post\nSized for Facebook, Instagram and LinkedIn\nEditable source files included', 103),
@@ -33,9 +38,9 @@ from (values
   ('social-media', 'Social media setup', 'social-media-setup', 35,
    'Up to three social media accounts created or fixed and branded consistently.',
    E'Up to 3 platforms: Facebook, Instagram, TikTok or LinkedIn\nAccounts created or repaired and verified where possible\nProfile and cover images, bios and contact details\nWhatsApp and website buttons connected', 105),
-  ('social-media', 'Social management Lite (per month)', 'social-management-lite', 70,
-   'One month of done-for-you posting on two platforms: designed, written and scheduled for you.',
-   E'12 posts in the month on 2 platforms\nPost designs, captions and hashtags\nScheduled at the best times\nMonthly performance report\nRenews only if you order again', 106),
+  ('social-media', 'Social management Lite', 'social-management-lite', 70,
+   'Done-for-you posting on two platforms: 12 posts designed, written and scheduled for you.',
+   E'12 posts on 2 platforms\nPost designs, captions and hashtags\nScheduled at the best times\nPerformance report', 106),
   ('design-branding', 'Business card and email signature', 'business-card-email-signature', 17,
    'A print-ready business card and a professional, clickable email signature.',
    E'Two-sided business card, print-ready PDF\nEmail signature with logo, links and social icons\nWorks in Gmail, Outlook and phone mail apps', 201),
@@ -57,9 +62,9 @@ from (values
   ('seo', 'On-page SEO fix pack', 'on-page-seo-fix-pack', 82,
    'Keyword research and hands-on optimisation of five important pages on your website.',
    E'Research on 20 keywords for your business\n5 pages optimised: titles, meta descriptions, headings\nSchema markup and internal links\nImage alt text and URL clean-up', 303),
-  ('seo', 'SEO growth month (per month)', 'seo-growth-month', 124,
-   'One month of ongoing SEO work to grow your Google rankings and traffic.',
-   E'10 quality backlinks from relevant websites\n2 SEO-optimised articles\nOngoing technical and on-page fixes\nMonthly ranking and traffic report\nRenews only if you order again', 304),
+  ('seo', 'SEO growth package', 'seo-growth-package', 124,
+   'SEO work that grows your Google rankings and traffic: backlinks, articles and fixes.',
+   E'10 quality backlinks from relevant websites\n2 SEO-optimised articles\nTechnical and on-page fixes\nRanking and traffic report', 304),
   ('websites-email', 'Professional email setup', 'professional-email-setup', 42,
    'Email addresses on your own domain, set up so your messages reach the inbox.',
    E'Up to 5 addresses like name@yourbusiness.com\nSPF, DKIM and DMARC records configured\nSet up on your phone and computer\nEmail hosting and domain paid separately', 401),
@@ -69,9 +74,9 @@ from (values
   ('websites-email', 'One-page landing page', 'one-page-landing-page', 60,
    'A mobile-friendly landing page that turns visitors into WhatsApp chats, calls and enquiries.',
    E'One-page website in your brand style\nWhatsApp button and contact form\nMobile-friendly and fast\n1 round of revisions\nHosting and domain paid separately', 403),
-  ('websites-email', 'Website care (per month)', 'website-care-monthly', 60,
-   'One month of website maintenance so your site stays updated, backed up and online.',
-   E'Software, theme and plugin updates\nBackups and uptime monitoring\nSecurity checks\nUp to 5 small content edits\nRenews only if you order again', 404),
+  ('websites-email', 'Website care plan', 'website-care-plan', 60,
+   'Website maintenance so your site stays updated, backed up and online.',
+   E'Software, theme and plugin updates\nBackups and uptime monitoring\nSecurity checks\nUp to 5 small content edits', 404),
   ('websites-email', 'Business website', 'business-website', 95,
    'A professional website for your business with up to five pages.',
    E'Up to 5 pages (for example Home, About, Services, Gallery, Contact)\nContact form and Google Map\nBasic SEO set up\nSSL certificate set up\nHosting and domain paid separately', 405),
@@ -88,11 +93,11 @@ from (values
    'Four edited short videos for Reels, TikTok or YouTube Shorts from your own clips.',
    E'4 edited vertical videos\nCaptions, music and transitions\nCover images for each video\nYou send the raw clips', 503),
   ('content-ads', 'Google Ads launch', 'google-ads-launch', 125,
-   'A Google Search ads campaign built, tracked and optimised during its first two weeks.',
-   E'Keyword research and campaign structure\nAds written and extensions set up\nConversion tracking installed\n2 weeks of optimisation\nAd spend paid separately to Google', 504),
-  ('content-ads', 'Done-for-you growth month (per month)', 'growth-month', 220,
-   'One month of complete marketing done for you: social media, ads and content together.',
-   E'3 social platforms managed (20 posts)\nAds management on Meta or Google\n2 SEO articles\nMonthly growth report\nAd spend paid separately; renews only if you order again', 505)
+   'A Google Search ads campaign built, tracked and optimised after launch.',
+   E'Keyword research and campaign structure\nAds written and extensions set up\nConversion tracking installed\nOptimisation after launch\nAd spend paid separately to Google', 504),
+  ('content-ads', 'Done-for-you growth package', 'growth-package', 220,
+   'Complete marketing done for you: social media, ads and content together.',
+   E'3 social platforms managed (20 posts)\nAds management on Meta or Google\n2 SEO articles\nGrowth report\nAd spend paid separately', 505)
 ) as v(cat, name, slug, price, summary, description, sort)
 join public.service_categories c on c.slug = v.cat
 on conflict (slug) do update set category_id = excluded.category_id, name = excluded.name, summary = excluded.summary, description = excluded.description,

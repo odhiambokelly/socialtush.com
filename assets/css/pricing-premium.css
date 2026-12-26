@@ -145,3 +145,10 @@
   .pp-cat:last-child:nth-child(odd) .pp-menu { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 40px; }
   .pp-cat:last-child:nth-child(odd) .pp-item:nth-last-child(2) { border-bottom: 0; }
 }
+/* card or crypto indicators */
+.pp-pack-pay { margin: 10px 0 0; text-align: center; font-size: .8rem; color: var(--muted); }
+.pp-paybar { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px 18px; margin: -14px auto 34px; padding: 14px 22px; max-width: 860px; border: 1px solid #ece3cc; background: var(--pp-cream); border-radius: 10px; font-size: .9rem; color: var(--body); }
+.pp-paybar svg { width: 20px; height: 20px; color: #9a7a2e; flex: none; }
+.pp-paybar b { color: var(--pp-ink); margin-right: 4px; }
+.pp-paybar .sep { width: 1px; height: 20px; background: #e4d9bd; }
+@media (max-width: 640px) { .pp-paybar { justify-content: flex-start; } .pp-paybar .sep { display: none; } .pp-paybar span:not(.sep) { flex: 1 1 calc(100% - 34px); } }

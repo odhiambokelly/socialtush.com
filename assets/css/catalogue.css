@@ -26,3 +26,4 @@
 .btn-sm { padding: .42rem .8rem; font-size: .82rem; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .page-hero .hero-ctas .btn { white-space: normal; text-align: center; }
+.pc-pay { margin: 8px 0 0; text-align: center; font-size: .8rem; color: var(--muted); }

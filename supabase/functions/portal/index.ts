@@ -473,6 +473,86 @@ async function checkout(user: string, invoiceId: string) {
   return { ...withCard(saved.pay_url), expires_at: saved.expires_at, reused: false, amount: prep.amount };
 }
 
+// ---------------------------------------------------------------- public payment links (/pay/<service>), no login needed
+// Step 1 emails a 6-digit code (only a keyed hash is stored). Step 2 checks it, creates or reuses the client's account with a
+// confirmed email, places the order (st_portal_buy) and returns the JamesInvoicing payment links for card or crypto.
+const EMAIL_RE = /^[a-z0-9._%+'-]+@[a-z0-9.-]+\.[a-z]{2,}$/;
+async function codeHash(id: string, code: string) {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`st-checkout:${SERVICE_KEY}:${id}:${code}`));
+  return Array.from(new Uint8Array(d)).map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+function codeEmail(name: string, code: string, service: string, price: number) {
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Your SocialTush code</title></head>
+<body style="margin:0;padding:0;background:#f2f4f7;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f2f4f7;"><tr><td align="center" style="padding:24px 12px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#fff;border-radius:12px;overflow:hidden;font-family:Arial,Helvetica,sans-serif;color:#1f2937;">
+<tr><td align="center" style="background:#053f3e;padding:22px;"><img src="${LOGO}" width="56" height="56" alt="SocialTush" style="display:block;border:0;width:56px;height:56px;border-radius:50%;background:#fff;"></td></tr>
+<tr><td style="height:4px;background:#c9a24a;line-height:4px;font-size:0;">&nbsp;</td></tr>
+<tr><td style="padding:30px 32px;"><p style="margin:0 0 14px;font-size:15px;">Hi ${esc(name.split(' ')[0])},</p>
+<p style="margin:0 0 18px;font-size:15px;line-height:1.6;">Use this code to confirm your email and continue to payment for <b>${esc(service)}</b> ($${Number(price).toFixed(2)}).</p>
+<p style="margin:0 0 18px;text-align:center;"><span style="display:inline-block;font-size:32px;letter-spacing:8px;font-weight:bold;color:#071c1b;background:#fbf8f1;border:1px solid #ece3cc;border-radius:10px;padding:14px 22px;">${code}</span></p>
+<p style="margin:0 0 10px;font-size:14px;line-height:1.6;color:#4b5563;">The code is valid for 15 minutes. If you did not ask for it, you can ignore this email.</p></td></tr>
+<tr><td align="center" style="padding:18px 32px;background:#0e1716;color:#a9b8b5;font-size:12px;line-height:1.7;">SocialTush &middot; <a href="mailto:support@socialtush.com" style="color:#f9d51c;text-decoration:none;">support@socialtush.com</a></td></tr>
+</table></td></tr></table></body></html>`;
+}
+async function publicCheckout(b: Record<string, any>, ip: string | null, ua: string) {
+  const who = ip ?? 'unknown';
+  if (b.action === 'checkout.start') {
+    rateLimit('cs:' + who, 8, 10 * 60_000);
+    const slug = str(b.service, 80), name = str(b.name, 100).replace(/\s+/g, ' '), email = str(b.email, 254).toLowerCase();
+    if (!/^[a-z0-9-]{2,80}$/.test(slug)) throw new HttpError(400, 'That service is not available.');
+    if (name.length < 2) throw new HttpError(400, 'Please enter your full name.');
+    if (!EMAIL_RE.test(email)) throw new HttpError(400, 'Please enter a valid email address.');
+    const id = crypto.randomUUID();
+    if (str(b.website, 200)) return { id, sent: true };          // hidden field filled in: a bot, so nothing is sent
+    rateLimit('ce:' + email, 4, 10 * 60_000);
+    if (!HTSEND_KEY) throw new HttpError(503, 'Online payment is not available right now. Please contact support@socialtush.com.');
+    const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, '0');
+    const r = await rpc<{ service: string; price: number }>('st_checkout_start', { p_id: id, p_slug: slug, p_name: name, p_email: email, p_code_hash: await codeHash(id, code), p_ip: ip, p_ua: ua });
+    const res = await fetch('https://htsend.com/api/public/v1/send', {
+      method: 'POST', headers: { Authorization: `Bearer ${HTSEND_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from: FROM, from_name: 'SocialTush', to: [email], subject: `${code} is your SocialTush code`, html: codeEmail(name, code, r.service, r.price) }),
+    }).catch(() => null);
+    if (!res || !res.ok) { console.error('code email', res?.status, res ? (await res.text()).slice(0, 200) : 'network'); throw new HttpError(502, 'We could not send the code email. Please check the address or try again.'); }
+    await res.body?.cancel();
+    return { id, sent: true };
+  }
+  // checkout.verify
+  rateLimit('cv:' + who, 20, 10 * 60_000);
+  const id = uuid(b.id, 'checkout'); const code = str(b.code, 12).replace(/\D/g, '');
+  if (code.length !== 6) throw new HttpError(400, 'Enter the 6-digit code from the email.');
+  const v = await rpc<Record<string, any>>('st_checkout_verify', { p_id: id, p_code_hash: await codeHash(id, code) });
+  if (!v.ok) {
+    const msg = v.reason === 'wrong' ? `That code is not right. ${v.attempts_left} ${v.attempts_left === 1 ? 'try' : 'tries'} left.`
+      : v.reason === 'locked' ? 'Too many wrong codes. Please send a new code.'
+      : v.reason === 'used' ? 'This code was already used. Please send a new code.'
+      : 'This code has expired. Please send a new code.';
+    throw new HttpError(400, msg);
+  }
+  if (v.user_status !== 'active') throw new HttpError(403, 'This email cannot place orders. Please contact support@socialtush.com.');
+  let user: string | null = v.user_id ?? null; const isNew = !user;
+  if (!user) {
+    const { data, error } = await admin.auth.admin.createUser({ email: v.email, email_confirm: true, user_metadata: { full_name: v.full_name, source: 'payment_link' } });
+    if (error || !data.user) {
+      console.error('checkout createUser', error?.message);
+      throw new HttpError(/closed/i.test(error?.message ?? '') ? 403 : 500, /closed/i.test(error?.message ?? '') ? 'New orders are paused right now. Please contact support@socialtush.com.' : 'Your order could not be created. Please try again.');
+    }
+    user = data.user.id;
+  } else if (!v.confirmed) {
+    const { error } = await admin.auth.admin.updateUserById(user, { email_confirm: true });   // the code proved the address
+    if (error) { console.error('checkout confirm', error.message); throw new HttpError(500, 'Your order could not be created. Please try again.'); }
+  }
+  let invoiceId: string = v.invoice_id, number: string = v.invoice_number;
+  if (!invoiceId) {
+    const o = await rpc<{ invoice_id: string; invoice_number: string }>('st_portal_buy', { p_user: user, p_service: v.service_id, p_data: {}, p_ip: ip, p_ua: ua });
+    invoiceId = o.invoice_id; number = o.invoice_number;
+    await rpc('st_checkout_done', { p_id: id, p_user: user, p_invoice: invoiceId });
+    background(deliverPending());
+  }
+  const pay = await checkout(user, invoiceId);
+  return { invoice_number: number, amount: pay.amount, pay_url: pay.pay_url, card_url: pay.card_url, expires_at: pay.expires_at, new_account: isNew };
+}
+const PUBLIC_ACTIONS = new Set(['checkout.start', 'checkout.verify']);
+
 // ---------------------------------------------------------------- admin permissions
 type Role = 'superadmin' | 'admin';
 const SUPER_ONLY = new Set(['admin.receipt.replace', 'admin.completion.action', 'admin.service.save', 'admin.service.status', 'admin.credit_note', 'admin.refund', 'admin.invoice.action', 'admin.affiliate.action', 'admin.data_request.close']);
@@ -496,6 +576,10 @@ Deno.serve(async (req) => {
       const made = await processDocs();
       await deliverPending();
       return reply({ ok: true, documents: made });
+    }
+    if ((req.headers.get('content-type') ?? '').startsWith('application/json')) {
+      const peek = await req.clone().json().catch(() => null);
+      if (peek && typeof peek === 'object' && PUBLIC_ACTIONS.has(peek.action)) return reply(await publicCheckout(peek, ip, ua));
     }
     const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
     if (token.split('.').length !== 3) throw new HttpError(401, 'Please log in.');
