@@ -10,7 +10,7 @@
   function copy(text, btn) { navigator.clipboard && window.isSecureContext ? navigator.clipboard.writeText(text).then(ok) : (function () { var t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); ok(); } catch (e) {} t.remove(); })(); function ok() { if (!btn) return; var o = btn.textContent; btn.textContent = 'Copied'; setTimeout(function () { btn.textContent = o; }, 1300); } }
   function slug(s) { return String(s || 'campaign').toLowerCase().normalize('NFKD').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'campaign'; }
 
-  var CFG = { enabled: true, settings: { models: { gpu: { id: 'onnx-community/Qwen2.5-1.5B-Instruct', dtype: 'q4f16', label: 'Qwen2.5 1.5B Instruct', mb: 1222 }, cpu: { id: 'onnx-community/Qwen2.5-0.5B-Instruct', dtype: 'q8', label: 'Qwen2.5 0.5B Instruct', mb: 512 } }, image_generation: false, limits: { max_platforms: 11, max_description: 3000, max_calendar_days: 90, analyses_per_hour: 20 }, languages: ['English', 'Swahili', 'French', 'Spanish', 'Portuguese', 'Arabic', 'German'], platforms: Object.keys(RULES.platforms) } };
+  var CFG = { enabled: true, settings: { models: { gpu: { id: 'Qwen/Qwen2.5-1.5B-Instruct-GGUF', file: 'qwen2.5-1.5b-instruct-q4_k_m.gguf', label: 'Qwen2.5 1.5B Instruct', mb: 1117 }, cpu: { id: 'Qwen/Qwen2.5-0.5B-Instruct-GGUF', file: 'qwen2.5-0.5b-instruct-q4_k_m.gguf', label: 'Qwen2.5 0.5B Instruct', mb: 491 }, quality: { id: 'Qwen/Qwen2.5-1.5B-Instruct-GGUF', file: 'qwen2.5-1.5b-instruct-q4_k_m.gguf', label: 'Qwen2.5 1.5B Instruct', mb: 1117 } }, image_generation: false, limits: { max_platforms: 11, max_description: 3000, max_calendar_days: 90, analyses_per_hour: 20 }, languages: ['English', 'Swahili', 'French', 'Spanish', 'Portuguese', 'Arabic', 'German'], platforms: Object.keys(RULES.platforms) } };
   var DEV = null;
   var ERR = {};
   var S = { input: null, strategy: null, ads: {}, keywords: null, negatives: null, hashtags: null, audience: null, validation: {}, favourites: {}, creatives: [], calendar: null, page: null, removed: [], createdAt: null, model: null };
@@ -33,19 +33,21 @@
     Eng.use(DEV.model, DEV.device);
     engState(DEV.warn ? 'warn' : 'ok', 'Ready to load ' + DEV.model.label + ' (' + DEV.model.mb + ' MB)', (DEV.gpu ? 'Your graphics card (' + DEV.gpu.name + ') will run it with WebGPU. ' : '') + (DEV.warn || 'The model downloads once and is cached by your browser.'));
     $('eng-load').hidden = false; $('eng-load').textContent = 'Load AI model (' + DEV.model.mb + ' MB)';
+    if (DEV.quality && DEV.quality.file !== DEV.model.file) { $('eng-load-q').hidden = false; $('eng-load-q').textContent = 'Better quality, slower (' + (Math.round(DEV.quality.mb / 100) / 10) + ' GB)'; }
   }
   var root = window;
   function mergeRules(base, over) { var r = JSON.parse(JSON.stringify(base)); r.version = over.version || r.version; Object.keys(over.platforms || {}).forEach(function (k) { r.platforms[k] = Object.assign({}, r.platforms[k], over.platforms[k]); }); if (over.risk) r.risk = Object.assign({}, r.risk, over.risk); return r; }
+  $('eng-load-q').addEventListener('click', function () { Eng.use(DEV.quality, 'wasm'); DEV.model = DEV.quality; this.hidden = true; $('eng-load').click(); });
   $('eng-load').addEventListener('click', async function () {
-    var b = this; b.disabled = true; $('eng-prog').hidden = false; var t0 = performance.now();
+    var b = this; b.disabled = true; $('eng-load-q').disabled = true; $('eng-prog').hidden = false; var t0 = performance.now();
     engState('busy', 'Downloading the AI model…', 'Keep this tab open. This happens only once.');
     try {
-      var r = await Eng.provider.load(function (p) { var pct = p.total ? Math.round(p.loaded / p.total * 100) : 0; $('eng-bar').style.width = pct + '%'; engState('busy', 'Downloading the AI model… ' + pct + '%', Math.round(p.loaded / 1e6) + ' of ' + Math.round(p.total / 1e6) + ' MB. Keep this tab open.'); if (pct >= 100) engState('busy', 'Starting the AI model…', 'Preparing it on your ' + (DEV.device === 'webgpu' ? 'graphics card' : 'processor') + '. This can take a minute.'); });
-      $('eng-prog').hidden = true; b.hidden = true; S.model = Eng.provider.label;
-      engState('ok', 'AI model ready: ' + Eng.provider.label, (r.threads > 1 ? 'Using ' + r.threads + ' processor threads. ' : '') + 'Everything you generate is written on this device.');
+      var r = await Eng.provider.load(function (p) { var pct = p.total ? Math.round(p.loaded / p.total * 100) : 0; $('eng-bar').style.width = pct + '%'; engState('busy', 'Downloading the AI model… ' + pct + '%', Math.round(p.loaded / 1e6) + ' of ' + Math.round(p.total / 1e6) + ' MB. Keep this tab open.'); if (pct >= 100) engState('busy', 'Starting the AI model…', 'Preparing it on your ' + (DEV.device === 'webgpu' ? 'graphics card' : 'processor') + '.'); });
+      $('eng-prog').hidden = true; b.hidden = true; $('eng-load-q').hidden = true; S.model = Eng.provider.label;
+      engState('ok', 'AI model ready: ' + Eng.provider.label, (Eng.provider.device === 'webgpu' ? 'Using your graphics card. ' : r.threads > 1 ? 'Using ' + r.threads + ' processor threads. ' : r.multithread ? 'Using one processor thread. ' : 'Using one processor thread (this browser does not allow more). ') + 'Everything you generate is written on this device.');
       E.track('load_model', true, performance.now() - t0);
     } catch (e) {
-      $('eng-prog').hidden = true; b.disabled = false;
+      $('eng-prog').hidden = true; b.disabled = false; $('eng-load-q').disabled = false;
       engState('bad', 'The AI model could not start', String(e.message || e) + ' Try closing other tabs and loading again.');
       E.track('load_model', false, performance.now() - t0, e.message);
     }
@@ -164,7 +166,7 @@
   function fail(id, e, retry) { var n = clear($(id)); n.appendChild(el('p', 'ads-err', 'This part could not be generated: ' + e.message)); if (retry) { var b = el('button', 'hz-btn', 'Try again'); b.type = 'button'; b.addEventListener('click', retry); n.appendChild(b); } }
   async function genStrategy() {
     running(true, 'Planning the campaign strategy…');
-    try { S.strategy = C.readStrategy(await ask('strategy', C.strategyPrompt(S.input), { maxTokens: 520 }), S.input); S.budget = C.budgetSplit(S.input); renderStrategy(); }
+    try { var st = C.readStrategy(await ask('strategy', C.strategyPrompt(S.input), { maxTokens: 520 }), S.input); if (!st.angle && !st.usp && !st.structure) throw new Error('the model\u2019s answer did not follow the format. Try again.'); S.strategy = st; S.budget = C.budgetSplit(S.input); renderStrategy(); }
     catch (e) { fail('out-strategy', e, genStrategy); throw e; }
   }
   async function genPlatform(pid, variant) {
@@ -184,7 +186,7 @@
   function tagsFor(pid) { var P = RULES.platforms[pid]; if (!S.hashtags || !P.hashtags.max) return []; return S.hashtags.relevant.concat(S.hashtags.brand).filter(function (v, i, a) { return a.indexOf(v) === i; }).slice(0, Math.min(P.hashtags.rec || 1, P.hashtags.max)); }
   async function genKeywords() {
     running(true, 'Finding keyword ideas…');
-    try { S.keywords = C.readKeywords(await ask('keywords', C.keywordPrompt(S.input), { maxTokens: 520 }), S.input); S.negatives = C.negatives(S.input, S.keywords); renderKeywords(); }
+    try { S.keywords = C.readKeywords(await ask('keywords', C.keywordPrompt(S.input), { maxTokens: 520 }), S.input); S.negatives = C.negatives(S.input, S.keywords); renderKeywords(); if (!S.keywords.some(function (k) { return k.source === 'ai'; })) $('out-keywords').insertBefore(el('p', 'ads-err', 'The model returned no usable keyword ideas, so only keywords built from your own details are shown. Try Regenerate.'), $('out-keywords').firstChild); }
     catch (e) { fail('out-keywords', e, genKeywords); }
   }
   async function genHashtags() {
@@ -194,7 +196,7 @@
   }
   async function genAudience() {
     running(true, 'Thinking about your audience…');
-    try { S.audience = C.readAudience(await ask('audience', C.audiencePrompt(S.input), { maxTokens: 520 }), S.input); renderAudience(); }
+    try { var au = C.readAudience(await ask('audience', C.audiencePrompt(S.input), { maxTokens: 520 }), S.input); if (['age', 'markets', 'interests', 'segments', 'characteristics', 'problems', 'motivations', 'exclusions'].filter(function (k) { return au[k] && au[k].items.length; }).length < 2) throw new Error('the model\u2019s answer did not follow the format. Try again.'); S.audience = au; renderAudience(); }
     catch (e) { fail('out-audience', e, genAudience); }
   }
   document.querySelectorAll('[data-regen]').forEach(function (b) {

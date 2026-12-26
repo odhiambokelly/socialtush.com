@@ -25,13 +25,13 @@
     var free = est && est.quota ? (est.quota - (est.usage || 0)) / 1e6 : null;
     var r = { gpu: gpu, memoryGB: mem, cores: cores, mobile: mobile, isolated: !!root.crossOriginIsolated, freeMB: free ? Math.round(free) : null, threads: root.crossOriginIsolated ? Math.max(1, Math.min(8, cores - 1)) : 1 };
     if (typeof Worker === 'undefined' || typeof WebAssembly === 'undefined') { r.ok = false; r.reason = 'This browser does not support Web Workers or WebAssembly, which the AI model needs.'; return r; }
-    var useGpu = !!(gpu && gpu.f16 && gpu.maxBuffer >= 268435456);
+    var useGpu = !!(gpu && gpu.maxBuffer >= 268435456);
     r.model = useGpu ? models.gpu : models.cpu; r.device = useGpu ? 'webgpu' : 'wasm'; r.deviceClass = useGpu ? 'gpu' : 'cpu';
-    if (free != null && free < r.model.mb * 1.6) { r.ok = false; r.reason = 'Not enough free browser storage for the ' + r.model.mb + ' MB model (about ' + Math.round(free) + ' MB available).'; return r; }
+    if (free != null && free < r.model.mb * 1.2) { r.ok = false; r.reason = 'Not enough free browser storage for the ' + r.model.mb + ' MB model (about ' + Math.round(free) + ' MB available).'; return r; }
     if (!useGpu) {
-      if (mem != null && mem < 4) { r.ok = false; r.reason = 'This device reports ' + mem + ' GB of memory. The AI model needs at least 4 GB without a graphics card, so it would likely crash the browser.'; return r; }
-      if (mobile && (mem == null || mem < 6)) { r.ok = false; r.reason = 'On phones without WebGPU the model needs at least 6 GB of memory. Try a computer, or a phone with Chrome and WebGPU.'; return r; }
-      r.warn = 'No supported graphics card (WebGPU) was found, so the model will run on your processor' + (r.threads > 1 ? ' with ' + r.threads + ' threads' : ' with one thread') + '. Expect slower writing, and close other heavy tabs first: loading uses up to about ' + Math.round(r.model.mb * 3 / 100) / 10 + ' GB of memory.';
+      if (mem != null && mem < 4) { r.ok = false; r.reason = 'This device reports ' + mem + ' GB of memory. The AI model needs at least 4 GB, so it could make the browser unstable.'; return r; }
+      if (models.quality && (mem == null || mem >= 8) && !mobile) r.quality = models.quality;
+      r.warn = 'No supported graphics card (WebGPU) was found, so the model runs on your processor' + (r.threads > 1 ? ' with ' + r.threads + ' threads' : ' with one thread') + '. It needs about ' + Math.round(r.model.mb * 2.2 / 100) / 10 + ' GB of free memory the first time (less once the file is saved).';
     }
     r.ok = true; return r;
   }
@@ -47,52 +47,54 @@
     return w;
   }
 
-  // ---------------------------------------------------------------- browser provider
+  // ---------------------------------------------------------------- browser provider (llama.cpp WebAssembly via wllama)
+  // Loads an official GGUF model file. llama.cpp keeps memory close to the file size (measured 1.3x), where
+  // ONNX Runtime needed about 4x and froze 8 GB computers. Measured on the real page: +1.1 GB for a 528 MB file on first download. The model file is cached by the browser (OPFS).
+  var WL = '/assets/vendor/wllama-4.1.0/';
+  function modelUrl(m) { return root.__ST_MODEL_URL && /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? root.__ST_MODEL_URL : 'https://huggingface.co/' + m.id + '/resolve/main/' + m.file; }
   function BrowserProvider(model, device) {
     this.id = 'browser'; this.model = model; this.device = device; this.label = model.label + (device === 'webgpu' ? ' on your graphics card' : ' on your processor');
-    this.worker = null; this.pending = {}; this.seq = 0; this.loaded = false; this.loadPromise = null; this.dead = null;
+    this.w = null; this.loaded = false; this.loadPromise = null; this.ctrl = null;
   }
-  BrowserProvider.prototype._spawn = function () {
-    var self = this;
-    this.worker = makeWorker('/assets/js/adstudio/llm-worker.js?v=2', true);
-    this.worker.onmessage = function (e) {
-      var m = e.data;
-      if (m.type === 'progress') { if (self.onProgress) self.onProgress(m); return; }
-      if (m.type === 'loaded') { self.loaded = true; self.threads = m.threads; if (self._loadRes) self._loadRes(m); return; }
-      var p = self.pending[m.id] || (m.type === 'error' && !m.id ? null : null);
-      if (m.type === 'error' && !m.id && self._loadRej) { self._loadRej(new Error(m.message)); return; }
-      if (!p) return;
-      if (m.type === 'token') { if (p.onToken) p.onToken(m.text, m.tokens); }
-      else if (m.type === 'done') { delete self.pending[m.id]; p.res(m); }
-      else if (m.type === 'error') { delete self.pending[m.id]; p.rej(new Error(m.message)); }
-    };
-    this.worker.onerror = function (e) {
-      self.dead = self.loaded ? 'The AI model stopped unexpectedly' + (e && e.message ? ' (' + e.message + ')' : '') + '. This usually means the device ran out of memory.' : 'The AI engine could not start' + (e && e.message ? ': ' + e.message : '') + '. If this keeps happening, try another browser such as the latest Chrome or Edge.';
-      if (self._loadRej) self._loadRej(new Error(self.dead));
-      Object.keys(self.pending).forEach(function (k) { self.pending[k].rej(new Error(self.dead)); }); self.pending = {};
-      self.loaded = false; self.loadPromise = null;
-    };
-  };
   BrowserProvider.prototype.load = function (onProgress) {
-    var self = this; this.onProgress = onProgress;
+    var self = this;
     if (this.loaded) return Promise.resolve({ cached: true });
     if (this.loadPromise) return this.loadPromise;
-    if (!this.worker || this.dead) { this.dead = null; this._spawn(); }
-    this.loadPromise = new Promise(function (res, rej) { self._loadRes = res; self._loadRej = function (e) { self.loadPromise = null; rej(e); }; });
-    this.worker.postMessage({ type: 'load', model: this.model.id, dtype: this.model.dtype, device: this.device });
+    this.loadPromise = (async function () {
+      var mod = await import(WL + 'index.min.js');
+      self.w = new mod.Wllama({ default: new URL(WL + 'wasm/wllama.wasm', location.href).href }, { suppressNativeLog: true });
+      var threads = root.crossOriginIsolated ? Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 4) - 1)) : 1;
+      await self.w.loadModelFromUrl(modelUrl(self.model), {
+        n_ctx: 4096, n_batch: 512, n_threads: threads, n_gpu_layers: self.device === 'webgpu' ? 99 : 0,
+        progressCallback: function (p) { if (onProgress && p && p.total) onProgress({ loaded: p.loaded, total: p.total }); }
+      });
+      self.loaded = true; self.threads = threads;
+      return { threads: threads, multithread: root.crossOriginIsolated };
+    })().catch(function (e) {
+      self.loadPromise = null; try { if (self.w) self.w.exit(); } catch (x) {} self.w = null;
+      var m = String(e && e.message || e);
+      throw new Error(/memory|alloc|OOM|out of bounds/i.test(m) ? 'The device ran out of memory while starting the model.' : /fetch|network|Failed to load|HTTP/i.test(m) ? 'The model could not be downloaded (' + m.slice(0, 120) + '). Check your connection and try again.' : /quota|space/i.test(m) ? 'Your browser has no storage space left for the model file.' : m.slice(0, 200));
+    });
     return this.loadPromise;
   };
-  BrowserProvider.prototype.generate = function (messages, opts) {
-    var self = this; opts = opts || {};
-    if (!this.loaded) return Promise.reject(new Error('Load the AI model first.'));
-    var id = ++this.seq;
-    return new Promise(function (res, rej) {
-      var timer = setTimeout(function () { self.abort(); }, opts.timeoutMs || 600000);
-      self.pending[id] = { res: function (m) { clearTimeout(timer); res(m); }, rej: function (e) { clearTimeout(timer); rej(e); }, onToken: opts.onToken };
-      self.worker.postMessage({ type: 'generate', id: id, messages: messages, maxTokens: opts.maxTokens || 400, temperature: opts.temperature || 0 });
-    });
+  BrowserProvider.prototype.generate = async function (messages, opts) {
+    opts = opts || {};
+    if (!this.loaded) throw new Error('Load the AI model first.');
+    var ctrl = new AbortController(), self = this, text = '', tokens = 0, t0 = performance.now(), interrupted = false;
+    this.ctrl = ctrl;
+    var timer = setTimeout(function () { ctrl.abort(); }, opts.timeoutMs || 600000);
+    try {
+      await this.w.createChatCompletion({
+        messages: messages, max_tokens: opts.maxTokens || 400, temperature: opts.temperature || 0, stream: true, abortSignal: ctrl.signal,
+        onData: function (c) { var d = c && c.choices && c.choices[0] && c.choices[0].delta && c.choices[0].delta.content; if (d) { text += d; tokens++; if (opts.onToken) opts.onToken(d, tokens); } }
+      });
+    } catch (e) {
+      if (ctrl.signal.aborted || /abort/i.test(String(e && e.name) + String(e && e.message))) interrupted = true; else throw new Error(String(e && e.message || e).slice(0, 200));
+    } finally { clearTimeout(timer); if (self.ctrl === ctrl) self.ctrl = null; }
+    if (interrupted && !text) throw new Error('Writing was stopped.');
+    return { text: text, tokens: tokens, ms: performance.now() - t0, interrupted: interrupted };
   };
-  BrowserProvider.prototype.abort = function () { if (this.worker) this.worker.postMessage({ type: 'abort' }); };
+  BrowserProvider.prototype.abort = function () { if (this.ctrl) this.ctrl.abort(); };
 
   // ---------------------------------------------------------------- test provider (local automated tests only)
   function TestProvider(fn) { this.id = 'test'; this.label = 'Test responder (local tests only, not AI)'; this.model = { id: 'test', label: 'test' }; this.device = 'test'; this.fn = fn; this.loaded = false; }

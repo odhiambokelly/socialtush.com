@@ -101,8 +101,6 @@ with sync_playwright() as p:
     from PIL import Image
     im=Image.open(d.value.path())
     check('9:16 creative downloads at 1080×1920 PNG', im.size==(1080,1920) and d.value.suggested_filename.endswith('9x16.png'), im.size)
-    r=pg.evaluate("() => new Promise(res => { const w = STAdEngine.makeWorker('/assets/js/adstudio/llm-worker.js?v=2', true); w.onerror = e => res('onerror ' + (e.message||'')); w.onmessage = e => res(e.data.message); w.postMessage({type:'generate', id:1, messages:[]}); setTimeout(() => res('timeout'), 8000); })")
-    check('AI model worker starts on the isolated page (blob bootstrap) with threads available', r=='Model not loaded' and pg.evaluate('self.crossOriginIsolated'), r)
     pg.check('#cr-cutout'); pg.wait_for_function("document.getElementById('cr-cut-status').textContent.includes('Background removed')", timeout=120000)
     check('product cutout (IS-Net worker) runs in the creative editor', 'on your device' in pg.inner_text('#cr-cut-status'))
     pg.select_option('#cr-bg','ai'); pg.wait_for_timeout(200)

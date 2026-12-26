@@ -134,21 +134,26 @@ export function extract(html: string, finalUrl: string) {
 
 // ---------------------------------------------------------------- config / rules
 const DEFAULT_SETTINGS = {
-  models: { gpu: { id: 'onnx-community/Qwen2.5-1.5B-Instruct', dtype: 'q4f16', label: 'Qwen2.5 1.5B Instruct', mb: 1222 }, cpu: { id: 'onnx-community/Qwen2.5-0.5B-Instruct', dtype: 'q8', label: 'Qwen2.5 0.5B Instruct', mb: 512 } },
+  models: {
+    gpu: { id: 'Qwen/Qwen2.5-1.5B-Instruct-GGUF', file: 'qwen2.5-1.5b-instruct-q4_k_m.gguf', label: 'Qwen2.5 1.5B Instruct', mb: 1117 },
+    cpu: { id: 'Qwen/Qwen2.5-0.5B-Instruct-GGUF', file: 'qwen2.5-0.5b-instruct-q4_k_m.gguf', label: 'Qwen2.5 0.5B Instruct', mb: 491 },
+    quality: { id: 'Qwen/Qwen2.5-1.5B-Instruct-GGUF', file: 'qwen2.5-1.5b-instruct-q4_k_m.gguf', label: 'Qwen2.5 1.5B Instruct', mb: 1117 },
+  },
   image_generation: false,
   limits: { max_platforms: 11, max_description: 3000, max_calendar_days: 90, analyses_per_hour: 20 },
   languages: ['English', 'Swahili', 'French', 'Spanish', 'Portuguese', 'Arabic', 'German'],
   platforms: ['facebook', 'instagram', 'tiktok', 'youtube', 'linkedin', 'x', 'pinterest', 'snapchat', 'threads', 'whatsapp', 'telegram'],
 };
-const MODEL_ALLOW = /^onnx-community\/[A-Za-z0-9._-]{3,80}$/;
+const MODEL_ALLOW = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{3,96}$/;
+const FILE_ALLOW = /^[A-Za-z0-9._\/-]{3,160}\.gguf$/;
 const PLATFORM_IDS = DEFAULT_SETTINGS.platforms;
 export function cleanSettings(v: any) {
   const out: any = structuredClone(DEFAULT_SETTINGS);
-  for (const k of ['gpu', 'cpu'] as const) {
+  for (const k of ['gpu', 'cpu', 'quality'] as const) {
     const m = v?.models?.[k]; if (!m) continue;
-    if (!MODEL_ALLOW.test(String(m.id))) throw new HttpError(400, `Model for ${k} must be an onnx-community model id.`);
-    if (!['q4', 'q4f16', 'q8', 'int8', 'uint8', 'fp16', 'bnb4'].includes(String(m.dtype))) throw new HttpError(400, 'Unsupported model precision.');
-    out.models[k] = { id: String(m.id), dtype: String(m.dtype), label: str(m.label, 60) || String(m.id), mb: Math.max(1, Math.min(5000, Math.round(Number(m.mb) || 0))) };
+    if (!MODEL_ALLOW.test(String(m.id))) throw new HttpError(400, `Model for ${k} must be a Hugging Face repository id like Qwen/Qwen2.5-0.5B-Instruct-GGUF.`);
+    if (!FILE_ALLOW.test(String(m.file)) || String(m.file).includes('..')) throw new HttpError(400, `Model file for ${k} must be a .gguf file name.`);
+    out.models[k] = { id: String(m.id), file: String(m.file), label: str(m.label, 60) || String(m.id), mb: Math.max(1, Math.min(5000, Math.round(Number(m.mb) || 0))) };
   }
   out.image_generation = v?.image_generation === true;
   const L = v?.limits ?? {};

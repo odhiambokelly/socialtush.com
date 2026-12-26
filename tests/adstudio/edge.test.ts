@@ -42,12 +42,14 @@ Deno.test('HTML extraction is text-only and finds the parts', () => {
   if (d.language !== 'en') throw new Error('lang');
 });
 Deno.test('settings and rules are validated', () => {
-  const s = M.cleanSettings({ models: { cpu: { id: 'onnx-community/Qwen2.5-0.5B-Instruct', dtype: 'q8', mb: 512 } }, limits: { max_platforms: 99, max_description: 5 }, languages: ['English', '<script>', 'Kiswahili'], platforms: ['facebook', 'myspace'] });
+  const s = M.cleanSettings({ models: { cpu: { id: 'Qwen/Qwen2.5-0.5B-Instruct-GGUF', file: 'qwen2.5-0.5b-instruct-q4_k_m.gguf', mb: 491 } }, limits: { max_platforms: 99, max_description: 5 }, languages: ['English', '<script>', 'Kiswahili'], platforms: ['facebook', 'myspace'] });
   if (s.limits.max_platforms !== 11 || s.limits.max_description !== 200) throw new Error('limits not clamped');
   if (s.languages.join() !== 'English,Kiswahili') throw new Error('languages ' + s.languages);
   if (s.platforms.join() !== 'facebook') throw new Error('platforms');
-  throws(() => M.cleanSettings({ models: { gpu: { id: 'https://evil.example/model', dtype: 'q4' } } }), /onnx-community/);
-  throws(() => M.cleanSettings({ models: { gpu: { id: 'onnx-community/x-model', dtype: 'evil' } } }), /precision/);
+  throws(() => M.cleanSettings({ models: { gpu: { id: 'https://evil.example/model', file: 'a.gguf' } } }), /repository id/);
+  throws(() => M.cleanSettings({ models: { gpu: { id: 'Qwen/x-GGUF', file: '../../etc/passwd.gguf' } } }), /gguf file/);
+  throws(() => M.cleanSettings({ models: { gpu: { id: 'Qwen/x-GGUF', file: 'model.exe' } } }), /gguf file/);
+  if (s.models.cpu.file !== 'qwen2.5-0.5b-instruct-q4_k_m.gguf' || s.models.quality.mb !== 1117) throw new Error('models');
   throws(() => M.cleanRules({}), /platforms/);
   throws(() => M.cleanRules({ platforms: { myspace: {} } }), /Unknown platform/);
   throws(() => M.cleanRules({ platforms: { x: { fields: { primary: { max: 280, rec: 400 } }, ratios: ['1:1'] } } }), /rec <= max/);

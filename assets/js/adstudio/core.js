@@ -1,5 +1,5 @@
 /* SocialTush AI Ad Studio: prompts, output parsing, fact guard, keyword scoring, metrics and calendar logic.
- * Text is written by the language model (see llm-worker.js). The functions here build its instructions, read its
+ * Text is written by the language model (llama.cpp in the browser, see engine.js). The functions here build its instructions, read its
  * answers, remove anything not supported by the user's own details, and do the arithmetic. Anything computed by rules
  * rather than the model is labelled "rule-based" in the interface. */
 (function (root) {

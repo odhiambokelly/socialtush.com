@@ -78,11 +78,12 @@
     <form id="aa-form" class="aa-form">
       <label class="aa-row"><input type="checkbox" id="aa-enabled"> AI Ad Studio is switched on for visitors</label>
       <label class="aa-row"><input type="checkbox" id="aa-img"> Allow AI image generation (SD-Turbo, WebGPU devices only)</label>
-      <fieldset><legend>Models (Hugging Face onnx-community, run in the visitor’s browser)</legend>
+      <fieldset><legend>Models (official GGUF files on Hugging Face, run with llama.cpp in the visitor’s browser)</legend>
         <div class="aa-grid">
-          <label>Graphics-card devices <input id="aa-gpu-id"></label><label>Precision <input id="aa-gpu-dtype"></label><label>Download size (MB) <input id="aa-gpu-mb" type="number" min="1"></label>
-          <label>Processor-only devices <input id="aa-cpu-id"></label><label>Precision <input id="aa-cpu-dtype"></label><label>Download size (MB) <input id="aa-cpu-mb" type="number" min="1"></label>
-        </div></fieldset>
+          <label>Graphics-card devices: repository <input id="aa-gpu-id"></label><label>File <input id="aa-gpu-file"></label><label>Size (MB) <input id="aa-gpu-mb" type="number" min="1"></label>
+          <label>Processor-only devices: repository <input id="aa-cpu-id"></label><label>File <input id="aa-cpu-file"></label><label>Size (MB) <input id="aa-cpu-mb" type="number" min="1"></label>
+          <label>“Better quality” option (8 GB+ computers): repository <input id="aa-quality-id"></label><label>File <input id="aa-quality-file"></label><label>Size (MB) <input id="aa-quality-mb" type="number" min="1"></label>
+        </div><p class="aa-note">Use Q4_K_M or Q5_K_M quantisations. Browsers need about 1.4× the file size in free memory.</p></fieldset>
       <fieldset><legend>Limits</legend><div class="aa-grid">
         <label>Max platforms per campaign <input id="aa-l-plat" type="number" min="1" max="11"></label><label>Max description length <input id="aa-l-desc" type="number" min="200" max="10000"></label>
         <label>Max calendar days <input id="aa-l-days" type="number" min="7" max="90"></label><label>Website analyses per visitor per hour <input id="aa-l-an" type="number" min="1" max="200"></label></div></fieldset>
@@ -176,7 +177,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" crossorigin="anonymous"></script>
 <script src="/assets/js/auth-config.js?v=2"></script>
 <script src="/assets/js/adstudio/platforms.js?v=1"></script>
-<script src="/assets/js/adstudio/admin.js?v=1"></script>
+<script src="/assets/js/adstudio/admin.js?v=2"></script>
 <script src="/assets/js/auth-nav.js?v=2"></script>
 <script src="/assets/js/status-dot.js?v=1" defer></script>
 </body>

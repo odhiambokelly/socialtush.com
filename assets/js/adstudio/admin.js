@@ -16,7 +16,7 @@
   function fill(d) {
     var s = d.settings; state = d;
     $('aa-enabled').checked = d.enabled; $('aa-img').checked = s.image_generation;
-    ['gpu', 'cpu'].forEach(function (k) { $('aa-' + k + '-id').value = s.models[k].id; $('aa-' + k + '-dtype').value = s.models[k].dtype; $('aa-' + k + '-mb').value = s.models[k].mb; });
+    ['gpu', 'cpu', 'quality'].forEach(function (k) { var m = s.models[k] || {}; $('aa-' + k + '-id').value = m.id || ''; $('aa-' + k + '-file').value = m.file || ''; $('aa-' + k + '-mb').value = m.mb || ''; });
     $('aa-l-plat').value = s.limits.max_platforms; $('aa-l-desc').value = s.limits.max_description; $('aa-l-days').value = s.limits.max_calendar_days; $('aa-l-an').value = s.limits.analyses_per_hour;
     $('aa-langs').value = s.languages.join('\n');
     var pb = $('aa-plats'); pb.textContent = ''; PLATS.forEach(function (p) { var l = el('label'), c = el('input'); c.type = 'checkbox'; c.value = p; c.checked = s.platforms.indexOf(p) >= 0; l.appendChild(c); l.appendChild(document.createTextNode(' ' + window.ST_AD_RULES.platforms[p].name)); pb.appendChild(l); });
@@ -45,7 +45,7 @@
     e.preventDefault(); $('aa-saved').textContent = 'Saving…';
     var settings = { image_generation: $('aa-img').checked, models: {}, limits: { max_platforms: +$('aa-l-plat').value, max_description: +$('aa-l-desc').value, max_calendar_days: +$('aa-l-days').value, analyses_per_hour: +$('aa-l-an').value },
       languages: $('aa-langs').value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean), platforms: Array.prototype.map.call(document.querySelectorAll('#aa-plats input:checked'), function (x) { return x.value; }) };
-    ['gpu', 'cpu'].forEach(function (k) { settings.models[k] = { id: $('aa-' + k + '-id').value.trim(), dtype: $('aa-' + k + '-dtype').value.trim(), mb: +$('aa-' + k + '-mb').value, label: $('aa-' + k + '-id').value.split('/').pop().replace(/-ONNX$/i, '') }; });
+    ['gpu', 'cpu', 'quality'].forEach(function (k) { var id = $('aa-' + k + '-id').value.trim(); if (!id) return; settings.models[k] = { id: id, file: $('aa-' + k + '-file').value.trim(), mb: +$('aa-' + k + '-mb').value, label: id.split('/').pop().replace(/-GGUF$/i, '').replace(/-/g, ' ') }; });
     try { await call('admin.set', { enabled: $('aa-enabled').checked, settings: settings }); $('aa-saved').textContent = 'Saved. Visitors get the new settings on their next page load.'; load(); } catch (er) { $('aa-saved').textContent = er.message; }
   });
   $('aa-rform').addEventListener('submit', async function (e) {

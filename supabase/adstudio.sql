@@ -13,8 +13,9 @@ create table if not exists public.adstudio_config (
 );
 insert into public.adstudio_config (id, settings) values (1, jsonb_build_object(
   'models', jsonb_build_object(
-    'gpu', jsonb_build_object('id', 'onnx-community/Qwen2.5-1.5B-Instruct', 'dtype', 'q4f16', 'label', 'Qwen2.5 1.5B Instruct', 'mb', 1222),
-    'cpu', jsonb_build_object('id', 'onnx-community/Qwen2.5-0.5B-Instruct', 'dtype', 'q8', 'label', 'Qwen2.5 0.5B Instruct', 'mb', 512)),
+    'gpu', jsonb_build_object('id', 'Qwen/Qwen2.5-1.5B-Instruct-GGUF', 'file', 'qwen2.5-1.5b-instruct-q4_k_m.gguf', 'label', 'Qwen2.5 1.5B Instruct', 'mb', 1117),
+    'cpu', jsonb_build_object('id', 'Qwen/Qwen2.5-0.5B-Instruct-GGUF', 'file', 'qwen2.5-0.5b-instruct-q4_k_m.gguf', 'label', 'Qwen2.5 0.5B Instruct', 'mb', 491),
+    'quality', jsonb_build_object('id', 'Qwen/Qwen2.5-1.5B-Instruct-GGUF', 'file', 'qwen2.5-1.5b-instruct-q4_k_m.gguf', 'label', 'Qwen2.5 1.5B Instruct', 'mb', 1117)),
   'image_generation', false,
   'limits', jsonb_build_object('max_platforms', 11, 'max_description', 3000, 'max_calendar_days', 90, 'analyses_per_hour', 20),
   'languages', jsonb_build_array('English', 'Swahili', 'French', 'Spanish', 'Portuguese', 'Arabic', 'German'),
@@ -75,3 +76,10 @@ create or replace function public.st_adstudio_prune() returns void language sql 
   delete from adstudio_events where created_at < now() - interval '180 days';
 $$;
 grant execute on function public.st_adstudio_prune() to service_role;
+
+-- 2026-12-26: models moved from ONNX (needed ~4x their size in memory) to official GGUF files run with llama.cpp.
+update public.adstudio_config set settings = jsonb_set(settings, '{models}', jsonb_build_object(
+    'gpu', jsonb_build_object('id', 'Qwen/Qwen2.5-1.5B-Instruct-GGUF', 'file', 'qwen2.5-1.5b-instruct-q4_k_m.gguf', 'label', 'Qwen2.5 1.5B Instruct', 'mb', 1117),
+    'cpu', jsonb_build_object('id', 'Qwen/Qwen2.5-0.5B-Instruct-GGUF', 'file', 'qwen2.5-0.5b-instruct-q4_k_m.gguf', 'label', 'Qwen2.5 0.5B Instruct', 'mb', 491),
+    'quality', jsonb_build_object('id', 'Qwen/Qwen2.5-1.5B-Instruct-GGUF', 'file', 'qwen2.5-1.5b-instruct-q4_k_m.gguf', 'label', 'Qwen2.5 1.5B Instruct', 'mb', 1117)))
+where id = 1 and settings->'models'->'cpu'->>'id' like 'onnx-community/%';
