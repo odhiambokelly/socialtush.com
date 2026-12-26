@@ -62,7 +62,7 @@ returns json language sql security definer set search_path = public as $$
     'features', (select coalesce(json_agg(r order by r.n desc), '[]') from (select feature, count(*) n, count(*) filter (where ok) ok, round(avg(ms) filter (where ok)) avg_ms from e group by feature) r),
     'devices', (select coalesce(json_agg(r), '[]') from (select device, model, count(*) n, round(avg(ms) filter (where ok)) avg_ms from e group by device, model order by 3 desc) r),
     'errors', (select coalesce(json_agg(r), '[]') from (select feature, error, count(*) n, max(created_at) last_at from e where not ok group by feature, error order by n desc limit 50) r),
-    'per_day', (select coalesce(json_agg(r order by r.day), '[]') from (select date_trunc('day', created_at)::date day, count(*) n, count(*) filter (where not ok) failed from e group by 1) r),
+    'per_day', (select coalesce(json_agg(r order by r.day), '[]') from (select date_trunc('day', created_at)::date as day, count(*) n, count(*) filter (where not ok) failed from e group by 1) r),
     'last_hour', (select count(*) from adstudio_events where created_at >= now() - interval '1 hour'),
     'table_mb', round(pg_total_relation_size('public.adstudio_events') / 1048576.0, 2)
   );
