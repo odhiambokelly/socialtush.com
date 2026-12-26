@@ -84,7 +84,7 @@
     var kept = parts.filter(function (sent) {
       if (!sent.trim()) return true;
       if (/^\s*\d{1,2}[.)]\s*$/.test(sent)) return false;                       // a bare list number left by splitting
-      var leak = EX_WORDS.exec(sent); if (leak && facts.indexOf(leak[0].toLowerCase()) < 0) { removed.push({ text: sent.trim(), reason: 'copied from the example business, not about yours' }); return false; }
+      var leak = EX_WORDS.exec(sent); if (leak && facts.indexOf(leak[0].toLowerCase().slice(0, Math.max(4, leak[0].length - 3))) < 0) { removed.push({ text: sent.trim(), reason: 'copied from the example business, not about yours' }); return false; }
       if (/\bfree\b/i.test(sent) && !/\bfree\b/.test(facts)) { removed.push({ text: sent.trim(), reason: 'says "free", which is not in your details' }); return false; }
       var figs = V ? V.figures(sent.replace(/^\s*\d{1,2}[.)]\s+/, '')) : [];
       var badFig = figs.find(function (f) { return !known[f.digits] && !known[f.digits.replace(/0+$/, '')] && !/^(24|7|365|1|2|3)$/.test(f.digits); });
@@ -107,12 +107,12 @@
   // ------------------------------------------------------------------ worked example (small models follow an example far better than instructions)
   // The example business is unrelated on purpose; any of its words that show up in an answer are removed by the guard.
   var EX = { business: 'Lakeview Bicycle Repairs', product: 'Bicycle repair service', description: 'Local bicycle workshop in Riverside. Fixes punctures, brakes and gears while you wait. Open Monday to Saturday. Book online or walk in.', price: 'Puncture repair from $12', country: 'United States', market: 'Riverside', audience: 'commuters and weekend cyclists', objective: 'service', language: 'English', tone: 'Friendly', platforms: ['facebook'] };
-  var EX_WORDS = /\b(lakeview|bicycles?|bikes?|cycl(?:ing|ists?|e)|punctures?|riverside|gears?|brakes?|workshop|mechanics?|tyres?|tires?|commut(?:e|ers?|ing)|\$12)\b/i;
+  var EX_WORDS = /\b(lakeview|bicycles?|bikes?|cycl(?:ing|ists?|e)|punctures?|riverside|gears?|brakes?|workshop|mechanics?|tyres?|tires?|commut(?:e|ers?|ing)|\$12|overnight|downtime|back on the road|while you wait|walk in|bookings?|book a repair|booking page|promote a service)\b/i;
   var EXF = {
     HOOK: 'Flat tyre ruining your week?', PRIMARY: 'Lakeview Bicycle Repairs fixes punctures, brakes and gears while you wait in Riverside. Walk in or book online today.',
     HEADLINE: 'Bike Repairs While You Wait', HEADLINE2: 'Your local Riverside workshop', DESCRIPTION: 'Punctures, brakes and gears fixed',
     SHORT: 'Your bike, fixed while you wait.', LONG: 'Lakeview Bicycle Repairs is a local workshop in Riverside. We fix punctures, brakes and gears while you wait. Puncture repair starts from $12. Walk in Monday to Saturday or book online.',
-    USP: 'Repairs done while you wait by a local Riverside workshop.', BENEFITS: 'Back on the road the same day; No need to leave your bike overnight; Clear price from $12 for punctures',
+    USP: 'Repairs done while you wait by a local Riverside workshop.', BENEFITS: 'Repairs finished the same day; Friendly local mechanics; Clear price from $12 for punctures',
     CTA: 'Book a repair', SCRIPT: '[Close-up of a flat tyre] Stuck with a puncture? [Mechanic fixing the wheel] Lakeview fixes it while you wait. [Rider cycling away] Book online today.',
     LONG_HEADLINE: 'Bicycle repairs in Riverside, done while you wait', BRAND: 'Lakeview Bicycle Repairs', HEADER: 'Bike fixed today?', FOOTER: 'Reply STOP to opt out',
     POST: 'Lakeview Bicycle Repairs, Riverside. Punctures, brakes and gears fixed while you wait. Puncture repair from $12. Open Monday to Saturday. Book online or walk in.'
@@ -192,6 +192,7 @@
     if (P.disclosure === 'optout' && !/stop|opt.?out/i.test((ad.fields.footer || '') + (ad.fields.primary || ''))) ad.fields.footer = clip((ad.fields.footer ? ad.fields.footer + ' ' : '') + 'Reply STOP to opt out.', 60);
     var objName = (OBJECTIVES[b.objective] || '').toLowerCase();
     Object.keys(ad.fields).concat(Object.keys(ad.extra)).forEach(function (k) { var o = ad.fields[k] != null ? ad.fields : ad.extra; if (o[k] && o[k].trim().toLowerCase().replace(/[.!]$/, '') === objName) o[k] = ''; });
+    if (ad.extra.cta) ad.extra.cta = ad.extra.cta.split(/\s*(?:,|\/|\bor\b|;)\s*/)[0].replace(/[.!]+$/, '').trim();
     ad.cta = ad.extra.cta || '';
     var removed = guardObject(ad.fields, b).concat(guardObject(ad.extra, b));
     var gb = ad.benefits.map(function (x) { return guard(x, b); }); gb.forEach(function (g) { removed = removed.concat(g.removed); }); ad.benefits = gb.map(function (g) { return g.text; }).filter(Boolean);
@@ -201,8 +202,9 @@
   }
 
   function strategyPrompt(b) {
-    return exampleTurn(b, 'Plan the advertising campaign for the objective "' + (OBJECTIVES[b.objective] || '') + '". Answer with exactly these lines: ANGLE (one sentence), USP (one sentence), PAINS (3 customer problems separated by ;), BENEFITS (4 customer benefits separated by ;), STRUCTURE (2 sentences), CREATIVE (2 sentences), DURATION (one sentence), TESTING (2 sentences), MEASURE (2 sentences).',
-      'ANGLE: Show riders how fast they can be back on the road, because downtime is their biggest worry.\nUSP: Repairs done while you wait by a local Riverside workshop.\nPAINS: A broken bike stops the daily commute; Shops keep bikes for days; Unclear repair prices\nBENEFITS: Same-day repairs; No need to leave the bike overnight; Clear starting price; Friendly local mechanics\nSTRUCTURE: Start with awareness ads showing a quick repair to local riders. Then retarget people who visited the booking page with an offer to book.\nCREATIVE: Short videos of a puncture being fixed in minutes and photos of the workshop. Show the price and the booking button clearly.\nDURATION: Run for at least 14 days so there are enough results to compare.\nTESTING: Test two opening hooks and two images in the first week. Keep the version with the lower cost per booking.\nMEASURE: Track bookings and calls, because the objective is to promote a service. Also watch the cost per booking.');
+    var obj = OBJECTIVES[b.objective] || 'Increase sales';
+    return exampleTurn(b, 'Plan the advertising campaign for the objective "' + obj + '". Answer with exactly these lines: ANGLE (one sentence), USP (one sentence), PAINS (3 customer problems separated by ;), BENEFITS (4 customer benefits separated by ;), STRUCTURE (2 sentences), CREATIVE (2 sentences), DURATION (one sentence), TESTING (2 sentences), MEASURE (2 sentences).',
+      'ANGLE: Show riders that their bike is fixed the same day, because that is what they care about most.\nUSP: Same-day repairs by a local Riverside workshop.\nPAINS: A broken bike stops their daily ride; Other shops are slow; Repair prices are unclear\nBENEFITS: Same-day repairs; Friendly local mechanics; Clear starting price; Open six days a week\nSTRUCTURE: Start with ads that introduce the workshop to local riders. Then show a second ad to people who clicked, with a clear reason to act now.\nCREATIVE: Short videos of a repair from start to finish and photos of the workshop. Show the price and the main button clearly.\nDURATION: Run for at least 14 days so there are enough results to compare.\nTESTING: Test two opening lines and two images in the first week. Keep the version that gets results at the lowest cost.\nMEASURE: Track the results that match the objective "' + obj + '". Also watch the cost per result so the budget goes to the best ads.');
   }
   function readStrategy(text, b) {
     var r = parseLabeled(text, ['ANGLE', 'USP', 'PAINS', 'BENEFITS', 'STRUCTURE', 'CREATIVE', 'DURATION', 'TESTING', 'MEASURE']);

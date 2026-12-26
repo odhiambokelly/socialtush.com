@@ -42,6 +42,11 @@ const au2 = C.readAudience('AGE: 2 to 4 because x\nMARKETS: Nairobi; Westlands b
 ok(au2.age.items.length === 0 && au2.interests.items.length === 0 && au2.markets.items.length === 2, 'nonsense audience ranges dropped');
 const kwj = C.readKeywords('keen | commercial\nbike repair near me | local\nsourdough delivery westlands | local', b);
 ok(!kwj.some(k => k.keyword === 'keen' || /bike/.test(k.keyword)) && kwj.some(k => k.keyword === 'sourdough delivery westlands'), 'junk single words and example keywords dropped');
+ok(C.readPlatform('PRIMARY: Fresh sourdough in Westlands. Order now.\nHEADLINE: Fresh sourdough\nDESCRIPTION: Westlands\nCTA: Shop now, Learn more, Sign up', b, 'facebook', R).cta === 'Shop now', 'first CTA kept when several listed');
+ok(C.guard('No need to leave your bread overnight.', b).removed.length === 1 && C.guard('Track bookings on the booking page.', b).removed.length === 1, 'example phrases (overnight, booking) removed');
+const svc = C.readInput(Object.assign({}, base, { description: 'Hair salon in Kilimani. Book online for braids and cuts.' })).data;
+ok(C.guard('Book online in seconds.', svc).removed.length === 0, 'real "book" wording kept when the business uses it');
+ok(/"Increase sales"/.test(C.strategyPrompt(b)[2].content) && !/promote a service/.test(JSON.stringify(C.strategyPrompt(b))), 'strategy example uses the visitor\'s own objective');
 // prompts differ per platform
 const pf = JSON.stringify(C.platformPrompt(b, 'facebook', R)), pt = JSON.stringify(C.platformPrompt(b, 'tiktok', R)), pw = JSON.stringify(C.platformPrompt(b, 'whatsapp', R));
 ok(pf !== pt && /\\nSCRIPT:/.test(pt) && !/\\nSCRIPT:/.test(pf) && /\\nFOOTER:/.test(pw), 'platform prompts differ');

@@ -73,6 +73,7 @@
     })().catch(function (e) {
       self.loadPromise = null; try { if (self.w) self.w.exit(); } catch (x) {} self.w = null;
       var m = String(e && e.message || e);
+      if (/AccessHandle|removeEntry|modifications are not allowed|NoModificationAllowed|Writable stream/i.test(m)) throw new Error('The model file is in use by another SocialTush tab or an unfinished download. Close other AI Ad Studio tabs, reload this page and try again.');
       throw new Error(/memory|alloc|OOM|out of bounds/i.test(m) ? 'The device ran out of memory while starting the model.' : /fetch|network|Failed to load|HTTP/i.test(m) ? 'The model could not be downloaded (' + m.slice(0, 120) + '). Check your connection and try again.' : /quota|space/i.test(m) ? 'Your browser has no storage space left for the model file.' : m.slice(0, 200));
     });
     return this.loadPromise;

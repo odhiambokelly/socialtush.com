@@ -32,8 +32,8 @@
     if (!DEV.ok) { engState('bad', 'This device cannot run the AI model', DEV.reason + ' You can still use performance analysis and the creative editor.'); return; }
     Eng.use(DEV.model, DEV.device);
     engState(DEV.warn ? 'warn' : 'ok', 'Ready to load ' + DEV.model.label + ' (' + DEV.model.mb + ' MB)', (DEV.gpu ? 'Your graphics card (' + DEV.gpu.name + ') will run it with WebGPU. ' : '') + (DEV.warn || 'The model downloads once and is cached by your browser.'));
-    $('eng-load').hidden = false; $('eng-load').textContent = 'Load AI model (' + DEV.model.mb + ' MB)';
-    if (DEV.quality && DEV.quality.file !== DEV.model.file) { $('eng-load-q').hidden = false; $('eng-load-q').textContent = 'Better quality, slower (' + (Math.round(DEV.quality.mb / 100) / 10) + ' GB)'; }
+    $('eng-load').hidden = false; $('eng-load').textContent = 'Load AI model (' + DEV.model.mb + ' MB' + (DEV.device === 'webgpu' ? '' : ', faster') + ')';
+    if (DEV.quality && DEV.quality.file !== DEV.model.file) { $('eng-load-q').hidden = false; $('eng-load-q').textContent = 'Better writing, much slower (' + (Math.round(DEV.quality.mb / 100) / 10) + ' GB)'; $('eng-load-q').title = 'Measured on a 12-core computer without a graphics card: about 1 minute per section, against about 20 seconds for the standard model.'; }
   }
   var root = window;
   function mergeRules(base, over) { var r = JSON.parse(JSON.stringify(base)); r.version = over.version || r.version; Object.keys(over.platforms || {}).forEach(function (k) { r.platforms[k] = Object.assign({}, r.platforms[k], over.platforms[k]); }); if (over.risk) r.risk = Object.assign({}, r.risk, over.risk); return r; }
