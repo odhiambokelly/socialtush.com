@@ -422,14 +422,14 @@
   var DESIGN_STYLES = ['business', 'ecommerce', 'service', 'realestate', 'christmas', 'blackfriday', 'valentine'];
   var DESIGN_LAYOUTS = ['center', 'left', 'bottom'];
   function designPrompt(b) {
-    return exampleTurn(b, 'Design 4 different advertisement images. For each, choose a style (business, ecommerce, service, realestate, christmas, blackfriday or valentine), a layout (center, left or bottom), a headline of up to 32 characters, a supporting line of up to 60 characters and a call-to-action button of up to 18 characters. One per line: DESIGN | style | layout | headline | supporting line | button.',
-      'DESIGN | service | center | Bike Repairs While You Wait | Punctures, brakes and gears fixed in Riverside | Book a Repair\nDESIGN | business | left | Your Local Bike Workshop | Friendly mechanics, open Monday to Saturday | Visit Us\nDESIGN | ecommerce | bottom | Puncture Repair from $12 | Quick fixes so you can ride again today | Book Online\nDESIGN | service | left | Back on the Road Today | Walk in or book your repair online | Get It Fixed');
+    return exampleTurn(b, 'Design 4 advertisement images, each with a different message: BENEFIT (the main benefit), PRICE (the price or offer; if no price is given, what the customer gets), TRUST (why choose this business) and ACTION (invite people to act). For each, choose a style (business, ecommerce, service, realestate, christmas, blackfriday or valentine) and a layout (center, left or bottom). Write a headline of up to 32 characters, a supporting line of up to 60 characters and a button of up to 18 characters. Every headline must be different. One per line: MESSAGE | style | layout | headline | supporting line | button.',
+      'BENEFIT | service | center | Repairs While You Wait | Punctures, brakes and gears fixed in Riverside | Book a Repair\nPRICE | ecommerce | left | Puncture Repair from $12 | Clear prices before any work starts | See Prices\nTRUST | business | bottom | Your Local Bike Workshop | Friendly mechanics, open Monday to Saturday | Visit Us\nACTION | service | left | Ride Again Today | Walk in or book your repair online | Book Online');
   }
   function readDesigns(text, b) {
     var out = [], removed = [], seen = {};
     String(text || '').split('\n').forEach(function (ln) {
       var m = ln.replace(/^[\s\-*\u2022\d.)]+/, '').split('|').map(function (x) { return tidy(x); });
-      if (m.length < 4 || !/^design/i.test(m[0])) return;
+      if (m.length < 4 || !/^(design|benefit|price|trust|action|message)/i.test(m[0])) return;
       var style = (m[1] || '').toLowerCase().replace(/[^a-z]/g, ''), layout = (m[2] || '').toLowerCase().replace(/[^a-z]/g, '');
       var parts = { headline: clip(m[3], 60), sub: clip(m[4] || '', 90), cta: clip(m[5] || '', 30) };
       Object.keys(parts).forEach(function (k) {
@@ -437,15 +437,18 @@
         if (/^(headline|supporting line|button|style|layout|call to action)$/i.test(v)) v = '';
         var g = guard(v, b); removed = removed.concat(g.removed); parts[k] = g.text;
       });
-      if (!parts.headline || seen[parts.headline.toLowerCase()]) return; seen[parts.headline.toLowerCase()] = 1;
+      var hl = parts.headline; if (hl.length > 44) hl = (hl.split(/[,:\u2013\u2014-]\s/)[0] || hl).trim(); if (hl.length > 44) hl = '';
+      parts.headline = hl; if (!parts.cta) parts.cta = OBJ_CTA[b.objective] || 'Learn More';
+      var key = parts.headline.toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (!parts.headline || seen[key]) return; seen[key] = 1;
       out.push({ style: DESIGN_STYLES.indexOf(style) >= 0 ? style : DESIGN_STYLES[out.length % 3], layout: DESIGN_LAYOUTS.indexOf(layout) >= 0 ? layout : DESIGN_LAYOUTS[out.length % 3],
-        headline: parts.headline.length > 40 ? parts.headline.slice(0, 40).replace(/\s+\S*$/, '') : parts.headline, sub: parts.sub.length > 70 ? parts.sub.slice(0, 70).replace(/\s+\S*$/, '') : parts.sub,
+        headline: parts.headline, sub: parts.sub.length > 70 ? parts.sub.slice(0, 70).replace(/\s+\S*$/, '') : parts.sub,
         cta: parts.cta.length > 22 ? parts.cta.slice(0, 22).replace(/\s+\S*$/, '') : parts.cta, source: 'ai' });
     });
     out = out.slice(0, 4);
     // if the model gave fewer than 4 usable designs, complete the set from the user's own words (labelled)
     var fb = fallbackDesigns(b);
-    for (var i = 0; out.length < 4 && i < fb.length; i++) if (!seen[fb[i].headline.toLowerCase()]) { seen[fb[i].headline.toLowerCase()] = 1; out.push(fb[i]); }
+    for (var i = 0; out.length < 4 && i < fb.length; i++) { var fk = fb[i].headline.toLowerCase().replace(/[^a-z0-9]/g, ''); if (!seen[fk]) { seen[fk] = 1; out.push(fb[i]); } }
     return { designs: out, removed: removed };
   }
   function fallbackDesigns(b) {

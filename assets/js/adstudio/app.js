@@ -388,12 +388,12 @@
   function cover(ctx, img, W, H) { var r = Math.max(W / img.width, H / img.height), w = img.width * r, h = img.height * r; ctx.drawImage(img, (W - w) / 2, (H - h) / 2, w, h); }
   var boxes = [];
   /** Draw a creative state (the editor's, or an AI design) onto a canvas. Returns the hit boxes for dragging. */
-  function drawScene(cv, st) {
-    var sz = SIZES[st.ratio]; if (cv.width !== sz[0] || cv.height !== sz[1]) { cv.width = sz[0]; cv.height = sz[1]; }
+  function drawScene(cv, st, f) {
+    f = f || 1; var sz = SIZES[st.ratio], cw = Math.round(sz[0] * f), ch = Math.round(sz[1] * f); if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
     var ctx = cv.getContext('2d'), W = cv.width, H = cv.height, k = Math.min(W, H) / 1080, out = [];
     if (st.bg === 'photo' && st.bgImg) cover(ctx, st.bgImg, W, H); else if (st.bg === 'ai' && st.aiImg) cover(ctx, st.aiImg, W, H); else drawTemplate(ctx, W, H, TEMPLATES[st.bg] ? st.bg : 't-business');
     var p = st.prodCut || st.prod;
-    if (p) { var maxW = W * st.scale, maxH = H * st.scale, r = Math.min(maxW / p.width, maxH / p.height), w = p.width * r, h = p.height * r, x = st.px * W - w / 2, y = st.py * H - h / 2; ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 40; ctx.shadowOffsetY = 16; ctx.drawImage(p, x, y, w, h); ctx.restore(); out.push({ kind: 'product', x: x, y: y, w: w, h: h }); }
+    if (p) { var maxW = W * st.scale, maxH = H * st.scale, r = Math.min(maxW / p.width, maxH / p.height), w = p.width * r, h = p.height * r, x = st.px * W - w / 2, y = st.py * H - h / 2; ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 40 * f; ctx.shadowOffsetY = 16 * f; ctx.drawImage(p, x, y, w, h); ctx.restore(); out.push({ kind: 'product', x: x, y: y, w: w, h: h }); }
     var accent = (TEMPLATES[st.bg] || TEMPLATES['t-business'])[2];
     st.texts.forEach(function (t) {
       if (!t.on || !t.text.trim()) return;
@@ -494,13 +494,16 @@
   var DESIGNS = null;
   function renderDesigns() {
     var box = clear($('cr-designs')), note = clear($('cr-designs-note')); if (!DESIGNS) return;
+    var gen = (renderDesigns.gen = (renderDesigns.gen || 0) + 1);
     DESIGNS.designs.forEach(function (d, i) {
       var f = el('figure', 'stu-design'), cv = document.createElement('canvas'); cv.setAttribute('aria-label', 'Design ' + (i + 1) + ': ' + d.headline);
-      var st = designState(d); drawScene(cv, st); f.appendChild(cv);
+      var sz0 = SIZES[CR.ratio]; cv.width = Math.round(sz0[0] * 0.4); cv.height = Math.round(sz0[1] * 0.4); f.appendChild(cv);
+      // previews are drawn at 40% size, one per frame, so the page never pauses; downloads are drawn at full size
+      setTimeout(function () { requestAnimationFrame(function () { if (gen === renderDesigns.gen) drawScene(cv, designState(d), 0.4); }); }, i * 60);
       var cap = el('figcaption'); cap.appendChild(el('b', null, 'Design ' + (i + 1))); cap.appendChild(el('span', 'stu-tag' + (d.source === 'ai' ? ' ai' : ''), d.source === 'ai' ? 'AI-designed' : 'Built from your details')); f.appendChild(cap);
       var row = el('div', 'stu-row'), use = el('button', 'hz-btn', 'Edit this design'), dl = el('button', 'hz-btn', 'Download PNG'); use.type = dl.type = 'button';
       use.addEventListener('click', function () { var ns = designState(d); CR.bg = ns.bg; CR.bgImg = null; CR.px = ns.px; CR.py = ns.py; CR.scale = ns.scale; CR.texts = ns.texts; $('cr-bg').value = ns.bg; $('cr-bg-photo-row').hidden = true; $('cr-scale').value = Math.round(ns.scale * 100); initTexts(); draw(); $('cr-canvas').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
-      dl.addEventListener('click', function () { cv.toBlob(function (bl) { if (bl) download('ad-design-' + (i + 1) + '-' + slug((S.input || {}).business || 'socialtush') + '-' + CR.ratio.replace(':', 'x') + '.png', bl, 'image/png'); }, 'image/png'); });
+      dl.addEventListener('click', function () { var full = document.createElement('canvas'); drawScene(full, designState(d), 1); full.toBlob(function (bl) { if (bl) download('ad-design-' + (i + 1) + '-' + slug((S.input || {}).business || 'socialtush') + '-' + CR.ratio.replace(':', 'x') + '.png', bl, 'image/png'); }, 'image/png'); });
       row.appendChild(use); row.appendChild(dl); f.appendChild(row); box.appendChild(f);
     });
     if (DESIGNS.removed && DESIGNS.removed.length) removedNote(note, DESIGNS.removed);
