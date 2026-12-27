@@ -191,6 +191,14 @@
       (P.hashtags.max === 0 ? ' No hashtags.' : ' No hashtags in the text.') + (P.emoji === false ? ' No emojis.' : '') + ' Answer with exactly these lines and nothing else: ' + labels.join(', ') + '.';
     return adPrefix(b).concat([{ role: 'user', content: factsBlock(b) + '\n\nNow do the same for THIS business. Use only these new facts and write completely new text. Do not copy any words from the earlier example.\n\n' + instruction }]);
   }
+  function fitLength(v, max) {
+    var t = String(v).trim(); if (t.length <= max) return t;
+    var cut = t.slice(0, max), i = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '), cut.lastIndexOf('? '));
+    if (i >= max * 0.4) return cut.slice(0, i + 1).trim();
+    i = Math.max(cut.lastIndexOf(', '), cut.lastIndexOf('; '), cut.lastIndexOf(' \u2013 '));
+    if (i >= max * 0.4) return cut.slice(0, i).trim();
+    return cut.replace(/\s+\S*$/, '').replace(/[\s,;:]+(and|or|with|for|to|of|the|a)?$/i, '').trim();
+  }
   function readPlatform(text, b, pid, rules) {
     var labels = PLATFORM_FIELDS[pid];
     var raw = parseLabeled(text, labels), P = rules.platforms[pid];
@@ -220,6 +228,9 @@
     var removed = guardObject(ad.fields, b).concat(guardObject(ad.extra, b));
     var gb = ad.benefits.map(function (x) { return guard(x, b); }); gb.forEach(function (g) { removed = removed.concat(g.removed); }); ad.benefits = gb.map(function (g) { return g.text; }).filter(Boolean);
     ad.removed = removed;
+    // text over a platform's hard limit is shortened at a natural break (never padded or rewritten)
+    ad.shortened = [];
+    Object.keys(P.fields).forEach(function (k) { var max = P.fields[k].max, v = ad.fields[k]; if (v && max && V && V.len(v) > max) { ad.fields[k] = fitLength(v, max); ad.shortened.push(P.fields[k].label); } });
     ad.complete = Object.keys(P.fields).every(function (k) { return ad.fields[k]; });
     return ad;
   }

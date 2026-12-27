@@ -155,4 +155,6 @@ ok(h3.includes('Grow With Social Media') && !h3.some(h => /per month|property/i.
 const tk = C.readPlatform('HOOK: The Ultimate Guide!\nPRIMARY: Fresh sourdough daily in Westlands.\nCTA: Order today!\n\n[Scene 1] A loaf comes out of the oven.\n[Scene 2] Slicing the bread.', b, 'tiktok', R);
 ok(/^\[Scene 1\]/.test(tk.fields.script) && tk.cta === 'Order today', 'unlabelled TikTok script after the call to action is recovered');
 ok(C.guard('Fixed prices from KES 350 per session.', b).removed.length === 1, 'invented "per session" removed');
+const tk2 = C.readPlatform('HOOK: x\nPRIMARY: SocialTush helps businesses grow with social media marketing, SEO, content creation and online advertising.\nSCRIPT: [Scene] Hello.\nCTA: Order now', bNo, 'tiktok', R);
+ok(tk2.fields.primary === 'SocialTush helps businesses grow with social media marketing, SEO' && tk2.shortened.length === 1, 'text over the hard limit is shortened at a natural break: ' + tk2.fields.primary);
 console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

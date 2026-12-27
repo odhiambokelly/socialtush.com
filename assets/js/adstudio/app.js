@@ -284,6 +284,7 @@
       if (ad.hashtags.length) kv(card, 'Hashtags', ad.hashtags.join(' '));
       var v = S.validation[pid + ':' + vk]; if (v) card.appendChild(badges(v));
       removedNote(card, ad.removed);
+      if (ad.shortened && ad.shortened.length) card.appendChild(el('p', 'stu-note', 'Shortened at a natural break to fit the platform limit: ' + ad.shortened.join(', ') + '.'));
       n.appendChild(card);
     });
   }
