@@ -152,7 +152,9 @@
     threads: ['HOOK', 'PRIMARY', 'CTA'],
     whatsapp: ['HEADER', 'HOOK', 'PRIMARY', 'FOOTER', 'CTA'],
     telegram: ['HOOK', 'PRIMARY', 'POST', 'CTA'],
-    google: ['HEADLINES', 'DESCRIPTIONS', 'PATH1', 'PATH2', 'CTA']
+    // Google Ads: the small model reliably writes the same five labelled lines as the other ads; they are assembled
+    // into the responsive search ad's headline and description lists (see readPlatform).
+    google: ['HOOK', 'PRIMARY', 'HEADLINE', 'DESCRIPTION', 'CTA']
   };
   var FIELD_HELP = {
     HOOK: 'opening line that stops the scroll', PRIMARY: 'main ad text', HEADLINE: 'main headline', HEADLINE2: 'secondary headline', DESCRIPTION: 'description line',
@@ -185,12 +187,12 @@
   function platformPrompt(b, pid, rules, variant, strategy) {
     var P = rules.platforms[pid], lim = limitsFor(pid, rules);
     var labels = PLATFORM_FIELDS[pid];
-    var limits = labels.map(function (L) { var l = lim[FIELD_KEY[L]]; return l ? L + ' up to ' + l.rec + ' characters' + (P.fields[FIELD_KEY[L]] && P.fields[FIELD_KEY[L]].list ? ' each' : '') : null; }).filter(Boolean).join(', ');
+    var limits = labels.map(function (L) { var l = P.promptLengths && P.promptLengths[L] ? { rec: P.promptLengths[L] } : lim[FIELD_KEY[L]]; return l ? L + ' up to ' + l.rec + ' characters' + (P.fields[FIELD_KEY[L]] && P.fields[FIELD_KEY[L]].list ? ' each' : '') : null; }).filter(Boolean).join(', ');
     var v = variant && VARIANTS[variant] ? ' Style: ' + VARIANTS[variant].name + ' (' + VARIANTS[variant].guide + ').' : '';
     var ang = strategy && strategy.angle ? ' Angle: ' + strategy.angle : '';
     var extra = labels.filter(function (L) { return AD_EX_LABELS.indexOf(L) < 0; }).map(function (L) { return L + ' is the ' + FIELD_HELP[L] + '.'; }).join(' ');
     var instruction = 'Write a ' + P.name + ' advertisement. Lengths: ' + limits + '. ' + (extra ? extra + ' ' : '') + 'CTA is 2 to 5 words, for example: ' + P.ctas.slice(0, 3).join(', ') + '.' + v + ang +
-      (P.hashtags.max === 0 ? ' No hashtags.' : ' No hashtags in the text.') + (P.emoji === false ? ' No emojis.' : '') + ' Answer with exactly these lines and nothing else: ' + labels.join(', ') + '.';
+      (P.hashtags.max === 0 ? ' No hashtags.' : ' No hashtags in the text.') + (P.emoji === false ? ' No emojis.' : '') + (P.noExclaimIn ? ' No exclamation marks.' : '') + ' Answer with exactly these lines and nothing else: ' + labels.join(', ') + '.';
     return adPrefix(b).concat([{ role: 'user', content: factsBlock(b) + '\n\nNow do the same for THIS business. Use only these new facts and write completely new text. Do not copy any words from the earlier example.\n\n' + instruction }]);
   }
   function fitLength(v, max) {
@@ -227,6 +229,14 @@
     Object.keys(ad.fields).concat(Object.keys(ad.extra)).forEach(function (k) { var o = ad.fields[k] != null ? ad.fields : ad.extra; if (o[k] && o[k].trim().toLowerCase().replace(/[.!]$/, '') === objName) o[k] = ''; });
     if (ad.extra.cta) ad.extra.cta = ad.extra.cta.split(/\s*(?:,|\/|\bor\b|;)\s*/)[0].replace(/[.!]+$/, '').trim();
     ad.cta = ad.extra.cta || '';
+    // Google Ads: build the headline and description lists from the model's lines
+    if (P.fields.headlines && !ad.fields.headlines) {
+      var asHead = function (x) { x = String(x || '').replace(/[.!]+$/, '').trim(); return V && V.len(x) > 30 ? fitLength(x, 30) : x; };
+      var cta = String(ad.extra.cta || '').split(/\s*(?:,|\/|\bor\b|;)\s*/)[0].replace(/[.!]+$/, '').trim();
+      ad.fields.headlines = [ad.extra.headline, ad.extra.hook, cta].map(asHead).filter(function (x) { return x && x.length >= 3 && x.split(/\s+/).length >= 2; }).join('\n');
+    }
+    if (P.fields.descriptions && !ad.fields.descriptions) ad.fields.descriptions = [ad.extra.description, ad.extra.primary].map(function (x) { x = String(x || '').trim(); return V && V.len(x) > 90 ? fitLength(x, 90) : x; }).filter(function (x) { return x && x.length >= 15; }).join('\n');
+    if (P.fields.path2 && !ad.fields.path2) { var pw = clip(b.product, 60).toLowerCase().replace(/[^a-z0-9\s-]/g, '').trim().split(/\s+/).filter(function (w) { return w.length > 2 && !STOP[w]; }); ad.fields.path2 = (pw[1] || pw[0] || '').slice(0, 15); }
     // list fields (Google Ads headlines and descriptions): each item is checked on its own
     var listRemoved = [], listKeys = Object.keys(P.fields).filter(function (k) { return P.fields[k].list; }), listVals = {};
     ad.filled = [];
