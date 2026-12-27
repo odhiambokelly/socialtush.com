@@ -55,8 +55,9 @@
   $('eng-stop').addEventListener('click', function () { Eng.abort(); });
   Eng.on(function (s) {
     if ('running' in s) $('eng-stop').hidden = !s.running;
-    if (s.released) engState('ok', 'AI resting to free memory', 'It was unused for a few minutes, so its memory was given back to your computer. It restarts by itself in a few seconds the next time you generate.');
+    if (s.released) engState('ok', 'AI resting to free memory', 'It was not in use, so its memory was given back to your computer. It restarts by itself in a few seconds the next time you generate.');
     if (s.reloading) engState('busy', 'Restarting the AI\u2026', 'This takes a few seconds.');
+    if (s.reloadFailed) engState('bad', 'The AI could not restart', s.reloadFailed);
     if (s.reloaded) engState('ok', 'AI model ready: ' + Eng.provider.label, 'Everything you generate is written on this device.');
   });
 

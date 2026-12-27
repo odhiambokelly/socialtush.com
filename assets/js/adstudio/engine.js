@@ -64,23 +64,39 @@
     if (this.loaded) return Promise.resolve({ cached: true });
     if (this.loadPromise) return this.loadPromise;
     this.loadPromise = (async function () {
+      await self.lock();
       var mod = await import(WL + 'index.min.js');
       self.w = new mod.Wllama({ default: new URL(WL + 'wasm/wllama.wasm', location.href).href }, { suppressNativeLog: true });
       var threads = root.crossOriginIsolated ? gentleThreads(navigator.hardwareConcurrency) : 1;
       await self.w.loadModelFromUrl(modelUrl(self.model), {
-        n_ctx: 4096, n_batch: 512, n_threads: threads, n_gpu_layers: self.device === 'webgpu' ? 99 : 0,
+        n_ctx: 4096, n_batch: 256, n_threads: threads, n_gpu_layers: self.device === 'webgpu' ? 99 : 0,
         progressCallback: function (p) { if (onProgress && p && p.total) onProgress({ loaded: p.loaded, total: p.total }); }
       });
       self.loaded = true; self.everLoaded = true; self.threads = threads;
       return { threads: threads, multithread: root.crossOriginIsolated };
     })().catch(function (e) {
-      self.loadPromise = null; try { if (self.w) self.w.exit(); } catch (x) {} self.w = null;
+      self.loadPromise = null; try { if (self.w) self.w.exit(); } catch (x) {} self.w = null; if (!(e && e.locked)) self.unlock();
+      if (e && e.locked) throw e;
       var m = String(e && e.message || e);
       if (/AccessHandle|removeEntry|modifications are not allowed|NoModificationAllowed|Writable stream/i.test(m)) throw new Error('The model file is in use by another SocialTush tab or an unfinished download. Close other AI Ad Studio tabs, reload this page and try again.');
       throw new Error(/memory|alloc|OOM|out of bounds/i.test(m) ? 'The device ran out of memory while starting the model.' : /fetch|network|Failed to load|HTTP/i.test(m) ? 'The model could not be downloaded (' + m.slice(0, 120) + '). Check your connection and try again.' : /quota|space/i.test(m) ? 'Your browser has no storage space left for the model file.' : m.slice(0, 200));
     });
     return this.loadPromise;
   };
+  // One copy of the model per browser: every SocialTush tab shares one lock, so two tabs can never load two models
+  // (two copies were what ran an 8 GB computer out of memory). The lock is released when the model is unloaded.
+  var LOCK = 'socialtush-adstudio-ai';
+  BrowserProvider.prototype.lock = function () {
+    var self = this;
+    if (self.release || !(navigator.locks && navigator.locks.request)) return Promise.resolve();
+    return new Promise(function (res, rej) {
+      navigator.locks.request(LOCK, { ifAvailable: true }, function (l) {
+        if (!l) { var e = new Error('The AI is already running in another SocialTush tab. Close that tab, or leave it for 3 minutes so its AI rests, then try again here.'); e.locked = true; rej(e); return; }
+        return new Promise(function (done) { self.release = done; res(); });
+      }).catch(rej);
+    });
+  };
+  BrowserProvider.prototype.unlock = function () { if (this.release) { var r = this.release; this.release = null; r(); } };
   BrowserProvider.prototype.generate = async function (messages, opts) {
     opts = opts || {};
     if (!this.loaded) throw new Error('Load the AI model first.');
@@ -100,7 +116,7 @@
   };
   BrowserProvider.prototype.abort = function () { if (this.ctrl) this.ctrl.abort(); };
   /** Free the model's memory. The file stays cached, so the next request restarts it in a few seconds. */
-  BrowserProvider.prototype.unload = function () { if (!this.loaded) return false; try { this.w.exit(); } catch (e) {} this.w = null; this.loaded = false; this.loadPromise = null; return true; };
+  BrowserProvider.prototype.unload = function () { if (!this.loaded) return false; try { this.w.exit(); } catch (e) {} this.w = null; this.loaded = false; this.loadPromise = null; this.unlock(); return true; };
 
   // ---------------------------------------------------------------- test provider (local automated tests only)
   function TestProvider(fn) { this.id = 'test'; this.label = 'Test responder (local tests only, not AI)'; this.model = { id: 'test', label: 'test' }; this.device = 'test'; this.fn = fn; this.loaded = false; }
@@ -123,7 +139,7 @@
     /** After a few idle minutes the model is unloaded to give the memory back to the computer. */
     touch: function () {
       var self = this; self.lastUsed = Date.now(); clearTimeout(self.idleTimer);
-      self.idleTimer = setTimeout(function () { if (!self.running && !self.waiting && self.provider && self.provider.unload && self.provider.unload()) self.emit({ released: true }); }, self.idleMs);
+      self.idleTimer = setTimeout(function () { self.rest(); }, self.idleMs);
     },
     on: function (fn) { this.listeners.push(fn); },
     emit: function (s) { this.listeners.forEach(function (f) { try { f(s); } catch (e) {} }); },
@@ -133,14 +149,22 @@
         self.waiting--; self.running = 1; self.emit({ running: 1, waiting: self.waiting });
         clearTimeout(self.idleTimer);
         var p = self.provider;
-        var start = p.loaded ? Promise.resolve() : (self.emit({ reloading: true }), p.load().then(function () { self.emit({ reloaded: true }); }));
+        var start = p.loaded ? Promise.resolve() : (self.emit({ reloading: true }), p.load().then(function () { self.emit({ reloaded: true }); }, function (e) { self.emit({ reloadFailed: String(e && e.message || e) }); throw e; }));
         return start.then(function () { return p.generate(messages, opts); });
       });
       self.queue = job.catch(function () {}).then(function () { self.running = 0; self.emit({ running: 0, waiting: self.waiting }); if (!self.waiting) self.touch(); });
       return job;
     },
-    abort: function () { if (this.provider) this.provider.abort(); }
+    abort: function () { if (this.provider) this.provider.abort(); },
+    /** Release the model now if it is not writing (used when the tab is hidden for a while). */
+    rest: function () { if (!this.running && !this.waiting && this.provider && this.provider.unload && this.provider.unload()) { clearTimeout(this.idleTimer); this.emit({ released: true }); return true; } return false; }
   };
+  // a tab left in the background gives its memory back after one minute
+  var hidTimer = null;
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', function () {
+    clearTimeout(hidTimer);
+    if (document.hidden) hidTimer = setTimeout(function () { Engine.rest(); }, Engine.hiddenMs || 60000);
+  });
 
   function track(feature, ok, ms, err) {
     try {
