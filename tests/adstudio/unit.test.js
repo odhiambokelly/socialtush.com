@@ -133,4 +133,8 @@ ok(!skw.some(k => /lakeview|bike/.test(k)), 'site keywords: nothing from the pro
 ok(skw.filter(k => k.startsWith('best ') || k.endsWith(' price')).length >= 2 && sk.find(k => k.from === 'Website page title'), 'site keywords: search versions and page-title source');
 ok(C.siteKeywords(null, b).length > 0 && C.siteKeywords(null, b).every(k => !/website/i.test(k.from)), 'site keywords without a website use your details only');
 const tEnd = Date.now(); for (let i = 0; i < 50; i++) C.siteKeywords(pageK, b); ok(Date.now() - tEnd < 1500, 'site keywords are fast (50 runs)');
+const bNo = C.readInput({ business: 'SocialTush', product: 'Digital marketing services', description: '', country: 'Worldwide', language: 'English', objective: 'sales', platforms: ['facebook'] }).data;
+const pageS = { url: 'https://socialtush.com/', title: 'SocialTush | Social Media & Digital Marketing Agency', description: 'SocialTush helps businesses grow with social media marketing, SEO, content creation and online advertising.', headings: ['Search engine optimization', 'Logo design'], ctas: [], paragraphs: [], words: 200 };
+const ks = C.siteKeywords(pageS, bNo, { seeds: [{ text: 'social media marketing', w: 7, label: 'Your main keyword' }] }).map(k => k.keyword);
+ok(ks.includes('social media marketing') && !ks.includes('social') && !ks.includes('media') && ks.includes('digital marketing agency'), 'main keyword stays whole; product words are not treated as the brand');
 console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

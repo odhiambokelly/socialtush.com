@@ -552,13 +552,15 @@
     var prod = $('kr-product').value.trim(), kw = $('kr-keyword').value.trim(), url = $('kr-website').value.trim(), ind = $('kr-industry').value.trim();
     if (prod.length < 2 || kw.length < 2) { err.textContent = 'Enter the product or service and a main keyword.'; return; }
     if (url && (V.urlProblems(url).length || !/\.[a-z]{2,}/i.test(url))) { err.textContent = 'That website address does not look valid (for example: https://yourshop.com).'; return; }
-    var b = C.readInput({ business: S.input ? S.input.business : prod, product: prod, description: (S.input ? S.input.description : '') + (ind ? ' Industry: ' + ind + '.' : ''), country: $('kr-country').value, language: $('kr-language').value, objective: 'sales', platforms: ['facebook'] }).data;
     var btn = this; btn.disabled = true; var out = clear($('kr-out')); out.hidden = false;
     var page = null, note = null;
     if (url) {
       if (S.page && hostOf(S.page.url) === hostOf(url)) page = S.page;
       else { out.appendChild(el('p', 'stu-wait', 'Reading ' + hostOf(url) + '\u2026')); try { page = await E.api('analyze', { url: url }); S.page = page; page.useFacts = true; } catch (e) { note = 'Could not read ' + url + ': ' + e.message + ' These keywords come from what you typed only.'; } }
     }
+    // brand name: the campaign's business, else the website's own name; never the product (that would filter out its words)
+    var brand = S.input && (!url || !page || hostOf(S.input.website || '') === hostOf(page.url)) ? S.input.business : page ? (page.siteName || String(page.title || '').split(/\s[|\u2013\u2014-]\s/)[0]).trim().slice(0, 100) : '';
+    var b = C.readInput({ business: brand, product: prod, description: (S.input && brand === S.input.business ? S.input.description : '') + (ind ? ' Industry: ' + ind + '.' : ''), country: $('kr-country').value, language: $('kr-language').value, objective: 'sales', platforms: ['facebook'] }).data;
     try {
       var kws = C.siteKeywords(page, b, { seeds: [{ text: kw, w: 7, label: 'Your main keyword' }, { text: ind, w: 2, label: 'Your industry' }] });
       var G = C.researchGroups(kws); clear(out);

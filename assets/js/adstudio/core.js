@@ -350,6 +350,11 @@
       if (guard(p, b).removed.length) return;
       keep.push(p);
     });
+    // the visitor's own seed phrases (such as a main keyword) always stay whole
+    ((opts && opts.seeds) || []).slice().reverse().forEach(function (x) {
+      var p = clip(x.text, 80).toLowerCase().replace(/\s+/g, ' ').trim();
+      if (p.length > 2 && x.w >= 5 && keep.indexOf(p) < 0 && !guard(p, b).removed.length) { keep = keep.filter(function (k) { return (' ' + p + ' ').indexOf(' ' + k + ' ') < 0; }); keep.unshift(p); from[p] = { w: x.w, label: x.label }; score[p] = 1e6; }
+    });
     var out = [], seen = {}, place = realPlace(b);
     keep.forEach(function (p) {
       seen[p] = 1;
