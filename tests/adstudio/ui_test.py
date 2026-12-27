@@ -151,6 +151,14 @@ with sync_playwright() as p:
     pg.fill('#kr-website','not a site'); pg.click('#kr-go'); pg.wait_for_timeout(200)
     check('keyword research rejects an invalid website address', 'does not look valid' in pg.inner_text('#kr-err'))
     pg.fill('#kr-website','')
+    # gentle on the device: half the processor at most, memory released when idle, restarts by itself
+    check('model uses at most half the processor threads (max 6)', pg.evaluate("[2,4,8,12,16,32].map(c=>STAdEngine.gentleThreads(c)).join(',')")=='1,2,4,6,6,6')
+    pg.evaluate("STAdEngine.Engine.idleMs=400; STAdEngine.Engine.touch()"); pg.wait_for_timeout(900)
+    check('idle AI releases its memory and says so', 'resting' in pg.inner_text('#eng-title') and not pg.evaluate('STAdEngine.Engine.provider.loaded'))
+    c1=pg.evaluate('window.__calls'); pg.click('[data-tab=campaign]') if pg.locator('[data-tab=campaign]').count() else None
+    pg.evaluate("document.querySelector('[data-regen=hashtags]').click()"); pg.wait_for_function('window.__calls>%d' % c1, timeout=8000); pg.wait_for_timeout(300)
+    check('next request restarts the AI by itself and works', pg.evaluate('STAdEngine.Engine.provider.loaded') and 'AI model ready' in pg.inner_text('#eng-title'), pg.inner_text('#eng-title'))
+    pg.evaluate("STAdEngine.Engine.idleMs=180000; STAdEngine.Engine.touch()")
     # planner
     pg.click('[data-tab=planner]'); pg.select_option('#pl-days','14'); pg.click('#pl-go'); pg.wait_for_function("document.querySelector('#pl-body').textContent.includes('days written')", timeout=15000)
     rows=pg.eval_on_selector_all('#pl-body tr','r=>r.map(x=>x.textContent)')

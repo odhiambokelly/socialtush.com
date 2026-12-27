@@ -45,7 +45,7 @@
       var r = await Eng.provider.load(function (p) { var pct = p.total ? Math.round(p.loaded / p.total * 100) : 0; $('eng-bar').style.width = pct + '%'; engState('busy', 'Preparing the AI… ' + pct + '%', 'The first time takes about a minute. Keep this tab open.'); if (pct >= 100) engState('busy', 'Starting the AI model…', 'Preparing it on your ' + (DEV.device === 'webgpu' ? 'graphics card' : 'processor') + '.'); });
       $('eng-prog').hidden = true; b.hidden = true; $('eng-load-q').hidden = true; S.model = Eng.provider.label;
       engState('ok', 'AI model ready: ' + Eng.provider.label, (Eng.provider.device === 'webgpu' ? 'Using your graphics card. ' : r.threads > 1 ? 'Using ' + r.threads + ' processor threads. ' : r.multithread ? 'Using one processor thread. ' : 'Using one processor thread (this browser does not allow more). ') + 'Everything you generate is written on this device.');
-      E.track('load_model', true, performance.now() - t0);
+      E.track('load_model', true, performance.now() - t0); Eng.touch();
     } catch (e) {
       $('eng-prog').hidden = true; b.disabled = false; $('eng-load-q').disabled = false;
       engState('bad', 'The AI model could not start', String(e.message || e) + ' Try closing other tabs and loading again.');
@@ -53,13 +53,18 @@
     }
   });
   $('eng-stop').addEventListener('click', function () { Eng.abort(); });
-  Eng.on(function (s) { $('eng-stop').hidden = !s.running; });
+  Eng.on(function (s) {
+    if ('running' in s) $('eng-stop').hidden = !s.running;
+    if (s.released) engState('ok', 'AI resting to free memory', 'It was unused for a few minutes, so its memory was given back to your computer. It restarts by itself in a few seconds the next time you generate.');
+    if (s.reloading) engState('busy', 'Restarting the AI\u2026', 'This takes a few seconds.');
+    if (s.reloaded) engState('ok', 'AI model ready: ' + Eng.provider.label, 'Everything you generate is written on this device.');
+  });
 
   async function ask(feature, messages, opts) {
     opts = opts || {};
-    var t0 = performance.now(), live = $('stu-live'), n = 0;
+    var t0 = performance.now(), live = $('stu-live'), n = 0, buf = '', raf = 0;
     try {
-      var r = await Eng.run(messages, { maxTokens: opts.maxTokens || 450, temperature: opts.temperature || 0, onToken: function (t) { n++; if (opts.live !== false && live) live.textContent = (live.textContent + t).slice(-160); if (opts.onToken) opts.onToken(t); } });
+      var r = await Eng.run(messages, { maxTokens: opts.maxTokens || 450, temperature: opts.temperature || 0, onToken: function (t) { n++; if (opts.live !== false && live) { buf += t; if (!raf) raf = requestAnimationFrame(function () { raf = 0; live.textContent = (live.textContent + buf).slice(-160); buf = ''; }); } if (opts.onToken) opts.onToken(t); } });
       E.track(feature, true, performance.now() - t0);
       return r.text;
     } catch (e) { E.track(feature, false, performance.now() - t0, e.message); throw e; }

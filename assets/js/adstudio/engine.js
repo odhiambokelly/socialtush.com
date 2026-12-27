@@ -6,6 +6,9 @@
   'use strict';
   var FN = 'https://uqkwygjmhpegfwaxejut.supabase.co/functions/v1/adstudio';
 
+  /** Threads for the model: at most half the processor (and never more than 6), so the browser, the page and
+   * other programs keep enough processor time and nothing lags while the AI writes. */
+  function gentleThreads(cores) { return Math.max(1, Math.min(6, Math.floor((cores || 4) / 2))); }
   function isMobile() { return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent); }
   async function realGpu() {
     try {
@@ -23,7 +26,7 @@
     var mem = navigator.deviceMemory || null, cores = navigator.hardwareConcurrency || 2, gpu = await realGpu(), mobile = isMobile();
     var est = null; try { est = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null; } catch (e) {}
     var free = est && est.quota ? (est.quota - (est.usage || 0)) / 1e6 : null;
-    var r = { gpu: gpu, memoryGB: mem, cores: cores, mobile: mobile, isolated: !!root.crossOriginIsolated, freeMB: free ? Math.round(free) : null, threads: root.crossOriginIsolated ? Math.max(1, Math.min(8, cores - 1)) : 1 };
+    var r = { gpu: gpu, memoryGB: mem, cores: cores, mobile: mobile, isolated: !!root.crossOriginIsolated, freeMB: free ? Math.round(free) : null, threads: root.crossOriginIsolated ? gentleThreads(cores) : 1 };
     if (typeof Worker === 'undefined' || typeof WebAssembly === 'undefined') { r.ok = false; r.reason = 'This browser does not support Web Workers or WebAssembly, which the AI model needs.'; return r; }
     var useGpu = !!(gpu && gpu.maxBuffer >= 268435456);
     r.model = useGpu ? models.gpu : models.cpu; r.device = useGpu ? 'webgpu' : 'wasm'; r.deviceClass = useGpu ? 'gpu' : 'cpu';
@@ -63,12 +66,12 @@
     this.loadPromise = (async function () {
       var mod = await import(WL + 'index.min.js');
       self.w = new mod.Wllama({ default: new URL(WL + 'wasm/wllama.wasm', location.href).href }, { suppressNativeLog: true });
-      var threads = root.crossOriginIsolated ? Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 4) - 1)) : 1;
+      var threads = root.crossOriginIsolated ? gentleThreads(navigator.hardwareConcurrency) : 1;
       await self.w.loadModelFromUrl(modelUrl(self.model), {
         n_ctx: 4096, n_batch: 512, n_threads: threads, n_gpu_layers: self.device === 'webgpu' ? 99 : 0,
         progressCallback: function (p) { if (onProgress && p && p.total) onProgress({ loaded: p.loaded, total: p.total }); }
       });
-      self.loaded = true; self.threads = threads;
+      self.loaded = true; self.everLoaded = true; self.threads = threads;
       return { threads: threads, multithread: root.crossOriginIsolated };
     })().catch(function (e) {
       self.loadPromise = null; try { if (self.w) self.w.exit(); } catch (x) {} self.w = null;
@@ -96,12 +99,15 @@
     return { text: text, tokens: tokens, ms: performance.now() - t0, interrupted: interrupted };
   };
   BrowserProvider.prototype.abort = function () { if (this.ctrl) this.ctrl.abort(); };
+  /** Free the model's memory. The file stays cached, so the next request restarts it in a few seconds. */
+  BrowserProvider.prototype.unload = function () { if (!this.loaded) return false; try { this.w.exit(); } catch (e) {} this.w = null; this.loaded = false; this.loadPromise = null; return true; };
 
   // ---------------------------------------------------------------- test provider (local automated tests only)
   function TestProvider(fn) { this.id = 'test'; this.label = 'Test responder (local tests only, not AI)'; this.model = { id: 'test', label: 'test' }; this.device = 'test'; this.fn = fn; this.loaded = false; }
-  TestProvider.prototype.load = function () { this.loaded = true; return Promise.resolve({ cached: true }); };
+  TestProvider.prototype.load = function () { this.loaded = true; this.everLoaded = true; return Promise.resolve({ cached: true }); };
   TestProvider.prototype.generate = function (messages, opts) { var self = this; return new Promise(function (res, rej) { setTimeout(function () { try { var t = self.fn(messages); if (t instanceof Error) throw t; if (opts && opts.onToken) opts.onToken(t, 1); res({ text: t, tokens: t.split(/\s+/).length, ms: 5 }); } catch (e) { rej(e); } }, 10); }); };
   TestProvider.prototype.abort = function () {};
+  TestProvider.prototype.unload = function () { if (!this.loaded) return false; this.loaded = false; return true; };
 
   // ---------------------------------------------------------------- engine with queue
   var Engine = {
@@ -112,16 +118,25 @@
       else this.provider = new BrowserProvider(model, device);
       return this.provider;
     },
-    ready: function () { return !!(this.provider && this.provider.loaded); },
+    ready: function () { return !!(this.provider && (this.provider.loaded || this.provider.everLoaded)); },
+    lastUsed: 0, idleMs: 180000, idleTimer: null,
+    /** After a few idle minutes the model is unloaded to give the memory back to the computer. */
+    touch: function () {
+      var self = this; self.lastUsed = Date.now(); clearTimeout(self.idleTimer);
+      self.idleTimer = setTimeout(function () { if (!self.running && !self.waiting && self.provider && self.provider.unload && self.provider.unload()) self.emit({ released: true }); }, self.idleMs);
+    },
     on: function (fn) { this.listeners.push(fn); },
     emit: function (s) { this.listeners.forEach(function (f) { try { f(s); } catch (e) {} }); },
     run: function (messages, opts) {
       var self = this; self.waiting++; self.emit({ waiting: self.waiting });
       var job = self.queue.then(function () {
         self.waiting--; self.running = 1; self.emit({ running: 1, waiting: self.waiting });
-        return self.provider.generate(messages, opts);
+        clearTimeout(self.idleTimer);
+        var p = self.provider;
+        var start = p.loaded ? Promise.resolve() : (self.emit({ reloading: true }), p.load().then(function () { self.emit({ reloaded: true }); }));
+        return start.then(function () { return p.generate(messages, opts); });
       });
-      self.queue = job.catch(function () {}).then(function () { self.running = 0; self.emit({ running: 0, waiting: self.waiting }); });
+      self.queue = job.catch(function () {}).then(function () { self.running = 0; self.emit({ running: 0, waiting: self.waiting }); if (!self.waiting) self.touch(); });
       return job;
     },
     abort: function () { if (this.provider) this.provider.abort(); }
@@ -141,5 +156,5 @@
     return j;
   }
 
-  root.STAdEngine = { makeWorker: makeWorker, Engine: Engine, checkDevice: checkDevice, realGpu: realGpu, track: track, api: api, FN: FN };
+  root.STAdEngine = { gentleThreads: gentleThreads, makeWorker: makeWorker, Engine: Engine, checkDevice: checkDevice, realGpu: realGpu, track: track, api: api, FN: FN };
 })(typeof self !== 'undefined' ? self : this);
