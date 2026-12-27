@@ -103,8 +103,7 @@ with sync_playwright() as p:
     check('9:16 creative downloads at 1080×1920 PNG', im.size==(1080,1920) and d.value.suggested_filename.endswith('9x16.png'), im.size)
     pg.check('#cr-cutout'); pg.wait_for_function("document.getElementById('cr-cut-status').textContent.includes('Background removed')", timeout=120000)
     check('product cutout (IS-Net worker) runs in the creative editor', 'on your device' in pg.inner_text('#cr-cut-status'))
-    pg.select_option('#cr-bg','ai'); pg.wait_for_timeout(200)
-    check('AI background: honest message, button disabled (no GPU / switched off)', pg.is_disabled('#cr-ai-go') and ('switched off' in pg.inner_text('#cr-ai-status') or 'graphics card' in pg.inner_text('#cr-ai-status')))
+    check('no AI image generation option is offered (templates and own photos only)', pg.locator('#cr-bg option[value=ai]').count()==0 and pg.locator('#cr-ai-go').count()==0)
     pg.select_option('#cr-bg','t-blackfriday'); pg.select_option('#cr-ratio','4:5'); pg.click('#cr-add'); pg.wait_for_function("document.getElementById('out-validate').textContent.includes('Creative ratio 4:5')", timeout=10000)
     print(pg.inner_text('#out-validate')[:0]); check('creative added to campaign and ratio validated', pg.locator('#cr-list img').count()==1 and 'Creative ratio 4:5 fits Facebook' in pg.inner_text('#out-validate') and 'not a standard TikTok format' in pg.inner_text('#out-validate'), [l for l in pg.inner_text('#out-validate').split('\n') if 'atio' in l][:6])
     # exports

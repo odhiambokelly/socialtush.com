@@ -383,7 +383,7 @@
   $('cr-canvas').addEventListener('pointerup', function () { CR.drag = null; });
   $('cr-ratio').addEventListener('change', function () { CR.ratio = this.value; draw(); });
   $('cr-scale').addEventListener('input', function () { CR.scale = this.value / 100; draw(); });
-  $('cr-bg').addEventListener('change', function () { CR.bg = this.value; $('cr-bg-photo-row').hidden = CR.bg !== 'photo'; $('cr-ai-row').hidden = CR.bg !== 'ai'; if (CR.bg === 'ai') aiRowState(); draw(); });
+  $('cr-bg').addEventListener('change', function () { CR.bg = this.value; $('cr-bg-photo-row').hidden = CR.bg !== 'photo'; draw(); });
   async function readImg(file) {
     var sig = new Uint8Array(await file.slice(0, 12).arrayBuffer()), ok = (sig[0] === 0xFF && sig[1] === 0xD8) || (sig[0] === 0x89 && sig[1] === 0x50 && sig[2] === 0x4E && sig[3] === 0x47) || (sig[0] === 0x52 && sig[1] === 0x49 && sig[8] === 0x57 && sig[9] === 0x45);
     if (!ok) throw new Error('Only JPG, PNG or WEBP images are supported.');
@@ -425,7 +425,7 @@
     go.disabled = false; st.textContent = 'Uses SD-Turbo (about 2.5 GB, downloaded once). The AI does not draw text or logos; add those with the text editor.';
     if (!$('cr-ai-prompt').value && S.input) $('cr-ai-prompt').value = 'professional advertising background for ' + S.input.product + ', soft studio lighting, empty space in the centre, no text';
   }
-  $('cr-ai-go').addEventListener('click', function () {
+  if ($('cr-ai-go')) $('cr-ai-go').addEventListener('click', function () {
     var st = $('cr-ai-status'), b = this; b.disabled = true; st.textContent = 'Starting the image model…'; var t0 = performance.now();
     if (!sdw) sdw = E.makeWorker('/assets/js/adstudio/sdturbo-worker.js?v=2', false);
     sdw.onmessage = function (e) { var m = e.data; if (m.type === 'progress') st.textContent = m.text; else if (m.type === 'error') { st.textContent = 'Image generation failed: ' + m.message; b.disabled = false; E.track('image', false, performance.now() - t0, m.message); } else if (m.type === 'done') { createImageBitmap(new ImageData(new Uint8ClampedArray(m.rgba), m.width, m.height)).then(function (bmp) { CR.aiImg = bmp; draw(); st.textContent = 'Generated in ' + Math.round((performance.now() - t0) / 1000) + ' s by SD-Turbo on your graphics card.'; b.disabled = false; E.track('image', true, performance.now() - t0); }); } };
