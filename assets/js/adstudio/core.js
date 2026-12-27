@@ -85,6 +85,8 @@
       if (!sent.trim()) return true;
       if (/^\s*\d{1,2}[.)]\s*$/.test(sent)) return false;                       // a bare list number left by splitting
       var leak = EX_WORDS.exec(sent); if (leak && facts.indexOf(leak[0].toLowerCase().slice(0, Math.max(4, leak[0].length - 3))) < 0) { removed.push({ text: sent.trim(), reason: 'copied from the example business, not about yours' }); return false; }
+      var per = /\b(per (?:month|year|week|day)|a month|monthly|yearly|annually|weekly|\/(?:mo|month|yr|year)|subscriptions?)\b/i.exec(sent);
+      if (per && facts.indexOf(per[0].toLowerCase().replace(/^\//, '')) < 0) { removed.push({ text: sent.trim(), reason: 'says "' + per[0] + '", which is not in your details' }); return false; }
       if (/\bfree\b/i.test(sent) && !/\bfree\b/.test(facts)) { removed.push({ text: sent.trim(), reason: 'says "free", which is not in your details' }); return false; }
       var figs = V ? V.figures(sent.replace(/^\s*\d{1,2}[.)]\s+/, '')) : [];
       var badFig = figs.find(function (f) { return !known[f.digits] && !known[f.digits.replace(/0+$/, '')] && !/^(24|7|365|1|2|3)$/.test(f.digits); });
@@ -422,7 +424,7 @@
   var DESIGN_STYLES = ['business', 'ecommerce', 'service', 'realestate', 'christmas', 'blackfriday', 'valentine'];
   var DESIGN_LAYOUTS = ['center', 'left', 'bottom'];
   function designPrompt(b) {
-    return exampleTurn(b, 'Design 4 advertisement images, each with a different message: BENEFIT (the main benefit), PRICE (the price or offer; if no price is given, what the customer gets), TRUST (why choose this business) and ACTION (invite people to act). For each, choose a style (business, ecommerce, service, realestate, christmas, blackfriday or valentine) and a layout (center, left or bottom). Write a headline of up to 32 characters, a supporting line of up to 60 characters and a button of up to 18 characters. Every headline must be different. One per line: MESSAGE | style | layout | headline | supporting line | button.',
+    return exampleTurn(b, 'Design 4 advertisement images, each with a different message: BENEFIT (the main benefit), PRICE (the price or offer; if no price is given, what the customer gets), TRUST (why choose this business) and ACTION (invite people to act). For each, choose a style (business, ecommerce or service) and a layout (center, left or bottom). Write a headline of up to 32 characters, a supporting line of up to 60 characters and a button of up to 18 characters. Every headline must be different. One per line: MESSAGE | style | layout | headline | supporting line | button.',
       'BENEFIT | service | center | Repairs While You Wait | Punctures, brakes and gears fixed in Riverside | Book a Repair\nPRICE | ecommerce | left | Puncture Repair from $12 | Clear prices before any work starts | See Prices\nTRUST | business | bottom | Your Local Bike Workshop | Friendly mechanics, open Monday to Saturday | Visit Us\nACTION | service | left | Ride Again Today | Walk in or book your repair online | Book Online');
   }
   function readDesigns(text, b) {
@@ -439,9 +441,10 @@
       });
       var hl = parts.headline; if (hl.length > 44) hl = (hl.split(/[,:\u2013\u2014-]\s/)[0] || hl).trim(); if (hl.length > 44) hl = '';
       parts.headline = hl; if (!parts.cta) parts.cta = OBJ_CTA[b.objective] || 'Learn More';
+      var factTok = tokens(factsText(b)); if (parts.headline && !tokens(parts.headline).some(function (w) { return factTok.indexOf(w) >= 0 || GENERIC_AD[w] || factTok.some(function (f) { return f.length > 4 && (f.indexOf(w) === 0 || w.indexOf(f) === 0); }); }) && !/\$|\d/.test(parts.headline)) { removed.push({ text: parts.headline, reason: 'not about your business' }); parts.headline = ''; }
       var key = parts.headline.toLowerCase().replace(/[^a-z0-9]/g, '');
       if (!parts.headline || seen[key]) return; seen[key] = 1;
-      out.push({ style: DESIGN_STYLES.indexOf(style) >= 0 ? style : DESIGN_STYLES[out.length % 3], layout: DESIGN_LAYOUTS.indexOf(layout) >= 0 ? layout : DESIGN_LAYOUTS[out.length % 3],
+      out.push({ style: ['business', 'ecommerce', 'service'].indexOf(style) >= 0 ? style : ['business', 'ecommerce', 'service'][out.length % 3], layout: DESIGN_LAYOUTS.indexOf(layout) >= 0 ? layout : DESIGN_LAYOUTS[out.length % 3],
         headline: parts.headline, sub: parts.sub.length > 70 ? parts.sub.slice(0, 70).replace(/\s+\S*$/, '') : parts.sub,
         cta: parts.cta.length > 22 ? parts.cta.slice(0, 22).replace(/\s+\S*$/, '') : parts.cta, source: 'ai' });
     });
@@ -460,9 +463,12 @@
       { style: 'service', layout: 'bottom', headline: clip(b.business, 40), sub: prod, cta: cta, source: 'rule' },
       { style: 'business', layout: 'left', headline: prod, sub: clip(b.market || b.country, 60), cta: cta, source: 'rule' },
       { style: 'ecommerce', layout: 'center', headline: price || clip(b.business, 40), sub: prod, cta: cta, source: 'rule' },
-      { style: 'business', layout: 'bottom', headline: cta + ' \u2013 ' + clip(b.business, 30), sub: prod, cta: cta, source: 'rule' }
+      { style: 'business', layout: 'bottom', headline: cta + ' \u2013 ' + clip(b.business, 30), sub: prod, cta: cta, source: 'rule' },
+      { style: 'service', layout: 'center', headline: 'Discover ' + clip(b.business, 32), sub: prod, cta: cta, source: 'rule' },
+      { style: 'ecommerce', layout: 'left', headline: 'Choose ' + clip(b.business, 34), sub: prod, cta: cta, source: 'rule' }
     ].filter(function (d) { return d.headline; });
   }
+  var GENERIC_AD = {}; 'grow growth growing today online start started discover more better easy simple fast quick local quality help every try learn join contact order shop book call chat welcome ready trusted partner choose choice hello results smart easier faster'.split(' ').forEach(function (w) { GENERIC_AD[w] = 1; });
   var OBJ_CTA = { sales: 'Shop Now', leads: 'Get a Quote', traffic: 'Learn More', awareness: 'Learn More', product: 'Shop Now', service: 'Book Now', app: 'Download', event: 'Register', engagement: 'Learn More', whatsapp: 'Chat With Us', offer: 'Get the Offer', trust: 'Learn More' };
   function hashtagPrompt(b) {
     return exampleTurn(b, 'Suggest relevant hashtags (do not claim any are trending). Lines: INDUSTRY (5 hashtags), PRODUCT (5 hashtags), CAMPAIGN (3 hashtags), separated by spaces.',

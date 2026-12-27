@@ -144,4 +144,8 @@ ok(ds.designs.length === 4 && ds.designs[0].source === 'ai' && ds.designs[0].hea
 ok(C.readDesigns('nonsense', bNo).designs.every(d => d.source === 'rule' && d.headline), 'designs: unusable answer falls back to labelled designs from user details');
 const ds2 = C.readDesigns('BENEFIT | service | center | SocialTush, the digital marketing company for growing businesses | SEO | Order now for free', bNo);
 ok(ds2.designs[0].headline === 'SocialTush' && ds2.designs[0].cta === 'Shop Now', 'designs: long headline cut at a natural break; removed button replaced by the goal button');
+const bP = C.readInput({ business: 'SocialTush', product: 'Digital marketing services', description: 'Social media marketing and SEO. Fixed-price services from $15.', price: 'From $15', country: 'Worldwide', language: 'English', objective: 'leads', platforms: ['facebook'] }).data;
+const ds3 = C.readDesigns('BENEFIT | realestate | center | Grow With Social Media | SEO and ads | Get a Quote\nPRICE | ecommerce | left | $15 per month | Fixed prices | Order\nTRUST | business | left | Purchase a property | Homes | Buy', bP);
+const h3 = ds3.designs.filter(d => d.source === 'ai').map(d => d.headline);
+ok(h3.includes('Grow With Social Media') && !h3.some(h => /per month|property/i.test(h)) && ds3.designs[0].style !== 'realestate', 'designs: invented billing period and off-topic headline removed; only business styles from the AI');
 console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
