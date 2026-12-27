@@ -306,10 +306,11 @@
     'deserve deserves chance built paid done made final clear ready simple easy quick fast secure securely honest honestly every whole full fully stay stays sure asked frequently').split(/\s+/).forEach(function (w) { KSTOP[w] = 1; });
   var KINNER = { 'for': 1, 'of': 1, 'in': 1, 'near': 1, 'to': 1 }, KNOEND = /^(social|digital|premium|fixed-price|single|custom|live|free|best|top|local|professional|affordable|cheap|online|small|big|large|high|low|quality|business|media|ai|same)$/;
   var KWORD = /[\p{L}\p{N}][\p{L}\p{N}&+'-]*/gu;
-  function siteKeywords(page, b) {
+  function siteKeywords(page, b, opts) {
     var brand = clip(b.business, 100).toLowerCase(), brandTok = tokens(brand), score = {}, from = {}, hits = {};
     var SRC = [];
     function add(text, w, label) { if (text) SRC.push({ text: String(text), w: w, label: label }); }
+    ((opts && opts.seeds) || []).forEach(function (x) { add(x.text, x.w, x.label); });
     add(b.product, 6, 'Your product or service');
     if (page) {
       add(page.title, 5, 'Website page title'); add(page.ogTitle, 4, 'Website share title'); add(page.description, 4, 'Website meta description');

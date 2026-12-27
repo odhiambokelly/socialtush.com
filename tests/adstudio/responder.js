@@ -1,5 +1,6 @@
 // Local-test responder (NOT AI). Installed by the UI test with page.add_init_script; the engine only accepts it on localhost.
 window.__ST_TEST_PROVIDER = function (messages) {
+  window.__calls = (window.__calls || 0) + 1;
   var u = messages[messages.length - 1].content, P = (u.match(/Write a (.+?) advertisement\./) || [])[1] || '';
   if (/FAILTEST/.test(u)) return new Error('simulated model failure (test)');
   if (/Plan the (advertising )?campaign/.test(u)) return 'ANGLE: Fresh bread delivered every morning in Westlands\nUSP: Sourdough baked daily in Westlands\nPAINS: stale supermarket bread; no time to bake; unreliable delivery\nBENEFITS: fresh every day; delivered to your door; real ingredients; local bakery\nSTRUCTURE: Start with awareness videos, then retarget visitors with offer ads.\nCREATIVE: Close-up photos and short videos of loaves coming out of the oven.\nDURATION: 14 days to gather enough results to compare.\nTESTING: Test two hooks and two images in the first week.\nMEASURE: Track clicks to WhatsApp and orders. Rated 5 stars by 900 customers.';

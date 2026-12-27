@@ -545,27 +545,46 @@
 
   // ------------------------------------------------------------------ keyword research
   var KR = null;
+  // Keyword research uses the same website-based method as the campaign keywords: no AI model, so it is instant and
+  // cannot run the device out of memory. Ad headlines are an optional extra that needs the AI.
   $('kr-go').addEventListener('click', async function () {
     var err = $('kr-err'); err.textContent = '';
-    var prod = $('kr-product').value.trim(), kw = $('kr-keyword').value.trim();
+    var prod = $('kr-product').value.trim(), kw = $('kr-keyword').value.trim(), url = $('kr-website').value.trim(), ind = $('kr-industry').value.trim();
     if (prod.length < 2 || kw.length < 2) { err.textContent = 'Enter the product or service and a main keyword.'; return; }
-    if (!needModel()) return;
-    var b = C.readInput({ business: S.input ? S.input.business : prod, product: prod, description: (S.input ? S.input.description + ' ' : '') + 'Main keyword: ' + kw + '. Industry: ' + $('kr-industry').value, country: $('kr-country').value, language: $('kr-language').value, objective: 'sales', platforms: ['facebook'] }).data;
-    var btn = this; btn.disabled = true; var out = clear($('kr-out')); out.hidden = false; out.appendChild(el('p', 'stu-wait', 'Researching keyword ideas…'));
+    if (url && (V.urlProblems(url).length || !/\.[a-z]{2,}/i.test(url))) { err.textContent = 'That website address does not look valid (for example: https://yourshop.com).'; return; }
+    var b = C.readInput({ business: S.input ? S.input.business : prod, product: prod, description: (S.input ? S.input.description : '') + (ind ? ' Industry: ' + ind + '.' : ''), country: $('kr-country').value, language: $('kr-language').value, objective: 'sales', platforms: ['facebook'] }).data;
+    var btn = this; btn.disabled = true; var out = clear($('kr-out')); out.hidden = false;
+    var page = null, note = null;
+    if (url) {
+      if (S.page && hostOf(S.page.url) === hostOf(url)) page = S.page;
+      else { out.appendChild(el('p', 'stu-wait', 'Reading ' + hostOf(url) + '\u2026')); try { page = await E.api('analyze', { url: url }); S.page = page; page.useFacts = true; } catch (e) { note = 'Could not read ' + url + ': ' + e.message + ' These keywords come from what you typed only.'; } }
+    }
     try {
-      var kws = C.readKeywords(await ask('keyword_research', C.keywordPrompt(b, { keyword: kw, industry: $('kr-industry').value }), { maxTokens: 560, live: false }), b);
+      var kws = C.siteKeywords(page, b, { seeds: [{ text: kw, w: 7, label: 'Your main keyword' }, { text: ind, w: 2, label: 'Your industry' }] });
       var G = C.researchGroups(kws); clear(out);
+      out.appendChild(el('p', 'stu-note', page ? 'Phrases read from ' + hostOf(page.url) + ' (page title, description, ' + (page.headings || []).length + ' headings and ' + page.words + ' words of text) and from what you typed. No AI was used.' : 'Built from what you typed. Add a website address to also use phrases from its title, headings and text.'));
+      if (note) out.appendChild(el('p', 'stu-err', note));
       var names = { commercial: 'High commercial intent', informational: 'Informational intent', transactional: 'Transactional intent', local: 'Local search intent', longtail: 'Long-tail opportunities', discovery: 'Product discovery', competitor: 'Competitor-related themes' };
       var grid = el('div', 'stu-kgrid');
-      Object.keys(names).forEach(function (k) { var c = el('div', 'hz-card stu-kgroup'); c.appendChild(el('h3', null, names[k] + ' (' + G[k].length + ')')); var u = el('ul'); (G[k].length ? G[k] : [{ keyword: 'None in this group', relevance: '' }]).slice(0, 10).forEach(function (x) { var li = el('li'); li.appendChild(document.createTextNode(x.keyword)); if (x.relevance !== '') li.appendChild(el('span', 'stu-score', x.relevance)); u.appendChild(li); }); c.appendChild(u); grid.appendChild(c); });
+      Object.keys(names).forEach(function (k) { if (!G[k].length) return; var c = el('div', 'hz-card stu-kgroup'); c.appendChild(el('h3', null, names[k] + ' (' + G[k].length + ')')); var u = el('ul'); G[k].slice(0, 10).forEach(function (x) { var li = el('li'); li.title = x.from || ''; li.appendChild(document.createTextNode(x.keyword)); li.appendChild(el('span', 'stu-score', x.relevance)); u.appendChild(li); }); c.appendChild(u); grid.appendChild(c); });
       out.appendChild(grid);
+      var all = el('div', 'hz-card stu-sec'); var ah = el('div', 'hz-card-head'); ah.appendChild(el('h2', null, 'All keywords (' + kws.length + ')')); all.appendChild(ah);
+      var t = el('table', 'stu-table stu-kw'), hr = el('tr'); ['Keyword', 'Where it came from', 'Search intent', 'Relevance (rule-based)', 'Suggested placement'].forEach(function (x) { hr.appendChild(el('th', null, x)); }); t.appendChild(hr);
+      kws.forEach(function (k) { var tr = el('tr'); [k.keyword, k.from || '', k.intent, String(k.relevance), k.placement].forEach(function (v) { tr.appendChild(el('td', null, v)); }); t.appendChild(tr); });
+      var sc = el('div', 'stu-scroll stu-body'); sc.appendChild(t); all.appendChild(sc); out.appendChild(all);
       var cl = el('div', 'hz-card stu-sec'); var h = el('div', 'hz-card-head'); h.appendChild(el('h2', null, 'Keyword clusters')); cl.appendChild(h); var cb = el('div', 'stu-body'); C.clusters(kws).slice(0, 8).forEach(function (c) { kv(cb, c.theme, c.keywords.join(', ')); }); cl.appendChild(cb); out.appendChild(cl);
       var negs = C.negatives(b, kws); var ng = el('div', 'hz-card stu-sec'); var nh = el('div', 'hz-card-head'); nh.appendChild(el('h2', null, 'Negative keyword ideas')); ng.appendChild(nh); var nb = el('div', 'stu-body'); nb.appendChild(el('p', null, negs.map(function (n) { return n.keyword; }).join(', '))); ng.appendChild(nb); out.appendChild(ng);
-      var hl = el('div', 'hz-card stu-sec'); var hh = el('div', 'hz-card-head'); hh.appendChild(el('h2', null, 'Ad headlines and descriptions using these keywords')); hh.appendChild(el('span', 'stu-tag ai', 'AI-written')); hl.appendChild(hh); var hb = el('div', 'stu-body'); hb.appendChild(el('p', 'stu-wait', 'Writing…')); hl.appendChild(hb); out.appendChild(hl);
+      var hl = el('div', 'hz-card stu-sec'); var hh = el('div', 'hz-card-head'); hh.appendChild(el('h2', null, 'Ad headlines and descriptions using these keywords')); hh.appendChild(el('span', 'stu-tag ai', 'Optional: needs the AI')); hl.appendChild(hh); var hb = el('div', 'stu-body');
+      hb.appendChild(el('p', 'stu-note', 'The keywords above need no AI. If you want ad headlines written from them, start the AI first (it uses about 1 GB of memory).'));
+      var hbtn = el('button', 'hz-btn', 'Write headlines with AI'); hbtn.type = 'button'; hbtn.id = 'kr-headlines'; hb.appendChild(hbtn); hl.appendChild(hb); out.appendChild(hl);
+      hbtn.addEventListener('click', async function () {
+        if (!needModel()) return; hbtn.disabled = true; var w = el('p', 'stu-wait', 'Writing\u2026'); hb.appendChild(w);
+        try { var hd = C.readHeadlines(await ask('keyword_research', C.headlinePrompt(b, kws), { maxTokens: 360, live: false }), b); w.remove(); kv(hb, 'Headlines', hd.headlines.map(function (x) { return x + ' (' + V.len(x) + ' characters)'; })); kv(hb, 'Descriptions', hd.descriptions.map(function (x) { return x + ' (' + V.len(x) + ' characters)'; })); hbtn.remove(); }
+        catch (e) { w.remove(); hb.appendChild(el('p', 'stu-err', 'Could not write headlines: ' + e.message)); hbtn.disabled = false; }
+        running(false);
+      });
       var place = el('div', 'hz-card stu-sec'); var ph = el('div', 'hz-card-head'); ph.appendChild(el('h2', null, 'Recommended placement')); place.appendChild(ph); var pb = el('div', 'stu-body'); kws.slice(0, 12).forEach(function (k) { kv(pb, k.keyword, k.placement + ' \u2013 ' + k.usage); }); place.appendChild(pb); out.appendChild(place);
       KR = { kws: kws, negs: negs }; $('kr-csv').disabled = false;
-      var hd = C.readHeadlines(await ask('keyword_research', C.headlinePrompt(b, kws), { maxTokens: 360, live: false }), b);
-      clear(hb); kv(hb, 'Headlines', hd.headlines.map(function (x) { return x + ' (' + V.len(x) + ' characters)'; })); kv(hb, 'Descriptions', hd.descriptions.map(function (x) { return x + ' (' + V.len(x) + ' characters)'; }));
     } catch (e) { out.appendChild(el('p', 'stu-err', 'Keyword research failed: ' + e.message)); }
     btn.disabled = false;
   });
