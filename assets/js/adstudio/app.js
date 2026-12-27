@@ -67,7 +67,7 @@
     opts = opts || {};
     var t0 = performance.now(), live = $('stu-live'), n = 0, buf = '', raf = 0;
     try {
-      var r = await Eng.run(messages, { maxTokens: opts.maxTokens || 450, temperature: opts.temperature || 0, onToken: function (t) { n++; if (opts.live !== false && live) { buf += t; if (!raf) raf = requestAnimationFrame(function () { raf = 0; live.textContent = (live.textContent + buf).slice(-160); buf = ''; }); } if (opts.onToken) opts.onToken(t); } });
+      var r = await Eng.run(messages, { maxTokens: opts.maxTokens || 450, temperature: opts.temperature || 0, repeatPenalty: opts.repeatPenalty, onToken: function (t) { n++; if (opts.live !== false && live) { buf += t; if (!raf) raf = requestAnimationFrame(function () { raf = 0; live.textContent = (live.textContent + buf).slice(-160); buf = ''; }); } if (opts.onToken) opts.onToken(t); } });
       E.track(feature, true, performance.now() - t0);
       return r.text;
     } catch (e) { E.track(feature, false, performance.now() - t0, e.message); throw e; }
@@ -192,7 +192,7 @@
     running(true, 'Writing the ' + name + (variant !== 'main' ? ' version ' + variant : '') + ' ad…');
     S.ads[pid] = S.ads[pid] || {};
     try {
-      var text = await ask(variant === 'main' ? 'platform_ad' : 'variations', C.platformPrompt(S.input, pid, RULES, variant === 'main' ? null : variant, S.strategy), { maxTokens: C.PLATFORM_FIELDS[pid].indexOf('SCRIPT') >= 0 ? 480 : 300, temperature: variant === 'main' ? 0 : 0.6 });
+      var text = await ask(variant === 'main' ? 'platform_ad' : 'variations', C.platformPrompt(S.input, pid, RULES, variant === 'main' ? null : variant, S.strategy), { maxTokens: C.PLATFORM_FIELDS[pid].indexOf('SCRIPT') >= 0 ? 380 : 260, temperature: variant === 'main' ? 0 : 0.6, repeatPenalty: 1.15 });
       var ad = C.readPlatform(text, S.input, pid, RULES);
       if (!Object.keys(ad.fields).some(function (k) { return ad.fields[k]; })) throw new Error('the model\u2019s answer did not follow the format. Try again.');
       ad.hashtags = tagsFor(pid); ad.variant = variant; S.ads[pid][variant] = ad;
@@ -516,7 +516,7 @@
     if (!needModel()) return;
     btn.disabled = true; st.textContent = 'The AI is designing your ad images\u2026'; var t0 = performance.now();
     try {
-      DESIGNS = C.readDesigns(await ask('image', C.designPrompt(S.input), { maxTokens: 260, temperature: 0.4, live: false }), S.input);
+      DESIGNS = C.readDesigns(await ask('image', C.designPrompt(S.input), { maxTokens: 260, temperature: 0.4, live: false, repeatPenalty: 1.1 }), S.input);
       renderDesigns();
       var nAi = DESIGNS.designs.filter(function (d) { return d.source === 'ai'; }).length;
       st.textContent = nAi ? 'Designed in ' + Math.round((performance.now() - t0) / 1000) + ' s on your device. Pick one to edit, or download it.' + (nAi < DESIGNS.designs.length ? ' ' + (DESIGNS.designs.length - nAi === 1 ? '1 design was' : (DESIGNS.designs.length - nAi) + ' designs were') + ' built from your details because the AI gave fewer usable ones.' : '') : 'The AI\u2019s answer did not follow the format, so these designs were built from your details. Try again for AI designs.';

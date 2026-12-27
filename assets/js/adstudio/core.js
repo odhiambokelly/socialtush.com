@@ -85,7 +85,7 @@
       if (!sent.trim()) return true;
       if (/^\s*\d{1,2}[.)]\s*$/.test(sent)) return false;                       // a bare list number left by splitting
       var leak = EX_WORDS.exec(sent); if (leak && facts.indexOf(leak[0].toLowerCase().slice(0, Math.max(4, leak[0].length - 3))) < 0) { removed.push({ text: sent.trim(), reason: 'copied from the example business, not about yours' }); return false; }
-      var per = /\b(per (?:month|year|week|day)|a month|monthly|yearly|annually|weekly|\/(?:mo|month|yr|year)|subscriptions?)\b/i.exec(sent);
+      var per = /\b(per (?:month|year|week|day|session|hour|visit|post|person|user)|a month|an hour|monthly|yearly|annually|weekly|hourly|\/(?:mo|month|yr|year|hr|hour)|subscriptions?)\b/i.exec(sent);
       if (per && facts.indexOf(per[0].toLowerCase().replace(/^\//, '')) < 0) { removed.push({ text: sent.trim(), reason: 'says "' + per[0] + '", which is not in your details' }); return false; }
       if (/\bfree\b/i.test(sent) && !/\bfree\b/.test(facts)) { removed.push({ text: sent.trim(), reason: 'says "free", which is not in your details' }); return false; }
       var figs = V ? V.figures(sent.replace(/^\s*\d{1,2}[.)]\s+/, '')) : [];
@@ -187,13 +187,18 @@
     var v = variant && VARIANTS[variant] ? ' Style: ' + VARIANTS[variant].name + ' (' + VARIANTS[variant].guide + ').' : '';
     var ang = strategy && strategy.angle ? ' Angle: ' + strategy.angle : '';
     var extra = labels.filter(function (L) { return AD_EX_LABELS.indexOf(L) < 0; }).map(function (L) { return L + ' is the ' + FIELD_HELP[L] + '.'; }).join(' ');
-    var instruction = 'Write a ' + P.name + ' advertisement. ' + P.style + ' Lengths: ' + limits + '. ' + (extra ? extra + ' ' : '') + 'CTA is 2 to 5 words, for example: ' + P.ctas.slice(0, 3).join(', ') + '.' + v + ang +
+    var instruction = 'Write a ' + P.name + ' advertisement. Lengths: ' + limits + '. ' + (extra ? extra + ' ' : '') + 'CTA is 2 to 5 words, for example: ' + P.ctas.slice(0, 3).join(', ') + '.' + v + ang +
       (P.hashtags.max === 0 ? ' No hashtags.' : ' No hashtags in the text.') + (P.emoji === false ? ' No emojis.' : '') + ' Answer with exactly these lines and nothing else: ' + labels.join(', ') + '.';
     return adPrefix(b).concat([{ role: 'user', content: factsBlock(b) + '\n\nNow do the same for THIS business. Use only these new facts and write completely new text. Do not copy any words from the earlier example.\n\n' + instruction }]);
   }
   function readPlatform(text, b, pid, rules) {
     var labels = PLATFORM_FIELDS[pid];
     var raw = parseLabeled(text, labels), P = rules.platforms[pid];
+    // small models sometimes write the video script after the call to action without its label: recover it
+    if (labels.indexOf('SCRIPT') >= 0 && !raw.SCRIPT) {
+      ['CTA', 'PRIMARY', 'HOOK'].some(function (L) { var v = raw[L] || '', i = v.search(/\n|\[/); if (i > 0 && /\[/.test(v.slice(i))) { raw.SCRIPT = v.slice(i).trim(); raw[L] = v.slice(0, i).trim(); return true; } return false; });
+    }
+    if (raw.CTA && raw.CTA.indexOf('\n') > 0) raw.CTA = raw.CTA.split('\n')[0];
     var ad = { platform: pid, fields: {}, extra: {}, hashtags: [], benefits: list(stripEcho(raw.BENEFITS, 'BENEFITS')).slice(0, 5) };
     labels.forEach(function (L) {
       if (L === 'BENEFITS') return;

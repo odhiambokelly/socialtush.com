@@ -106,7 +106,7 @@
     var timer = setTimeout(function () { ctrl.abort(); }, opts.timeoutMs || 600000);
     try {
       await this.w.createChatCompletion({
-        messages: messages, max_tokens: opts.maxTokens || 400, temperature: opts.temperature || 0, stream: true, abortSignal: ctrl.signal,
+        messages: messages, max_tokens: opts.maxTokens || 400, temperature: opts.temperature || 0, repeat_penalty: opts.repeatPenalty || 1.0, repeat_last_n: 128, stream: true, abortSignal: ctrl.signal,
         onData: function (c) { var d = c && c.choices && c.choices[0] && c.choices[0].delta && c.choices[0].delta.content; if (d) { text += d; tokens++; if (opts.onToken) opts.onToken(d, tokens); } }
       });
     } catch (e) {

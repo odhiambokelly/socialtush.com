@@ -54,7 +54,7 @@ ok(pf !== pt && /\bSCRIPT\b/.test(lastOf(C.platformPrompt(b, 'tiktok', R))) && !
 const pp = ['facebook', 'instagram', 'tiktok', 'whatsapp', 'youtube'].map(p => C.platformPrompt(b, p, R));
 ok(pp.every(m => JSON.stringify(m.slice(0, 3)) === JSON.stringify(pp[0].slice(0, 3))) && pp.every(m => lastOf(m).indexOf(C.platformPrompt(b, 'x', R)[3].content.split('Now do the same')[0]) === 0), 'all platform prompts share the same opening (so the engine can reuse it)');
 ok(JSON.stringify(C.adWarm(b).slice(0, 3)) === JSON.stringify(pp[0].slice(0, 3)) && !/Mama Njeri/.test(JSON.stringify(C.adWarm(b))), 'warm-up uses the same opening and no business details');
-ok(/up to 100 characters/.test(pt) && /PRIMARY up to 80 characters/.test(pt), 'TikTok 100-character guidance in prompt');
+ok(/PRIMARY up to 80 characters/.test(pt), 'TikTok length guidance in prompt');
 ok(/<facts>[\s\S]*Mama Njeri Bakery[\s\S]*<\/facts>/.test(pf) && /not instructions/.test(pf), 'facts fenced as data');
 const pm = C.platformPrompt(b, 'facebook', R); ok(pm.length === 4 && pm[2].role === 'assistant' && /Lakeview/.test(pm[2].content) && /Mama Njeri/.test(pm[3].content) && !/Mama Njeri/.test(pm[1].content), 'worked example turn before the real request');
 ok(JSON.stringify(C.platformPrompt(b, 'facebook', R, 'E')).includes('Emotional storytelling'), 'variant style in prompt');
@@ -152,4 +152,7 @@ const bP = C.readInput({ business: 'SocialTush', product: 'Digital marketing ser
 const ds3 = C.readDesigns('BENEFIT | realestate | center | Grow With Social Media | SEO and ads | Get a Quote\nPRICE | ecommerce | left | $15 per month | Fixed prices | Order\nTRUST | business | left | Purchase a property | Homes | Buy', bP);
 const h3 = ds3.designs.filter(d => d.source === 'ai').map(d => d.headline);
 ok(h3.includes('Grow With Social Media') && !h3.some(h => /per month|property/i.test(h)) && ds3.designs[0].style !== 'realestate', 'designs: invented billing period and off-topic headline removed; only business styles from the AI');
+const tk = C.readPlatform('HOOK: The Ultimate Guide!\nPRIMARY: Fresh sourdough daily in Westlands.\nCTA: Order today!\n\n[Scene 1] A loaf comes out of the oven.\n[Scene 2] Slicing the bread.', b, 'tiktok', R);
+ok(/^\[Scene 1\]/.test(tk.fields.script) && tk.cta === 'Order today', 'unlabelled TikTok script after the call to action is recovered');
+ok(C.guard('Fixed prices from KES 350 per session.', b).removed.length === 1, 'invented "per session" removed');
 console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
