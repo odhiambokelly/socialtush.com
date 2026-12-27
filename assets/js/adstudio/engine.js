@@ -33,7 +33,8 @@
     if (free != null && free < r.model.mb * 1.2) { r.ok = false; r.reason = 'Not enough free browser storage for the ' + r.model.mb + ' MB model (about ' + Math.round(free) + ' MB available).'; return r; }
     if (!useGpu) {
       if (mem != null && mem < 4) { r.ok = false; r.reason = 'This device reports ' + mem + ' GB of memory. The AI model needs at least 4 GB, so it could make the browser unstable.'; return r; }
-      if (models.quality && (mem == null || mem >= 8) && !mobile) r.quality = models.quality;
+      // the larger model is offered only with a graphics card: on processor-only computers it needs well over 1 GB
+      // of free memory, which an 8 GB computer with other programs open may not have.
       r.warn = 'No supported graphics card (WebGPU) was found, so the model runs on your processor' + (r.threads > 1 ? ' with ' + r.threads + ' threads' : ' with one thread') + '. Close other heavy tabs for the best speed.';
     }
     r.ok = true; return r;

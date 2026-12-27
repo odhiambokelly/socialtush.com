@@ -136,7 +136,7 @@ export function extract(html: string, finalUrl: string) {
 const DEFAULT_SETTINGS = {
   models: {
     gpu: { id: 'Qwen/Qwen2.5-1.5B-Instruct-GGUF', file: 'qwen2.5-1.5b-instruct-q4_k_m.gguf', label: 'Qwen2.5 1.5B Instruct', mb: 1117 },
-    cpu: { id: 'Qwen/Qwen2.5-0.5B-Instruct-GGUF', file: 'qwen2.5-0.5b-instruct-q4_k_m.gguf', label: 'Qwen2.5 0.5B Instruct', mb: 491 },
+    cpu: { id: 'bartowski/Qwen2.5-0.5B-Instruct-GGUF', file: 'Qwen2.5-0.5B-Instruct-Q4_0.gguf', label: 'Qwen2.5 0.5B Instruct (light)', mb: 353 },
     quality: { id: 'Qwen/Qwen2.5-1.5B-Instruct-GGUF', file: 'qwen2.5-1.5b-instruct-q4_k_m.gguf', label: 'Qwen2.5 1.5B Instruct', mb: 1117 },
   },
   image_generation: false,

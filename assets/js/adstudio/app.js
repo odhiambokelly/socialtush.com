@@ -10,7 +10,7 @@
   function copy(text, btn) { navigator.clipboard && window.isSecureContext ? navigator.clipboard.writeText(text).then(ok) : (function () { var t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); ok(); } catch (e) {} t.remove(); })(); function ok() { if (!btn) return; var o = btn.textContent; btn.textContent = 'Copied'; setTimeout(function () { btn.textContent = o; }, 1300); } }
   function slug(s) { return String(s || 'campaign').toLowerCase().normalize('NFKD').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'campaign'; }
 
-  var CFG = { enabled: true, settings: { models: { gpu: { id: 'Qwen/Qwen2.5-1.5B-Instruct-GGUF', file: 'qwen2.5-1.5b-instruct-q4_k_m.gguf', label: 'Qwen2.5 1.5B Instruct', mb: 1117 }, cpu: { id: 'Qwen/Qwen2.5-0.5B-Instruct-GGUF', file: 'qwen2.5-0.5b-instruct-q4_k_m.gguf', label: 'Qwen2.5 0.5B Instruct', mb: 491 }, quality: { id: 'Qwen/Qwen2.5-1.5B-Instruct-GGUF', file: 'qwen2.5-1.5b-instruct-q4_k_m.gguf', label: 'Qwen2.5 1.5B Instruct', mb: 1117 } }, image_generation: false, limits: { max_platforms: 11, max_description: 3000, max_calendar_days: 90, analyses_per_hour: 20 }, languages: ['English', 'Swahili', 'French', 'Spanish', 'Portuguese', 'Arabic', 'German'], platforms: Object.keys(RULES.platforms) } };
+  var CFG = { enabled: true, settings: { models: { gpu: { id: 'Qwen/Qwen2.5-1.5B-Instruct-GGUF', file: 'qwen2.5-1.5b-instruct-q4_k_m.gguf', label: 'Qwen2.5 1.5B Instruct', mb: 1117 }, cpu: { id: 'bartowski/Qwen2.5-0.5B-Instruct-GGUF', file: 'Qwen2.5-0.5B-Instruct-Q4_0.gguf', label: 'Qwen2.5 0.5B Instruct (light)', mb: 353 }, quality: { id: 'Qwen/Qwen2.5-1.5B-Instruct-GGUF', file: 'qwen2.5-1.5b-instruct-q4_k_m.gguf', label: 'Qwen2.5 1.5B Instruct', mb: 1117 } }, image_generation: false, limits: { max_platforms: 11, max_description: 3000, max_calendar_days: 90, analyses_per_hour: 20 }, languages: ['English', 'Swahili', 'French', 'Spanish', 'Portuguese', 'Arabic', 'German'], platforms: Object.keys(RULES.platforms) } };
   var DEV = null;
   var ERR = {};
   var S = { input: null, strategy: null, ads: {}, keywords: null, negatives: null, hashtags: null, audience: null, validation: {}, favourites: {}, creatives: [], calendar: null, page: null, removed: [], createdAt: null, model: null };
@@ -31,7 +31,7 @@
     if (root.__ST_TEST_PROVIDER && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) DEV = Object.assign(DEV, { ok: true, reason: null, model: { id: 'test', label: 'Test responder', mb: 1 }, device: 'test' });
     if (!DEV.ok) { engState('bad', 'This device cannot run the AI model', DEV.reason + ' You can still use performance analysis and the creative editor.'); return; }
     Eng.use(DEV.model, DEV.device);
-    engState('ok', 'Ready to start the AI', 'The model downloads once and is cached by your browser.');
+    engState('ok', 'Ready to start the AI', 'If your computer is slow, close heavy programs before starting. The model downloads once and is cached by your browser.');
     $('eng-load').hidden = false; $('eng-load').textContent = DEV.quality ? 'Start AI (faster)' : 'Start AI';
     if (DEV.quality && DEV.quality.file !== DEV.model.file) { $('eng-load-q').hidden = false; $('eng-load-q').textContent = 'Better writing (slower)'; $('eng-load-q').title = 'Measured on a 12-core computer without a graphics card: about 1 minute per section, against about 20 seconds for the standard model.'; }
   }

@@ -14,7 +14,7 @@ create table if not exists public.adstudio_config (
 insert into public.adstudio_config (id, settings) values (1, jsonb_build_object(
   'models', jsonb_build_object(
     'gpu', jsonb_build_object('id', 'Qwen/Qwen2.5-1.5B-Instruct-GGUF', 'file', 'qwen2.5-1.5b-instruct-q4_k_m.gguf', 'label', 'Qwen2.5 1.5B Instruct', 'mb', 1117),
-    'cpu', jsonb_build_object('id', 'Qwen/Qwen2.5-0.5B-Instruct-GGUF', 'file', 'qwen2.5-0.5b-instruct-q4_k_m.gguf', 'label', 'Qwen2.5 0.5B Instruct', 'mb', 491),
+    'cpu', jsonb_build_object('id', 'bartowski/Qwen2.5-0.5B-Instruct-GGUF', 'file', 'Qwen2.5-0.5B-Instruct-Q4_0.gguf', 'label', 'Qwen2.5 0.5B Instruct (light)', 'mb', 353),
     'quality', jsonb_build_object('id', 'Qwen/Qwen2.5-1.5B-Instruct-GGUF', 'file', 'qwen2.5-1.5b-instruct-q4_k_m.gguf', 'label', 'Qwen2.5 1.5B Instruct', 'mb', 1117)),
   'image_generation', false,
   'limits', jsonb_build_object('max_platforms', 11, 'max_description', 3000, 'max_calendar_days', 90, 'analyses_per_hour', 20),
@@ -80,6 +80,6 @@ grant execute on function public.st_adstudio_prune() to service_role;
 -- 2026-12-26: models moved from ONNX (needed ~4x their size in memory) to official GGUF files run with llama.cpp.
 update public.adstudio_config set settings = jsonb_set(settings, '{models}', jsonb_build_object(
     'gpu', jsonb_build_object('id', 'Qwen/Qwen2.5-1.5B-Instruct-GGUF', 'file', 'qwen2.5-1.5b-instruct-q4_k_m.gguf', 'label', 'Qwen2.5 1.5B Instruct', 'mb', 1117),
-    'cpu', jsonb_build_object('id', 'Qwen/Qwen2.5-0.5B-Instruct-GGUF', 'file', 'qwen2.5-0.5b-instruct-q4_k_m.gguf', 'label', 'Qwen2.5 0.5B Instruct', 'mb', 491),
+    'cpu', jsonb_build_object('id', 'bartowski/Qwen2.5-0.5B-Instruct-GGUF', 'file', 'Qwen2.5-0.5B-Instruct-Q4_0.gguf', 'label', 'Qwen2.5 0.5B Instruct (light)', 'mb', 353),
     'quality', jsonb_build_object('id', 'Qwen/Qwen2.5-1.5B-Instruct-GGUF', 'file', 'qwen2.5-1.5b-instruct-q4_k_m.gguf', 'label', 'Qwen2.5 1.5B Instruct', 'mb', 1117)))
 where id = 1 and settings->'models'->'cpu'->>'id' like 'onnx-community/%';
