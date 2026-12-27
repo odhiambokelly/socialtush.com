@@ -362,8 +362,16 @@
   }
   function fetchJson(u, ms) { return u ? withTimeout(fetch(u, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error(); return r.json(); }), ms || 5000).catch(function () { return null; }) : Promise.resolve(null); }
   var locationsCache = {};
+  // Backup server on SocialTush's own backend, used only when none of the main servers can be reached (for example
+  // when an ad blocker, private DNS or VPN blocks speed.cloudflare.com). It runs the smaller data-saver plan.
+  var BACKUP = SB && !(LOCAL && QS.get('sp_server')) ? { id: 'socialtush', name: 'SocialTush backup server', backup: true,
+    download_url: SB.replace(/\/$/, '') + '/functions/v1/speedtest-server/__down', upload_url: SB.replace(/\/$/, '') + '/functions/v1/speedtest-server/__up',
+    meta_url: null, locations_url: null } : null;
   function selectServer() {
     return Promise.all(servers.map(probe)).then(function (res) {
+      if (res.some(function (r) { return r.ok; }) || !BACKUP) return res;
+      return probe(BACKUP).then(function (b) { return b.ok ? res.concat([b]) : res.concat([b]); });
+    }).then(function (res) {
       var healthy = res.filter(function (r) { return r.ok; }).sort(function (a, b) { return a.rtt - b.rtt; });
       if (!healthy.length) { var e = new Error('No test server could be reached.'); e.code = 'server_unreachable'; e.probes = res; throw e; }
       var best = healthy[0], srv = best.server;
@@ -375,7 +383,7 @@
         mergeMeta(meta);
         var info = { id: srv.id, base: srv.name, colo: colo, name: srv.name + (colo ? ' (' + colo + ')' : ''), city: loc ? loc.city : (meta && meta.colo && meta.colo.city) || null,
           country: loc ? loc.cca2 : null, lat: loc ? loc.lat : null, lon: loc ? loc.lon : null, rtt: best.rtt, checks: best.checks,
-          method: servers.length > 1
+          method: srv.backup ? 'The main test server (speed.cloudflare.com) is blocked on this connection, so the SocialTush backup server was used with a smaller test.' : servers.length > 1
             ? 'Lowest response time of ' + healthy.length + ' healthy server' + (healthy.length > 1 ? 's' : '') + ' (' + Math.round(best.rtt) + ' ms)' + (skipped.length ? '; unavailable and skipped: ' + skipped.join(', ') : '') + '.'
             : 'Anycast routing sent your connection to the nearest ' + srv.name.replace(/ global network$/, '') + ' data centre' + (colo ? ' (' + colo + ')' : '') + '; reachability confirmed by ' + best.checks + ' checks (median ' + Math.round(best.rtt) + ' ms).',
           server: srv, skipped: skipped };
@@ -444,7 +452,7 @@
       var s = session(), histBox = $('#sp-save-hist');
       T.beginP = api('begin', { key: T.key, data_saver: T.saver, server_id: srv.id, browser: browserName(), device: deviceType(), save_history: !!(s && (!histBox || histBox.checked)) })
         .then(function (r) { T.id = r.id; T.ref = r.ref; T.savedToHistory = r.saved_to_history; }, function (e) { T.saveError = e.message || 'unavailable'; });
-      var credsP = packetLossAvailable ? withTimeout(api('turn'), 8000).catch(function () { return null; }) : Promise.resolve(null);
+      var credsP = packetLossAvailable && !srv.server.backup ? withTimeout(api('turn'), 8000).catch(function () { return null; }) : Promise.resolve(null);
       stage('ping', 'active', 0, 'sizing');
       return Promise.all([credsP, sizeProbe(srv.server)]).then(function (x) { T.estimate = x[1]; if (!T.over) runEngine(T, srv, x[0]); });
     }).catch(function (e) {
@@ -458,14 +466,113 @@
   }
   function onOffline() { if (test && !test.over) fail(test, 'offline', 'Your device went offline during the test, so the measurement could not be completed.'); }
 
+
+  // Measuring engine for the SocialTush backup server. It offers the same interface as the Cloudflare engine
+  // (results getters, onResultsChange, onFinish, onError, play, pause), so the page needs no other changes. The
+  // backup server is limited per connection, so download and upload use 4 parallel streams to fill the line.
+  function ParallelEngine(o) {
+    var self = this, STREAMS = 4, DOWN_S = 7, UP_S = 6, PINGS = 15, stopped = false, t0 = 0, ctrls = [];
+    var L = [], LD = [], LU = [], D = [], U = [], bytesD = 0, bytesU = 0, phase = 'latency';
+    function now() { return performance.now(); }
+    function pct(a, q) { if (!a.length) return null; var b = a.slice().sort(function (x, y) { return x - y; }); return b[Math.min(b.length - 1, Math.floor(q * (b.length - 1) + 0.5))]; }
+    function med(a) { return pct(a, 0.5); }
+    function jitter(a) { if (a.length < 2) return null; var s = 0; for (var i = 1; i < a.length; i++) s += Math.abs(a[i] - a[i - 1]); return s / (a.length - 1); }
+    function url(b, n) { return b + (b.indexOf('?') >= 0 ? '&' : '?') + 'bytes=' + n + '&r=' + Math.random().toString(36).slice(2); }
+    function emit(type) { try { self.onResultsChange && self.onResultsChange({ type: type }); } catch (e) { /* ignore */ } }
+    function ping() {
+      var u = url(o.downloadApiUrl, 0), t = now(), c = new AbortController(); ctrls.push(c);
+      var to = setTimeout(function () { c.abort(); }, 5000);
+      return fetch(u, { cache: 'no-store', signal: c.signal }).then(function (r) { return r.arrayBuffer(); }).then(function () {
+        clearTimeout(to);
+        var e = performance.getEntriesByName(u).pop();
+        var ms = e && e.responseStart > 0 && e.requestStart > 0 ? e.responseStart - e.requestStart : now() - t;
+        return ms > 0 ? ms : now() - t;
+      }, function () { clearTimeout(to); return null; });
+    }
+    function latencyPhase() {
+      var i = 0;
+      function next() {
+        if (stopped) return Promise.reject(new Error('stopped'));
+        if (i++ >= PINGS) return Promise.resolve();
+        return ping().then(function (ms) { if (ms != null) { L.push(ms); emit('latency'); } return next(); });
+      }
+      return next().then(function () { if (L.length < 3) throw new Error('The backup server did not answer the latency checks.'); });
+    }
+    function loadedPings(arr, until) {
+      function next() { if (stopped || now() > until) return Promise.resolve(); return ping().then(function (ms) { if (ms != null) arr.push(ms); return new Promise(function (r) { setTimeout(r, 700); }); }).then(next); }
+      return next();
+    }
+    function downloadPhase() {
+      phase = 'download'; var start = now(), end = start + DOWN_S * 1000, warm = start + 1500, lastT = start, lastB = 0;
+      var tick = setInterval(function () {
+        var t = now(); if (t > warm && t - lastT > 0) { var bps = (bytesD - lastB) * 8 / ((t - lastT) / 1000); if (bps > 0) D.push({ bps: bps, bytes: bytesD - lastB, duration: t - lastT }); emit('download'); }
+        lastT = t; lastB = bytesD;
+      }, 500);
+      function stream() {
+        if (stopped || now() > end) return Promise.resolve();
+        var c = new AbortController(); ctrls.push(c);
+        var stopAt = setTimeout(function () { c.abort(); }, Math.max(0, end - now()));
+        return fetch(url(o.downloadApiUrl, 20000000), { cache: 'no-store', signal: c.signal }).then(function (r) {
+          if (!r.ok || !r.body) throw new Error('HTTP ' + r.status);
+          var rd = r.body.getReader();
+          function pump() { return rd.read().then(function (x) { if (x.done) return; bytesD += x.value.byteLength; return pump(); }); }
+          return pump();
+        }).catch(function (e) { if (now() < end - 200 && !stopped) throw e; }).then(function () { clearTimeout(stopAt); return stream(); });
+      }
+      var ps = []; for (var i = 0; i < STREAMS; i++) ps.push(stream());
+      return Promise.all([Promise.all(ps), loadedPings(LD, end)]).then(function () { clearInterval(tick); }, function (e) { clearInterval(tick); throw e; });
+    }
+    function uploadPhase() {
+      phase = 'upload'; var start = now(), end = start + UP_S * 1000, warm = start + 1500, SIZE = 2000000;
+      var body = new Uint8Array(SIZE); for (var k = 0; k < SIZE; k += 65536) crypto.getRandomValues(body.subarray(k, Math.min(SIZE, k + 65536)));
+      var done = [];
+      function stream() {
+        if (stopped || now() > end) return Promise.resolve();
+        var c = new AbortController(); ctrls.push(c);
+        return fetch(o.uploadApiUrl, { method: 'POST', body: body, signal: c.signal }).then(function (r) {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          var t = now(); bytesU += SIZE; done.push({ t: t, b: SIZE });
+          if (t > warm) {
+            var win = done.filter(function (d) { return d.t > t - 2500; }), b = win.reduce(function (a, d) { return a + d.b; }, 0);
+            var span = Math.min(2500, t - start); if (span > 0) { U.push({ bps: b * 8 / (span / 1000), bytes: b, duration: span }); emit('upload'); }
+          }
+        }).then(stream);
+      }
+      var ps = []; for (var i = 0; i < STREAMS; i++) ps.push(stream());
+      return Promise.all([Promise.all(ps), loadedPings(LU, end)]);
+    }
+    var bw = function (arr) { return pct(arr.map(function (p) { return p.bps; }), 0.9); };
+    this.results = {
+      getUnloadedLatencyPoints: function () { return L.slice(); }, getDownLoadedLatencyPoints: function () { return LD.slice(); }, getUpLoadedLatencyPoints: function () { return LU.slice(); },
+      getDownloadBandwidthPoints: function () { return D.slice(); }, getUploadBandwidthPoints: function () { return U.slice(); },
+      getUnloadedLatency: function () { return med(L); }, getUnloadedJitter: function () { return jitter(L); },
+      getDownLoadedLatency: function () { return med(LD); }, getUpLoadedLatency: function () { return med(LU); },
+      getDownloadBandwidth: function () { return bw(D); }, getUploadBandwidth: function () { return bw(U); },
+      getPacketLoss: function () { return null; }, getTotalDurationMs: function () { return t0 ? Math.round(now() - t0) : null; },
+      raw: {}
+    };
+    this.play = function () {
+      t0 = now();
+      latencyPhase().then(downloadPhase).then(uploadPhase).then(function () {
+        emit('latency');
+        if (!stopped && self.onFinish) self.onFinish(self.results);
+      }, function (e) {
+        if (stopped) return;
+        self.results.raw.error = (e && e.message) || 'connection failed';
+        if (self.onFinish) self.onFinish(self.results);
+      });
+    };
+    this.pause = function () { stopped = true; ctrls.forEach(function (c) { try { c.abort(); } catch (e) { /* ignore */ } }); };
+  }
+
   function runEngine(T, srv, creds) {
-    var p = plan(T.saver, !!creds, T.estimate);
+    var p = plan(T.saver || !!(srv.server && srv.server.backup), !!creds, T.estimate);
     T.plan = p; T.packetLoss = !!creds;
     var opts = { autoStart: false, downloadApiUrl: srv.server.download_url, uploadApiUrl: srv.server.upload_url, measurements: p.measurements,
       logAimApiUrl: null, logMeasurementApiUrl: null, measureDownloadLoadedLatency: true, measureUploadLoadedLatency: true };
     if (creds) { opts.turnServerUser = creds.username; opts.turnServerPass = creds.credential; opts.turnServerUri = 'turn.cloudflare.com:3478'; }
     var engine;
-    try { engine = new window.CFSpeedTest(opts); } catch (e) { fail(T, 'engine_error', 'The speed test engine could not start in this browser.'); return; }
+    try { engine = srv.server.backup ? new ParallelEngine(opts) : new window.CFSpeedTest(opts); if (srv.server.backup) { T.plan.downCount = 11; T.plan.upCount = 8; } } catch (e) { fail(T, 'engine_error', 'The speed test engine could not start in this browser.'); return; }
     T.engine = engine;
     stage('ping', 'active', 0, 'measuring'); setGauge('pg', null); say('Measuring ping.');
     engine.onResultsChange = function (ev) { if (!T.over) progress(T, ev && ev.type); };
@@ -587,7 +694,7 @@
   function finishUi(T) {
     T.over = true; running = false; clearInterval(T.watchdog); window.removeEventListener('offline', onOffline);
     $('#sp-start').hidden = false; $('#sp-cancel').hidden = true; saver.disabled = false;
-    $('#sp-start').innerHTML = 'GO<small>TEST AGAIN</small>';
+    $('#sp-start').setAttribute('aria-label', 'Test again');
   }
   function fail(T, code, text) {
     if (T.over) return;

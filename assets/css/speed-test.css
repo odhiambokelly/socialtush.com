@@ -158,12 +158,46 @@
   .sp-res-head { grid-template-columns: 1fr; }
   .sp-actions { justify-content: flex-start; }
 }
+#sp-msg:empty { display: none; }
+#sp-msg { margin: 0 0 10px; }
 @media (max-width: 520px) {
-  .sp-app { padding: 14px; border-radius: 18px; }
-  .sp-start { width: 112px; height: 112px; font-size: 1.3rem; }
-  .sp-tile .v { font-size: 1.2rem; }
-  .sp-chip b { max-width: 150px; }
-  .sp-chart { height: 160px; }
+  /* phone: one compact screen - status bar, gauge, GO, four results; details stay below */
+  .sp-app { padding: 12px; border-radius: 18px; }
+  .sp-top { flex-wrap: nowrap; gap: 6px; margin-bottom: 4px; }
+  .sp-chips { flex-wrap: nowrap; gap: 6px; flex: 1 1 auto; min-width: 0; }
+  .sp-chip { padding: 5px 9px; font-size: .74rem; gap: 5px; min-width: 0; flex: 0 1 auto; }
+  .sp-chip .lb { display: none; }
+  .sp-chip b { max-width: 96px; }
+  .sp-tools { gap: 6px; flex: none; }
+  .sp-switch span, .sp-iconbtn span { display: none; }
+  .sp-switch { gap: 0; }
+  .sp-iconbtn { padding: 6px; }
+  .sp-switch::before { content: 'Saver'; font-size: .72rem; margin-right: 5px; }
+  .sp-main { gap: 10px; }
+  .sp-gauge { max-width: 270px; }
+  .sp-gauge .tlabel { font-size: 15px; }
+  .sp-mode { font-size: .66rem; }
+  .sp-readout { top: 40%; }
+  .sp-big { font-size: 2.4rem; margin-top: 2px; }
+  .sp-unit { font-size: .85rem; }
+  .sp-go { margin-top: -22px; }
+  .sp-cancel { margin-top: 30px; padding: .5rem 1rem; font-size: .85rem; }
+  .sp-start { width: 84px; height: 84px; font-size: 1.25rem; box-shadow: 0 0 0 6px color-mix(in srgb, var(--sp-accent) 18%, transparent), 0 10px 24px rgba(0, 0, 0, .3); }
+  .sp-start::after { inset: -10px; }
+  .sp-tiles { gap: 8px; }
+  .sp-tile { padding: 8px 10px; border-radius: 12px; }
+  .sp-tile .k { font-size: .64rem; letter-spacing: .06em; }
+  .sp-tile .v { font-size: 1.15rem; }
+  .sp-tile .s, .sp-tile .bar { display: none; }
+  #t-ld, #t-lu { padding: 6px 10px; }
+  #t-ld .v, #t-lu .v { font-size: .95rem; }
+  #t-loss { display: none; }
+  .sp-stages { display: flex; justify-content: space-between; padding: 8px 10px; gap: 4px; }
+  .sp-stages li { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 0; font-size: .6rem; flex: 1 1 0; min-width: 0; }
+  .sp-stages li .st, .sp-stages li .p { display: none !important; }
+  .sp-chartbox h3 { font-size: .8rem; }
+  .sp-legend { font-size: .66rem; }
+  .sp-chart { height: 130px; }
   .sp-dl { grid-template-columns: 1fr; gap: 0 0; } .sp-dl dd { margin-bottom: 6px; }
 }
 @media (prefers-reduced-motion: reduce) { .sp-start::after, .sp-stages li.active .n { animation: none; } }
