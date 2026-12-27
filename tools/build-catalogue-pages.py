@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# After running this generator, run tools/seo-keywords.py: it sets each page's target keyword in titles, descriptions and H1s.
 """Build the product sections of services.html and pricing.html from supabase/catalogue-2026.sql,
 so the public pages always show exactly the prices that the database charges.
 Usage: python3 tools/build-catalogue-pages.py"""

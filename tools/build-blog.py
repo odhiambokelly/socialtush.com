@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# After running this generator, run tools/seo-keywords.py: it sets each page's target keyword in titles, descriptions and H1s.
 """Build the SocialTush blog (blog.html, blog/<slug>.html, blog/tag/<tag>.html, sitemap and RSS entries)
 from tools/blog_posts.py. Usage: python3 tools/build-blog.py"""
 import os, re, sys, json, html
