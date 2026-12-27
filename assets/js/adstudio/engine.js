@@ -31,7 +31,7 @@
     if (!useGpu) {
       if (mem != null && mem < 4) { r.ok = false; r.reason = 'This device reports ' + mem + ' GB of memory. The AI model needs at least 4 GB, so it could make the browser unstable.'; return r; }
       if (models.quality && (mem == null || mem >= 8) && !mobile) r.quality = models.quality;
-      r.warn = 'No supported graphics card (WebGPU) was found, so the model runs on your processor' + (r.threads > 1 ? ' with ' + r.threads + ' threads' : ' with one thread') + '. It needs about ' + Math.round(r.model.mb * 2.2 / 100) / 10 + ' GB of free memory the first time (less once the file is saved).';
+      r.warn = 'No supported graphics card (WebGPU) was found, so the model runs on your processor' + (r.threads > 1 ? ' with ' + r.threads + ' threads' : ' with one thread') + '. Close other heavy tabs for the best speed.';
     }
     r.ok = true; return r;
   }

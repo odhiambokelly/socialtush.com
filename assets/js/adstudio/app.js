@@ -19,7 +19,7 @@
   function engState(kind, title, text) { $('eng-dot').className = 'stu-dot ' + kind; $('eng-title').textContent = title; $('eng-text').textContent = text; }
   function needModel() {
     if (Eng.ready()) return true;
-    engState('warn', 'Load the AI model first', DEV && DEV.ok ? 'Click "Load AI model" above. It downloads once (' + DEV.model.mb + ' MB) and is then cached.' : (DEV && DEV.reason) || 'This device cannot run the AI model.');
+    engState('warn', 'Start the AI first', DEV && DEV.ok ? 'Click "Start AI" above. The first start takes about a minute; after that it is quick.' : (DEV && DEV.reason) || 'This device cannot run the AI model.');
     $('stu-engine').scrollIntoView({ behavior: 'smooth', block: 'center' }); $('stu-engine').classList.add('stu-flash'); setTimeout(function () { $('stu-engine').classList.remove('stu-flash'); }, 1600);
     return false;
   }
@@ -31,18 +31,18 @@
     if (root.__ST_TEST_PROVIDER && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) DEV = Object.assign(DEV, { ok: true, reason: null, model: { id: 'test', label: 'Test responder', mb: 1 }, device: 'test' });
     if (!DEV.ok) { engState('bad', 'This device cannot run the AI model', DEV.reason + ' You can still use performance analysis and the creative editor.'); return; }
     Eng.use(DEV.model, DEV.device);
-    engState(DEV.warn ? 'warn' : 'ok', 'Ready to load ' + DEV.model.label + ' (' + DEV.model.mb + ' MB)', (DEV.gpu ? 'Your graphics card (' + DEV.gpu.name + ') will run it with WebGPU. ' : '') + (DEV.warn || 'The model downloads once and is cached by your browser.'));
-    $('eng-load').hidden = false; $('eng-load').textContent = 'Load AI model (' + DEV.model.mb + ' MB' + (DEV.device === 'webgpu' ? '' : ', faster') + ')';
-    if (DEV.quality && DEV.quality.file !== DEV.model.file) { $('eng-load-q').hidden = false; $('eng-load-q').textContent = 'Better writing, much slower (' + (Math.round(DEV.quality.mb / 100) / 10) + ' GB)'; $('eng-load-q').title = 'Measured on a 12-core computer without a graphics card: about 1 minute per section, against about 20 seconds for the standard model.'; }
+    engState(DEV.warn ? 'warn' : 'ok', 'Ready to start the AI', (DEV.gpu ? 'Your graphics card (' + DEV.gpu.name + ') will run it with WebGPU. ' : '') + (DEV.warn || 'The model downloads once and is cached by your browser.'));
+    $('eng-load').hidden = false; $('eng-load').textContent = DEV.quality ? 'Start AI (faster)' : 'Start AI';
+    if (DEV.quality && DEV.quality.file !== DEV.model.file) { $('eng-load-q').hidden = false; $('eng-load-q').textContent = 'Better writing (slower)'; $('eng-load-q').title = 'Measured on a 12-core computer without a graphics card: about 1 minute per section, against about 20 seconds for the standard model.'; }
   }
   var root = window;
   function mergeRules(base, over) { var r = JSON.parse(JSON.stringify(base)); r.version = over.version || r.version; Object.keys(over.platforms || {}).forEach(function (k) { r.platforms[k] = Object.assign({}, r.platforms[k], over.platforms[k]); }); if (over.risk) r.risk = Object.assign({}, r.risk, over.risk); return r; }
   $('eng-load-q').addEventListener('click', function () { Eng.use(DEV.quality, 'wasm'); DEV.model = DEV.quality; this.hidden = true; $('eng-load').click(); });
   $('eng-load').addEventListener('click', async function () {
     var b = this; b.disabled = true; $('eng-load-q').disabled = true; $('eng-prog').hidden = false; var t0 = performance.now();
-    engState('busy', 'Downloading the AI model…', 'Keep this tab open. This happens only once.');
+    engState('busy', 'Preparing the AI…', 'Keep this tab open.');
     try {
-      var r = await Eng.provider.load(function (p) { var pct = p.total ? Math.round(p.loaded / p.total * 100) : 0; $('eng-bar').style.width = pct + '%'; engState('busy', 'Downloading the AI model… ' + pct + '%', Math.round(p.loaded / 1e6) + ' of ' + Math.round(p.total / 1e6) + ' MB. Keep this tab open.'); if (pct >= 100) engState('busy', 'Starting the AI model…', 'Preparing it on your ' + (DEV.device === 'webgpu' ? 'graphics card' : 'processor') + '.'); });
+      var r = await Eng.provider.load(function (p) { var pct = p.total ? Math.round(p.loaded / p.total * 100) : 0; $('eng-bar').style.width = pct + '%'; engState('busy', 'Preparing the AI… ' + pct + '%', 'The first time takes about a minute. Keep this tab open.'); if (pct >= 100) engState('busy', 'Starting the AI model…', 'Preparing it on your ' + (DEV.device === 'webgpu' ? 'graphics card' : 'processor') + '.'); });
       $('eng-prog').hidden = true; b.hidden = true; $('eng-load-q').hidden = true; S.model = Eng.provider.label;
       engState('ok', 'AI model ready: ' + Eng.provider.label, (Eng.provider.device === 'webgpu' ? 'Using your graphics card. ' : r.threads > 1 ? 'Using ' + r.threads + ' processor threads. ' : r.multithread ? 'Using one processor thread. ' : 'Using one processor thread (this browser does not allow more). ') + 'Everything you generate is written on this device.');
       E.track('load_model', true, performance.now() - t0);
@@ -96,7 +96,7 @@
   function showStep(n) {
     step = n;
     document.querySelectorAll('.stu-step').forEach(function (f) { f.hidden = +f.dataset.step !== n; });
-    document.querySelectorAll('#stu-steps li').forEach(function (li) { var s = +li.dataset.step; li.classList.toggle('on', s === n); li.classList.toggle('done', s < n || (s >= 6 && S.strategy && s <= 9)); });
+    document.querySelectorAll('#stu-steps li').forEach(function (li) { var s = +li.dataset.step; li.classList.toggle('on', s === n); li.classList.toggle('done', s < n || (s >= 6 && S.input && Object.keys(S.ads).length && s <= 9)); });
     $('step-back').disabled = n === 1; $('step-next').hidden = n >= 5; $('step-hint').textContent = n === 4 ? 'Everything here is optional.' : n === 1 ? 'Website, price and promotion are optional.' : '';
     $('stu-errors').textContent = '';
     if (n === 5) summary();
@@ -113,7 +113,7 @@
   }
   $('step-next').addEventListener('click', function () { if (validStep(step)) showStep(step + 1); });
   $('step-back').addEventListener('click', function () { if (step > 1) showStep(step - 1); });
-  document.querySelectorAll('#stu-steps li').forEach(function (li) { li.addEventListener('click', function () { var s = +li.dataset.step; if (s <= 5 && s < step) showStep(s); else if (s >= 6 && S.strategy) $({ 6: 'sec-copy', 7: 'sec-creative', 8: 'sec-validate', 9: 'sec-export' }[s] || 'stu-out').scrollIntoView({ behavior: 'smooth' }); }); });
+  document.querySelectorAll('#stu-steps li').forEach(function (li) { li.addEventListener('click', function () { var s = +li.dataset.step; if (s <= 5 && s < step) showStep(s); else if (s >= 6 && S.input && Object.keys(S.ads).length) $({ 6: 'sec-copy', 7: 'sec-creative', 8: 'sec-validate', 9: 'sec-export' }[s] || 'stu-out').scrollIntoView({ behavior: 'smooth' }); }); });
   $('plat-all').addEventListener('click', function () { document.querySelectorAll('input[name=platforms]').forEach(function (x) { x.checked = true; }); });
   $('plat-none').addEventListener('click', function () { document.querySelectorAll('input[name=platforms]').forEach(function (x) { x.checked = false; }); });
   function counts() { document.querySelectorAll('.stu-count').forEach(function (c) { var f = $(c.dataset.for); var max = c.dataset.for === 'f-description' ? CFG.settings.limits.max_description : f.maxLength; c.textContent = f.value.length + ' / ' + max; c.classList.toggle('over', f.value.length > max); }); }
@@ -154,15 +154,25 @@
     $('stu-out').hidden = false; ['out-strategy', 'out-copy', 'out-keywords', 'out-hashtags', 'out-audience', 'out-validate'].forEach(function (id) { clear($(id)).appendChild(el('p', 'stu-wait', 'Waiting…')); });
     buildPlatformTabs();
     var btn = this; btn.disabled = true;
+    S.hashtags = C.readHashtags('', S.input); // rule-based tags from your own details until the AI writes more
+    ['strategy', 'keywords', 'hashtags', 'audience'].forEach(function (k) { placeholder(k); });
     try {
-      await genStrategy();
       for (var i = 0; i < S.input.platforms.length; i++) await genPlatform(S.input.platforms[i], 'main');
-      await genKeywords(); await genHashtags(); await genAudience();
       runValidation();
       document.querySelectorAll('#stu-steps li').forEach(function (li) { if (+li.dataset.step >= 6) li.classList.add('done'); });
     } catch (e) { $('stu-errors').textContent = 'Generation stopped: ' + e.message; }
     running(false); btn.disabled = false;
   });
+  var SEC_TEXT = { strategy: ['out-strategy', 'Write the campaign strategy', 'Angle, selling proposition, pain points, structure, creative approach, testing and a suggested budget split.'], keywords: ['out-keywords', 'Write keyword ideas', 'Search keywords with intent, relevance, placement and negative keywords.'], hashtags: ['out-hashtags', 'Write more hashtags', 'The ads already use hashtags built from your business name, product and location. The AI can add industry and campaign hashtags.'], audience: ['out-audience', 'Write audience ideas', 'Ages, markets, interests, segments and exclusions, each with a reason.'] };
+  function placeholder(k) {
+    var t = SEC_TEXT[k], n = clear($(t[0]));
+    n.appendChild(el('p', 'stu-note', t[2] + ' Written only when you ask, so your ads are ready sooner.'));
+    var b = el('button', 'hz-go hz-go-alt', t[1]); b.type = 'button';
+    b.addEventListener('click', function () { var r = document.querySelector('[data-regen=' + k + ']'); if (r) r.click(); });
+    n.appendChild(b);
+    if (k === 'hashtags' && S.hashtags) renderHashtagsInto(n);
+    var head = document.querySelector('[data-regen=' + k + ']'); if (head) head.textContent = 'Write';
+  }
   function fail(id, e, retry) { var n = clear($(id)); n.appendChild(el('p', 'stu-err', 'This part could not be generated: ' + e.message)); if (retry) { var b = el('button', 'hz-btn', 'Try again'); b.type = 'button'; b.addEventListener('click', retry); n.appendChild(b); } }
   async function genStrategy() {
     running(true, 'Planning the campaign strategy…');
@@ -202,7 +212,7 @@
   document.querySelectorAll('[data-regen]').forEach(function (b) {
     b.addEventListener('click', async function () {
       if (!S.input || !needModel()) return; b.disabled = true;
-      try { await ({ strategy: genStrategy, keywords: genKeywords, hashtags: genHashtags, audience: genAudience })[b.dataset.regen](); } catch (e) {}
+      try { await ({ strategy: genStrategy, keywords: genKeywords, hashtags: genHashtags, audience: genAudience })[b.dataset.regen](); b.textContent = 'Regenerate'; } catch (e) {}
       running(false); b.disabled = false; runValidation();
     });
   });
@@ -276,8 +286,9 @@
     kv(n, 'Negative keyword suggestions (rule-based)', S.negatives.map(function (x) { return x.keyword + ' \u2013 excludes ' + x.why; }));
     kv(n, 'Keyword clusters', C.clusters(S.keywords).slice(0, 6).map(function (c) { return c.theme + ': ' + c.keywords.slice(0, 6).join(', '); }));
   }
-  function renderHashtags() {
-    var h = S.hashtags, n = clear($('out-hashtags'));
+  function renderHashtags() { renderHashtagsInto(clear($('out-hashtags'))); }
+  function renderHashtagsInto(n) {
+    var h = S.hashtags;
     [['Relevant hashtags', h.relevant], ['Brand hashtags', h.brand], ['Product hashtags', h.product], ['Industry hashtags', h.industry], ['Location hashtags', h.location], ['Campaign hashtags', h.campaign]].forEach(function (r) {
       if (!r[1].length) return; var d = el('div', 'stu-kv'); d.appendChild(el('b', null, r[0])); var chips = el('div', 'stu-chips'); r[1].forEach(function (x) { chips.appendChild(el('span', null, x)); }); d.appendChild(chips); n.appendChild(d);
     });
@@ -448,7 +459,7 @@
 
   // ------------------------------------------------------------------ exports
   function campaign() { return Object.assign({}, S, { keywords: S.keywords, input: S.input }); }
-  function haveCampaign() { if (!S.input || !S.strategy) { $('ex-note').textContent = 'Generate a campaign first.'; return false; } $('ex-note').textContent = ''; return true; }
+  function haveCampaign() { if (!S.input || !Object.keys(S.ads).some(function (p) { return S.ads[p] && S.ads[p].main; })) { $('ex-note').textContent = 'Generate a campaign first.'; return false; } $('ex-note').textContent = ''; return true; }
   $('ex-txt').addEventListener('click', function () { if (haveCampaign()) download('socialtush-campaign-' + slug(S.input.business) + '.txt', C.campaignText(campaign()), 'text/plain;charset=utf-8'); });
   $('ex-csv').addEventListener('click', function () { if (haveCampaign() && S.keywords) download('keywords-' + slug(S.input.business) + '.csv', '\ufeff' + C.keywordsCsv(S.keywords, S.negatives), 'text/csv;charset=utf-8'); });
   $('dl-kw-csv').addEventListener('click', function () { $('ex-csv').click(); });
