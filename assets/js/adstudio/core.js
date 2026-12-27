@@ -259,8 +259,11 @@
       if (guard(kw, b).removed.length) return;
       seen[kw] = 1; out.push({ keyword: kw, intent: intent, source: 'ai' });
     });
+    return finishKeywords(out, seen, b);
+  }
+  function finishKeywords(out, seen, b) {
     // rule-based additions built only from the user's own words
-    var prod = clip(b.product, 60).toLowerCase(), place = clip(b.market || b.country, 40).toLowerCase();
+    var prod = clip(b.product, 60).toLowerCase(), place = realPlace(b);
     [prod, place ? prod + ' ' + place : '', place ? prod + ' near me' : '', 'buy ' + prod, prod + ' price', b.business.toLowerCase()].forEach(function (k) {
       if (k && k.length > 2 && !seen[k]) { seen[k] = 1; out.push({ keyword: k, intent: /buy|price/.test(k) ? 'transactional' : /near me/.test(k) || (place && k.indexOf(place) >= 0) ? 'local' : k === b.business.toLowerCase() ? 'navigational' : 'commercial', source: 'rule' }); }
     });
@@ -284,6 +287,84 @@
       k.placement = PLACEMENT[k.groups[0]] || PLACEMENT[k.intent] || PLACEMENT.secondary;
     });
     return out.slice(0, 40);
+  }
+  function realPlace(b) { var p = clip(b.market || b.country, 40).toLowerCase(); return /^(online|worldwide|global|globally|international|anywhere|everywhere|world|internet|remote|all countries)$/.test(p) ? (/^(online|worldwide|global|globally|international|anywhere|everywhere|world|internet|remote|all countries)$/.test(clip(b.country, 40).toLowerCase()) ? '' : clip(b.country, 40).toLowerCase()) : p; }
+
+  // ---------------------------------------------------------------- keywords from the business website (no AI model)
+  // Real phrases are taken from the page the visitor entered (title, meta description, headings, page text) and from
+  // their own product and description, weighted by where they appear. Runs instantly and uses almost no memory.
+  var KSTOP = {}; ('a an the and or but nor so yet for of to in on at by with from into onto over under about above below up down out off as than then that this these those there here ' +
+    'is are was were be been being am do does did done have has had having can could will would shall should may might must it its it\'s we our ours us you your yours they their them he she his her i me my ' +
+    'not no yes all any each every some more most much many few other such own very just only also too even still again ever never always often now today new ' +
+    'what which who whom whose when where why how if while because until unless whether though although ' +
+    'home about contact menu login log sign signup register account cart close open skip main content navigation nav footer header page pages site website web ' +
+    'privacy policy terms conditions cookie cookies copyright rights reserved click here read learn view see more less next previous back top welcome hello ' +
+    'help helps helping grow grows growing make makes making get gets getting give gives offer offers offering provide provides providing create creates build builds ' +
+    'need needs want wants use uses using used start starts find finds work works let lets take takes know like love try join call send keep keeps bring brings turn turns ' +
+    'one two three four five first second way ways thing things lot lots etc via per within without across around through during before after ' +
+    'yourself ourselves everything something anything nothing everyone someone anyone well really great amazing awesome best-in-class ' +
+    'deserve deserves chance built paid done made final clear ready simple easy quick fast secure securely honest honestly every whole full fully stay stays sure asked frequently').split(/\s+/).forEach(function (w) { KSTOP[w] = 1; });
+  var KINNER = { 'for': 1, 'of': 1, 'in': 1, 'near': 1, 'to': 1 }, KNOEND = /^(social|digital|premium|fixed-price|single|custom|live|free|best|top|local|professional|affordable|cheap|online|small|big|large|high|low|quality|business|media|ai|same)$/;
+  var KWORD = /[\p{L}\p{N}][\p{L}\p{N}&+'-]*/gu;
+  function siteKeywords(page, b) {
+    var brand = clip(b.business, 100).toLowerCase(), brandTok = tokens(brand), score = {}, from = {}, hits = {};
+    var SRC = [];
+    function add(text, w, label) { if (text) SRC.push({ text: String(text), w: w, label: label }); }
+    add(b.product, 6, 'Your product or service');
+    if (page) {
+      add(page.title, 5, 'Website page title'); add(page.ogTitle, 4, 'Website share title'); add(page.description, 4, 'Website meta description');
+      (page.headings || []).slice(0, 20).forEach(function (h) { add(h, 3, 'Website heading'); });
+      (page.ctas || []).slice(0, 12).forEach(function (h) { add(h, 1.5, 'Website button'); });
+      (page.paragraphs || []).slice(0, 25).forEach(function (p) { add(p, 1, 'Website text'); });
+      if (!(page.paragraphs || []).length) add(page.textSample, 0.6, 'Website text');
+    }
+    add(b.description, 2.5, 'Your description');
+    SRC.forEach(function (src) {
+      clip(src.text, 6000).toLowerCase().split(/\s(?:&|and|or|\+)\s|[.!?|\u00b7\u2022:;,()\[\]{}\/\\"\u201c\u201d\u2013\u2014\n]+|\s-\s/).forEach(function (frag) {
+        var w = frag.match(KWORD) || []; w = w.map(function (x) { return x.replace(/^['-]+|['-]+$/g, ''); }).filter(Boolean);
+        var seenHere = {};
+        for (var n = 1; n <= 4; n++) for (var i = 0; i + n <= w.length; i++) {
+          var g = w.slice(i, i + n), first = g[0], last = g[n - 1];
+          if (KSTOP[first] || KSTOP[last] || KINNER[first] || KINNER[last] || g.some(function (x) { return x.length < 2 || /^\d+$/.test(x) || x.length > 30 || x === '&'; })) continue;
+          if (g.slice(1, -1).some(function (x) { return KSTOP[x] && !KINNER[x]; })) continue;
+          if (n > 1 && (KNOEND.test(last) || /ly$/.test(last) || /ly$/.test(first) || (/ed$/.test(last) && !/(need|feed|seed|speed|bed|shed|red)$/.test(last)))) continue;
+          if (n === 1 && (src.w < 4 || first.length < 4 || /ly$/.test(first))) continue;
+          var phrase = g.join(' ');
+          if (brandTok.length && phrase !== brand && g.some(function (x) { return brandTok.indexOf(x) >= 0; })) continue;
+          if (phrase === brand || seenHere[phrase]) continue; seenHere[phrase] = 1;
+          var mult = n === 1 ? 0.55 : n === 2 ? 1.5 : n === 3 ? 1.7 : 1.1;
+          score[phrase] = (score[phrase] || 0) + src.w * mult; hits[phrase] = (hits[phrase] || 0) + 1;
+          if (!from[phrase] || from[phrase].w < src.w) from[phrase] = { w: src.w, label: src.label };
+        }
+      });
+    });
+    var cand = Object.keys(score).filter(function (p) { return p.indexOf(' ') < 0 ? hits[p] >= 2 || from[p].w >= 6 : hits[p] >= 2 || from[p].w >= 3; })
+      .sort(function (a, c) { return score[c] - score[a]; });
+    var keep = [];
+    cand.forEach(function (p) {
+      if (keep.length >= 26) return;
+      // drop a phrase that a kept longer phrase already covers, and a longer phrase that adds nothing over a kept one
+      if (keep.some(function (k) { return (' ' + k + ' ').indexOf(' ' + p + ' ') >= 0 && score[k] >= score[p] * 0.5; })) return;
+      if (keep.some(function (k) { return (' ' + p + ' ').indexOf(' ' + k + ' ') >= 0 && score[p] < score[k] * 0.35; })) return;
+      if (guard(p, b).removed.length) return;
+      keep.push(p);
+    });
+    var out = [], seen = {}, place = realPlace(b);
+    keep.forEach(function (p) {
+      seen[p] = 1;
+      out.push({ keyword: p, intent: QUESTION.test(p) ? 'informational' : BUY.test(p) ? 'transactional' : place && p.indexOf(place) >= 0 ? 'local' : 'commercial', source: 'site', from: from[p].label });
+    });
+    // search-style versions of the strongest multi-word phrases
+    var prodTok = tokens(b.product);
+    keep.filter(function (p) { var n = p.split(' ').length; return n >= 2 && n <= 3 && (from[p].w >= 4 || tokens(p).some(function (x) { return prodTok.indexOf(x) >= 0; })); }).slice(0, 4).forEach(function (p) {
+      [[COMMERCIAL.test(p) ? '' : 'best ' + p, 'commercial'], [BUY.test(p) || /\bfree\b/.test(p) ? '' : p + ' price', 'transactional'], [place && p.indexOf(place) < 0 ? p + ' ' + place : '', 'local']].forEach(function (x) {
+        if (x[0] && !seen[x[0]]) { seen[x[0]] = 1; out.push({ keyword: x[0], intent: x[1], source: 'rule', from: 'Search version of "' + p + '"' }); }
+      });
+    });
+    var bb = Object.assign({}, b, { pageFacts: page ? [page.title, page.description, (page.headings || []).join(' '), (page.paragraphs || []).join(' ')].join(' ').slice(0, 6000) : b.pageFacts });
+    out = finishKeywords(out, seen, bb);
+    out.forEach(function (k) { if (!k.from) k.from = k.source === 'rule' ? 'Built from your details' : 'AI idea'; });
+    return out;
   }
   var NEG_BASE = ['free', 'jobs', 'job', 'salary', 'careers', 'diy', 'how to make', 'used', 'second hand', 'torrent', 'pdf', 'meaning', 'definition', 'wikipedia', 'course', 'training', 'template', 'crack', 'download free', 'login'];
   function negatives(b, kws) {
@@ -551,7 +632,7 @@
 
   var API = { OBJECTIVES: OBJECTIVES, TONES: TONES, VARIANTS: VARIANTS, PLATFORM_FIELDS: PLATFORM_FIELDS, readInput: readInput, factsText: factsText, sanitize: sanitize, parseLabeled: parseLabeled, list: list, guard: guard,
     platformPrompt: platformPrompt, readPlatform: readPlatform, strategyPrompt: strategyPrompt, readStrategy: readStrategy, audiencePrompt: audiencePrompt, readAudience: readAudience,
-    keywordPrompt: keywordPrompt, readKeywords: readKeywords, negatives: negatives, clusters: clusters, researchGroups: researchGroups, relevance: relevance, headlinePrompt: headlinePrompt, readHeadlines: readHeadlines,
+    keywordPrompt: keywordPrompt, readKeywords: readKeywords, siteKeywords: siteKeywords, negatives: negatives, clusters: clusters, researchGroups: researchGroups, relevance: relevance, headlinePrompt: headlinePrompt, readHeadlines: readHeadlines,
     hashtagPrompt: hashtagPrompt, readHashtags: readHashtags, tagify: tagify, budgetSplit: budgetSplit, analyzeAd: analyzeAd, improvePrompt: improvePrompt, readImprove: readImprove,
     calendarPrompt: calendarPrompt, readCalendar: readCalendar, similar: similar, assistantPrompt: assistantPrompt, metrics: metrics, compareCampaigns: compareCampaigns, consistency: consistency,
     campaignText: campaignText, keywordsCsv: keywordsCsv, calendarCsv: calendarCsv, csvCell: csvCell };

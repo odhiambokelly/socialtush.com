@@ -163,7 +163,7 @@
     } catch (e) { $('stu-errors').textContent = 'Generation stopped: ' + e.message; }
     running(false); btn.disabled = false;
   });
-  var SEC_TEXT = { strategy: ['out-strategy', 'Write the campaign strategy', 'Angle, selling proposition, pain points, structure, creative approach, testing and a suggested budget split.'], keywords: ['out-keywords', 'Write keyword ideas', 'Search keywords with intent, relevance, placement and negative keywords.'], hashtags: ['out-hashtags', 'Write more hashtags', 'The ads already use hashtags built from your business name, product and location. The AI can add industry and campaign hashtags.'], audience: ['out-audience', 'Write audience ideas', 'Ages, markets, interests, segments and exclusions, each with a reason.'] };
+  var SEC_TEXT = { strategy: ['out-strategy', 'Write the campaign strategy', 'Angle, selling proposition, pain points, structure, creative approach, testing and a suggested budget split.'], keywords: ['out-keywords', 'Find keywords', 'Search keywords taken from your website and your details, with intent, relevance, placement and negative keywords. No AI start needed.'], hashtags: ['out-hashtags', 'Write more hashtags', 'The ads already use hashtags built from your business name, product and location. The AI can add industry and campaign hashtags.'], audience: ['out-audience', 'Write audience ideas', 'Ages, markets, interests, segments and exclusions, each with a reason.'] };
   function placeholder(k) {
     var t = SEC_TEXT[k], n = clear($(t[0]));
     n.appendChild(el('p', 'stu-note', t[2] + ' Written only when you ask, so your ads are ready sooner.'));
@@ -194,10 +194,22 @@
     } catch (e) { if (variant !== 'main' || !S.ads[pid].main) S.ads[pid][variant] = null; ERR[pid] = e; renderAds(pid); throw e; }
   }
   function tagsFor(pid) { var P = RULES.platforms[pid]; if (!S.hashtags || !P.hashtags.max) return []; return S.hashtags.relevant.concat(S.hashtags.brand).filter(function (v, i, a) { return a.indexOf(v) === i; }).slice(0, Math.min(P.hashtags.rec || 1, P.hashtags.max)); }
+  function hostOf(u) { try { return new URL(/^[a-z]+:\/\//i.test(u) ? u : 'https://' + u).hostname.replace(/^www\./, '').toLowerCase(); } catch (e) { return ''; } }
+  // Keywords come from the business website and the visitor's own details. No AI model is used, so this step is
+  // instant and cannot run the device out of memory.
   async function genKeywords() {
-    running(true, 'Finding keyword ideas…');
-    try { S.keywords = C.readKeywords(await ask('keywords', C.keywordPrompt(S.input), { maxTokens: 520 }), S.input); S.negatives = C.negatives(S.input, S.keywords); renderKeywords(); if (!S.keywords.some(function (k) { return k.source === 'ai'; })) $('out-keywords').insertBefore(el('p', 'stu-err', 'The model returned no usable keyword ideas, so only keywords built from your own details are shown. Try Regenerate.'), $('out-keywords').firstChild); }
-    catch (e) { fail('out-keywords', e, genKeywords); }
+    var url = (S.input.website || '').trim(), note = null;
+    if (url && !(S.page && hostOf(S.page.url) === hostOf(url))) {
+      running(true, 'Reading ' + hostOf(url) + ' for keywords\u2026');
+      try { S.page = await E.api('analyze', { url: url }); S.page.useFacts = true; }
+      catch (e) { S.page = null; note = 'Could not read ' + url + ': ' + e.message + ' The keywords below come from your own details only.'; }
+    }
+    var page = url && S.page && hostOf(S.page.url) === hostOf(url) ? S.page : null;
+    try {
+      S.keywords = C.siteKeywords(page, S.input); S.negatives = C.negatives(S.input, S.keywords);
+      S.kwFrom = page ? { host: hostOf(page.url), words: page.words, headings: (page.headings || []).length } : null;
+      renderKeywords(note || (url ? null : 'Add your website in step 1 and the keywords will also come from its title, headings and text.'));
+    } catch (e) { fail('out-keywords', e, genKeywords); }
   }
   async function genHashtags() {
     running(true, 'Choosing hashtags…');
@@ -211,7 +223,7 @@
   }
   document.querySelectorAll('[data-regen]').forEach(function (b) {
     b.addEventListener('click', async function () {
-      if (!S.input || !needModel()) return; b.disabled = true;
+      if (!S.input || (b.dataset.regen !== 'keywords' && !needModel())) return; b.disabled = true;
       try { await ({ strategy: genStrategy, keywords: genKeywords, hashtags: genHashtags, audience: genAudience })[b.dataset.regen](); b.textContent = 'Regenerate'; } catch (e) {}
       running(false); b.disabled = false; runValidation();
     });
@@ -278,10 +290,12 @@
     upd(); wrap.appendChild(lab); wrap.appendChild(ta); card.appendChild(wrap);
   }
   function adText(ad) { var P = RULES.platforms[ad.platform]; var out = []; Object.keys(P.fields).forEach(function (k) { if (ad.fields[k]) out.push(P.fields[k].label + ': ' + ad.fields[k]); }); if (ad.extra.cta) out.push('Call to action: ' + ad.extra.cta); if (ad.hashtags.length) out.push(ad.hashtags.join(' ')); return out.join('\n'); }
-  function renderKeywords() {
+  function renderKeywords(note) {
     var n = clear($('out-keywords'));
-    var t = el('table', 'stu-table stu-kw'), hr = el('tr'); ['Keyword', 'Search intent', 'Relevance (rule-based)', 'Groups', 'Recommended usage', 'Suggested placement'].forEach(function (h) { hr.appendChild(el('th', null, h)); }); t.appendChild(hr);
-    S.keywords.forEach(function (k) { var tr = el('tr'); tr.appendChild(el('td', null, k.keyword)); tr.appendChild(el('td', null, k.intent)); var rc = el('td'); var bar = el('span', 'stu-bar'); var i = el('i'); i.style.width = k.relevance + '%'; bar.appendChild(i); rc.appendChild(bar); rc.appendChild(document.createTextNode(' ' + k.relevance)); tr.appendChild(rc); tr.appendChild(el('td', null, k.groups.join(', '))); tr.appendChild(el('td', null, k.usage)); tr.appendChild(el('td', null, k.placement)); tr.title = k.source === 'ai' ? 'AI-generated idea' : 'Built from your own details'; t.appendChild(tr); });
+    if (S.kwFrom) n.appendChild(el('p', 'stu-note', 'Phrases read from ' + S.kwFrom.host + ' (page title, description, ' + S.kwFrom.headings + ' headings and ' + S.kwFrom.words + ' words of text) and from your own details.'));
+    if (note) n.appendChild(el('p', S.kwFrom ? 'stu-note' : 'stu-err', note));
+    var t = el('table', 'stu-table stu-kw'), hr = el('tr'); ['Keyword', 'Where it came from', 'Search intent', 'Relevance (rule-based)', 'Groups', 'Recommended usage', 'Suggested placement'].forEach(function (h) { hr.appendChild(el('th', null, h)); }); t.appendChild(hr);
+    S.keywords.forEach(function (k) { var tr = el('tr'); tr.appendChild(el('td', null, k.keyword)); tr.appendChild(el('td', null, k.from || '')); tr.appendChild(el('td', null, k.intent)); var rc = el('td'); var bar = el('span', 'stu-bar'); var i = el('i'); i.style.width = k.relevance + '%'; bar.appendChild(i); rc.appendChild(bar); rc.appendChild(document.createTextNode(' ' + k.relevance)); tr.appendChild(rc); tr.appendChild(el('td', null, k.groups.join(', '))); tr.appendChild(el('td', null, k.usage)); tr.appendChild(el('td', null, k.placement)); t.appendChild(tr); });
     var sc = el('div', 'stu-scroll'); sc.appendChild(t); n.appendChild(sc);
     kv(n, 'Negative keyword suggestions (rule-based)', S.negatives.map(function (x) { return x.keyword + ' \u2013 excludes ' + x.why; }));
     kv(n, 'Keyword clusters', C.clusters(S.keywords).slice(0, 6).map(function (c) { return c.theme + ': ' + c.keywords.slice(0, 6).join(', '); }));

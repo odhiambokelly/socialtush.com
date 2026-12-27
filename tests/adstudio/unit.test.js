@@ -121,4 +121,16 @@ ok(!cal.days.some(d => d.day === 9), 'out-of-range day ignored');
 // campaign text export
 const txt = C.campaignText({ input: b, strategy: C.readStrategy('ANGLE: Fresh daily\nUSP: Baked every morning\nPAINS: stale bread\nBENEFITS: fresh\nSTRUCTURE: s\nCREATIVE: c\nDURATION: d\nTESTING: t\nMEASURE: m', b), budget: C.budgetSplit(b), ads: { facebook: { main: ad } }, keywords: kws, negatives: negs, hashtags: h, validation: { 'facebook:main': v }, favourites: { facebook: 'main' }, createdAt: Date.now(), model: 'test' });
 ['CAMPAIGN OVERVIEW', 'BUSINESS INFORMATION', 'CAMPAIGN STRATEGY', 'PLATFORM ADVERTISEMENTS', 'KEYWORDS', 'HASHTAGS', 'not platform approval'].forEach(s => ok(txt.includes(s), 'report has ' + s));
+// keywords from the business website (no AI)
+const pageK = { url: 'https://mamanjeri.co.ke/', title: 'Mama Njeri Bakery | Fresh Sourdough Bread & Cakes in Westlands', description: 'Fresh sourdough bread and birthday cakes baked every morning in Westlands, Nairobi. Order on WhatsApp for same day delivery.',
+  headings: ['Fresh sourdough bread', 'Custom birthday cakes', 'Same day delivery in Westlands', 'Frequently asked questions', 'Contact us'], ctas: ['Order on WhatsApp'],
+  paragraphs: ['Our sourdough bread is made with flour, water and salt only and baked every morning.', 'We bake custom birthday cakes to order with two days notice.', 'Same day delivery within Westlands for orders before noon.'], words: 300 };
+const sk = C.siteKeywords(pageK, b), skw = sk.map(k => k.keyword);
+ok(skw.includes('sourdough bread') && skw.includes('birthday cakes') && skw.some(k => /same day delivery/.test(k)), 'site keywords: real phrases from title, headings and text');
+ok(sk.every(k => k.from && k.intent && typeof k.relevance === 'number' && k.groups && k.placement), 'site keywords: source, intent, relevance, groups, placement');
+ok(!skw.some(k => /^(and|or|the|of|in|for|to|contact|frequently|asked)\b|\b(and|or|the|of|in|for|to|us)$/.test(k)), 'site keywords: no phrases starting or ending with filler words');
+ok(!skw.some(k => /lakeview|bike/.test(k)), 'site keywords: nothing from the prompt example');
+ok(skw.filter(k => k.startsWith('best ') || k.endsWith(' price')).length >= 2 && sk.find(k => k.from === 'Website page title'), 'site keywords: search versions and page-title source');
+ok(C.siteKeywords(null, b).length > 0 && C.siteKeywords(null, b).every(k => !/website/i.test(k.from)), 'site keywords without a website use your details only');
+const tEnd = Date.now(); for (let i = 0; i < 50; i++) C.siteKeywords(pageK, b); ok(Date.now() - tEnd < 1500, 'site keywords are fast (50 runs)');
 console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
