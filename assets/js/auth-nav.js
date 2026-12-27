@@ -69,7 +69,7 @@
     ['AI tools', [['ai-ad-generator', 'AI Ad Studio', 'ads advert campaign facebook instagram tiktok google marketing'], ['ai-humanizer', 'AI Humanizer & Summarizer', 'rewrite paraphrase summary text'], ['ai-image-upscaler', 'AI Image Upscaler', 'enlarge photo enhance quality'], ['ai-background-remover', 'AI Background Remover', 'remove bg photo transparent'], ['youtube-seo-generator', 'YouTube SEO Generator', 'title description tags video']]],
     ['SEO & websites', [['seo-checker', 'SEO Checker', 'audit broken links meta'], ['website-status-checker', 'Website Status Checker', 'down uptime online is it down'], ['url-link-extract', 'URL Link Extract', 'links extractor'], ['html-viewer', 'HTML Viewer', 'preview code'], ['code-minifier', 'HTML/CSS/JS Minifier', 'compress code javascript css']]],
     ['Internet & security', [['speed-test', 'Internet Speed Test', 'wifi mbps bandwidth download upload ping'], ['ip-checker', 'IP Checker', 'my ip address vpn location'], ['email-checker', 'Email Checker', 'verify validate email address'], ['password-generator', 'Password Generator', 'strong secure random']]],
-    ['Images & files', [['image-compressor', 'Image Compressor', 'reduce size jpg png webp photo'], ['image-resizer', 'Image Resizer & Cropper', 'crop resize photo'], ['file-converter', 'File Converter', 'convert format'], ['pdf-tools', 'PDF Tools', 'merge split pdf'], ['qr-code-generator', 'QR Code Generator', 'qr barcode']]],
+    ['Images & files', [['image-compressor', 'Image Compressor', 'reduce size jpg png webp photo'], ['image-resizer', 'Image Resizer & Cropper', 'crop resize photo picture'], ['file-converter', 'File Converter', 'convert format'], ['pdf-tools', 'PDF Tools', 'merge split pdf'], ['qr-code-generator', 'QR Code Generator', 'qr barcode']]],
     ['Text & code', [['word-counter', 'Word Counter', 'characters count words'], ['json-formatter', 'JSON Formatter', 'beautifier validator'], ['base64-encoder-decoder', 'Base64 Encoder/Decoder', 'encode decode'], ['url-encoder-decoder', 'URL Encoder/Decoder', 'encode decode percent'], ['color-picker', 'Color Picker & Gradients', 'colour hex rgb palette']]]
   ];
   var COUNT = TOOLS.reduce(function (n, g) { return n + g[1].length; }, 0);
@@ -84,7 +84,7 @@
     TOOLS.forEach(function (g) {
       html += '<div class="tl-g"><p class="tl-gt">' + esc(g[0]) + '</p><ul>';
       g[1].forEach(function (t) {
-        html += '<li data-k="' + esc(norm(t[1] + ' ' + t[2] + ' ' + g[0])) + '"><a href="' + esc(prefix + t[0]) + '"' + (here === t[0] ? ' aria-current="page"' : '') + ' data-n="' + esc(t[1]) + '">' + esc(t[1]) + '</a></li>';
+        html += '<li data-k="' + esc(norm(t[1] + ' ' + t[2])) + '"><a href="' + esc(prefix + t[0]) + '"' + (here === t[0] ? ' aria-current="page"' : '') + ' data-n="' + esc(t[1]) + '">' + esc(t[1]) + '</a></li>';
       });
       html += '</ul></div>';
     });
