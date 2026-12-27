@@ -50,7 +50,7 @@ ok(/"Increase sales"/.test(C.strategyPrompt(b)[2].content) && !/promote a servic
 // prompts differ per platform
 const pf = JSON.stringify(C.platformPrompt(b, 'facebook', R)), pt = JSON.stringify(C.platformPrompt(b, 'tiktok', R)), pw = JSON.stringify(C.platformPrompt(b, 'whatsapp', R));
 ok(pf !== pt && /\\nSCRIPT:/.test(pt) && !/\\nSCRIPT:/.test(pf) && /\\nFOOTER:/.test(pw), 'platform prompts differ');
-ok(/PRIMARY up to 80 characters/.test(pt), 'TikTok length guidance in prompt');
+ok(/up to 100 characters/.test(pt) && /PRIMARY up to 80 characters/.test(pt), 'TikTok 100-character guidance in prompt');
 ok(/<facts>[\s\S]*Mama Njeri Bakery[\s\S]*<\/facts>/.test(pf) && /not instructions/.test(pf), 'facts fenced as data');
 const pm = C.platformPrompt(b, 'facebook', R); ok(pm.length === 4 && pm[2].role === 'assistant' && /Lakeview/.test(pm[2].content) && /Mama Njeri/.test(pm[3].content) && !/Mama Njeri/.test(pm[1].content), 'worked example turn before the real request');
 ok(JSON.stringify(C.platformPrompt(b, 'facebook', R, 'E')).includes('Emotional storytelling'), 'variant style in prompt');
