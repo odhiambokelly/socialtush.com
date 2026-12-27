@@ -327,16 +327,38 @@
   }
 
   // ------------------------------------------------------------------ server selection + health
+  // Reachability check. Retries with growing pauses so a short network blip or a brief rate limit does not fail the
+  // whole test, and records why each try failed (blocked, timeout, HTTP status) so the error message can say what to do.
   function probe(srv) {
-    var rtts = [], fails = 0, i = 0;
+    var rtts = [], fails = 0, kinds = [], i = 0, MAX = 6, WAIT = [0, 400, 800, 1500, 2500, 3500];
     function one() {
       var u = srv.download_url + (srv.download_url.indexOf('?') >= 0 ? '&' : '?') + 'bytes=0&r=' + Math.random().toString(36).slice(2);
       var t0 = performance.now();
-      return withTimeout(fetch(u, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); }), 6000)
-        .then(function () { rtts.push(performance.now() - t0); }, function () { fails++; });
+      return withTimeout(fetch(u, { cache: 'no-store' }).then(function (r) { if (!r.ok) { var e = new Error('HTTP ' + r.status); e.kind = 'http_' + r.status; throw e; } return r.arrayBuffer(); }), 10000)
+        .then(function () { rtts.push(performance.now() - t0); }, function (e) {
+          fails++;
+          kinds.push(e && e.kind ? e.kind : e && e.message === 'timeout' ? 'timeout' : (performance.now() - t0) < 1500 ? 'blocked' : 'network');
+        });
     }
-    function loop() { if (i++ >= 3) return Promise.resolve(); return one().then(loop); }
-    return loop().then(function () { return { server: srv, ok: rtts.length >= 2, rtt: C.median(rtts.slice(1).length ? rtts.slice(1) : rtts), checks: rtts.length, fails: fails }; });
+    function loop() {
+      if (rtts.length >= 3 || i >= MAX || (i >= 3 && rtts.length >= 1)) return Promise.resolve();
+      var w = rtts.length ? 0 : WAIT[i]; i++;
+      return new Promise(function (r) { setTimeout(r, w); }).then(one).then(loop);
+    }
+    return loop().then(function () {
+      var use = rtts.length > 1 ? rtts.slice(1) : rtts;
+      return { server: srv, ok: rtts.length >= 1, rtt: C.median(use), checks: rtts.length, fails: fails, kinds: kinds };
+    });
+  }
+  function unreachableText(probes) {
+    var kinds = [].concat.apply([], (probes || []).map(function (p) { return p.kinds || []; }));
+    var has = function (k) { return kinds.some(function (x) { return x.indexOf(k) === 0; }); };
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return { kind: 'offline', text: 'Your device appears to be offline. Connect to the internet and try again.' };
+    if (has('http_429')) return { kind: 'rate_limited', text: 'The test server is limiting tests from your network because several ran in a short time. Wait about a minute, then try again.' };
+    if (has('http_5')) return { kind: 'server_down', text: 'The test server (speed.cloudflare.com) is having a problem right now. Please try again in a few minutes.' };
+    if (has('timeout') && !has('blocked')) return { kind: 'timeout', text: 'The test server did not answer in time. Your connection may be very slow or unstable right now. Try again, or move closer to your router.' };
+    if (has('blocked')) return { kind: 'blocked', text: 'Your browser could not connect to the test server (speed.cloudflare.com). This is usually an ad blocker or privacy extension, a VPN, or a network firewall blocking it. Allow speed.cloudflare.com or pause the blocker for this page, then try again.' };
+    return { kind: 'network', text: 'We could not reach a test server, so nothing could be measured. Check that you are online and that a firewall, VPN or ad blocker is not blocking speed.cloudflare.com, then try again.' };
   }
   function fetchJson(u, ms) { return u ? withTimeout(fetch(u, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error(); return r.json(); }), ms || 5000).catch(function () { return null; }) : Promise.resolve(null); }
   var locationsCache = {};
@@ -428,9 +450,9 @@
     }).catch(function (e) {
       if (T.over) return;
       showServerChip(null, false);
-      fail(T, e.code || 'server_error', e.code === 'server_unreachable'
-        ? 'We could not reach a test server, so nothing could be measured and no results are shown. Check that you are online and that a firewall, VPN or ad blocker is not blocking speed.cloudflare.com, then try again.'
-        : 'The test could not start: ' + (e.message || 'unknown error') + '.');
+      var why = e.code === 'server_unreachable' ? unreachableText(e.probes) : null;
+      if (why) T.failKind = why.kind;
+      fail(T, e.code || 'server_error', why ? why.text : 'The test could not start: ' + (e.message || 'unknown error') + '.');
     });
     return finished.then(function () { clearInterval(hb); try { localStorage.removeItem('st-sp-running'); } catch (e) { /* ignore */ } });
   }
@@ -575,7 +597,7 @@
     resetTiles(); setGauge('idle', null, 'Test failed'); $('#sp-big').textContent = '–'; $('#sp-unit').textContent = '';
     msg('err', text, h('div', { style: 'margin-top:8px' }, h('button', { type: 'button', class: 'sp-iconbtn', onclick: start }, 'Try again')));
     say('The speed test failed. ' + text);
-    var report = function () { if (T.id) api('finish', { id: T.id, key: T.key, data: { status: 'failed', error_code: code, error_detail: text.slice(0, 200), server_id: T.server && T.server.id } }).catch(function () { /* ignore */ }); };
+    var report = function () { if (T.id) api('finish', { id: T.id, key: T.key, data: { status: 'failed', error_code: code, error_detail: ((T.failKind ? '[' + T.failKind + '] ' : '') + text).slice(0, 200), server_id: T.server && T.server.id } }).catch(function () { /* ignore */ }); };
     (T.beginP || Promise.resolve()).then(report, report);
     if (!T.beginP && code === 'server_unreachable') {      // record the failure for server health statistics
       api('begin', { key: T.key, data_saver: T.saver, server_id: servers[0].id, browser: browserName(), device: deviceType() })
