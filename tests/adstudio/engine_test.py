@@ -26,7 +26,7 @@ with sync_playwright() as p:
     while time.time()-t0<240:
         peak=max(peak,rss()); t=pg.inner_text('#eng-title')
         if '%' in t: progress_seen=True
-        if 'ready' in t.lower() or 'could not' in t.lower(): break
+        if 'ai model ready' in t.lower() or 'could not' in t.lower(): break
         time.sleep(0.25)
     title=pg.inner_text('#eng-title'); load_s=time.time()-t0
     check('real model loads (download progress shown, ready state)', 'AI model ready' in title and progress_seen, title)
@@ -49,9 +49,9 @@ with sync_playwright() as p:
     base2=rss(); peak2=base2; t1=time.time(); pg.click('#eng-load')
     while time.time()-t1<120:
         peak2=max(peak2,rss())
-        if 'ready' in pg.inner_text('#eng-title').lower(): break
+        if 'ai model ready' in pg.inner_text('#eng-title').lower(): break
         time.sleep(0.25)
-    check('second visit loads from the browser cache (no download), with less memory', 'ready' in pg.inner_text('#eng-title').lower() and time.time()-t1 < load_s + 5, f'{time.time()-t1:.1f}s +{peak2-base2:.0f} MB')
+    check('second visit loads from the browser cache (no download), with less memory', 'ai model ready' in pg.inner_text('#eng-title').lower() and time.time()-t1 < load_s + 5, f'{time.time()-t1:.1f}s +{peak2-base2:.0f} MB')
     print(f'   cached load {time.time()-t1:.1f}s, memory +{peak2-base2:.0f} MB')
     check('no JS errors', not errs, errs)
     ctx.close()
