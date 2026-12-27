@@ -139,4 +139,7 @@ const ks = C.siteKeywords(pageS, bNo, { seeds: [{ text: 'social media marketing'
 ok(ks.includes('social media marketing') && !ks.includes('social') && !ks.includes('media') && ks.includes('digital marketing agency'), 'main keyword stays whole; product words are not treated as the brand');
 const aud = C.readAudience('INTERESTS: outdoor sports; fitness because these are the most common faults\nSEGMENTS: small businesses; freelancers because they need marketing', bNo);
 ok(!JSON.stringify(Object.assign({}, aud, { removed: [] })).match(/outdoor|fitness|common faults/) && aud.removed.length === 3 && /small businesses/.test(JSON.stringify(aud)), 'audience: words from the bike-repair example are removed, real ones kept');
+const ds = C.readDesigns('DESIGN | business | center | Grow Online Today | Social media and SEO | Get a Quote\nDESIGN | service | left | Bike Repairs Today | Rated 5 stars by 900 clients | Book', bNo);
+ok(ds.designs.length === 4 && ds.designs[0].source === 'ai' && ds.designs[0].headline === 'Grow Online Today' && !ds.designs.some(d => /bike/i.test(d.headline)) && ds.removed.length >= 1 && ds.designs.slice(1).every(d => d.source === 'rule'), 'designs: AI designs kept, leaks and invented claims removed, set completed from user details');
+ok(C.readDesigns('nonsense', bNo).designs.every(d => d.source === 'rule' && d.headline), 'designs: unusable answer falls back to labelled designs from user details');
 console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

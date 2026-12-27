@@ -416,6 +416,51 @@
 
   // ------------------------------------------------------------------ hashtags (rule-based from the user's words + model ideas)
   function tagify(s) { var w = String(s).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}\s]/gu, ' ').trim().split(/\s+/).filter(Boolean); if (!w.length) return ''; var h = w.map(function (x) { return x.charAt(0).toUpperCase() + x.slice(1).toLowerCase(); }).join(''); return h.length >= 2 && h.length <= 30 && !/^\d+$/.test(h) ? '#' + h : ''; }
+  // ---------------------------------------------------------------- AI-designed ad images
+  // The model chooses a style, a layout and short wording; the page draws the image, and the brand name, price and
+  // website are always drawn from the user's own details, never from the model.
+  var DESIGN_STYLES = ['business', 'ecommerce', 'service', 'realestate', 'christmas', 'blackfriday', 'valentine'];
+  var DESIGN_LAYOUTS = ['center', 'left', 'bottom'];
+  function designPrompt(b) {
+    return exampleTurn(b, 'Design 4 different advertisement images. For each, choose a style (business, ecommerce, service, realestate, christmas, blackfriday or valentine), a layout (center, left or bottom), a headline of up to 32 characters, a supporting line of up to 60 characters and a call-to-action button of up to 18 characters. One per line: DESIGN | style | layout | headline | supporting line | button.',
+      'DESIGN | service | center | Bike Repairs While You Wait | Punctures, brakes and gears fixed in Riverside | Book a Repair\nDESIGN | business | left | Your Local Bike Workshop | Friendly mechanics, open Monday to Saturday | Visit Us\nDESIGN | ecommerce | bottom | Puncture Repair from $12 | Quick fixes so you can ride again today | Book Online\nDESIGN | service | left | Back on the Road Today | Walk in or book your repair online | Get It Fixed');
+  }
+  function readDesigns(text, b) {
+    var out = [], removed = [], seen = {};
+    String(text || '').split('\n').forEach(function (ln) {
+      var m = ln.replace(/^[\s\-*\u2022\d.)]+/, '').split('|').map(function (x) { return tidy(x); });
+      if (m.length < 4 || !/^design/i.test(m[0])) return;
+      var style = (m[1] || '').toLowerCase().replace(/[^a-z]/g, ''), layout = (m[2] || '').toLowerCase().replace(/[^a-z]/g, '');
+      var parts = { headline: clip(m[3], 60), sub: clip(m[4] || '', 90), cta: clip(m[5] || '', 30) };
+      Object.keys(parts).forEach(function (k) {
+        var v = stripEcho(parts[k], k).replace(/^["'\u201c]+|["'\u201d]+$/g, '');
+        if (/^(headline|supporting line|button|style|layout|call to action)$/i.test(v)) v = '';
+        var g = guard(v, b); removed = removed.concat(g.removed); parts[k] = g.text;
+      });
+      if (!parts.headline || seen[parts.headline.toLowerCase()]) return; seen[parts.headline.toLowerCase()] = 1;
+      out.push({ style: DESIGN_STYLES.indexOf(style) >= 0 ? style : DESIGN_STYLES[out.length % 3], layout: DESIGN_LAYOUTS.indexOf(layout) >= 0 ? layout : DESIGN_LAYOUTS[out.length % 3],
+        headline: parts.headline.length > 40 ? parts.headline.slice(0, 40).replace(/\s+\S*$/, '') : parts.headline, sub: parts.sub.length > 70 ? parts.sub.slice(0, 70).replace(/\s+\S*$/, '') : parts.sub,
+        cta: parts.cta.length > 22 ? parts.cta.slice(0, 22).replace(/\s+\S*$/, '') : parts.cta, source: 'ai' });
+    });
+    out = out.slice(0, 4);
+    // if the model gave fewer than 4 usable designs, complete the set from the user's own words (labelled)
+    var fb = fallbackDesigns(b);
+    for (var i = 0; out.length < 4 && i < fb.length; i++) if (!seen[fb[i].headline.toLowerCase()]) { seen[fb[i].headline.toLowerCase()] = 1; out.push(fb[i]); }
+    return { designs: out, removed: removed };
+  }
+  function fallbackDesigns(b) {
+    var prod = clip(b.product, 40), cta = OBJ_CTA[b.objective] || 'Learn More', price = clip(b.price, 30), promo = clip(b.promotion, 60);
+    var first = (clip(b.description, 400).split(/(?<=[.!?])\s+/)[0] || ''); if (first.length > 70) first = first.slice(0, 70).replace(/\s+\S*$/, '').replace(/[\s,;:]+(and|or|with|for|to|of|the|a)?$/i, '');
+    return [
+      { style: 'business', layout: 'center', headline: prod, sub: first, cta: cta, source: 'rule' },
+      { style: promo ? 'ecommerce' : 'service', layout: 'left', headline: promo || (price ? prod + ' ' + price : prod), sub: clip(b.business, 60), cta: cta, source: 'rule' },
+      { style: 'service', layout: 'bottom', headline: clip(b.business, 40), sub: prod, cta: cta, source: 'rule' },
+      { style: 'business', layout: 'left', headline: prod, sub: clip(b.market || b.country, 60), cta: cta, source: 'rule' },
+      { style: 'ecommerce', layout: 'center', headline: price || clip(b.business, 40), sub: prod, cta: cta, source: 'rule' },
+      { style: 'business', layout: 'bottom', headline: cta + ' \u2013 ' + clip(b.business, 30), sub: prod, cta: cta, source: 'rule' }
+    ].filter(function (d) { return d.headline; });
+  }
+  var OBJ_CTA = { sales: 'Shop Now', leads: 'Get a Quote', traffic: 'Learn More', awareness: 'Learn More', product: 'Shop Now', service: 'Book Now', app: 'Download', event: 'Register', engagement: 'Learn More', whatsapp: 'Chat With Us', offer: 'Get the Offer', trust: 'Learn More' };
   function hashtagPrompt(b) {
     return exampleTurn(b, 'Suggest relevant hashtags (do not claim any are trending). Lines: INDUSTRY (5 hashtags), PRODUCT (5 hashtags), CAMPAIGN (3 hashtags), separated by spaces.',
       'INDUSTRY: #BikeRepair #CyclingLife #BikeShop #BicycleMaintenance #LocalBusiness\nPRODUCT: #PunctureRepair #BrakeService #GearTuning #BikeService #SameDayRepair\nCAMPAIGN: #LakeviewFixesIt #RideAgainToday #RiversideRiders');
@@ -638,7 +683,7 @@
 
   var API = { OBJECTIVES: OBJECTIVES, TONES: TONES, VARIANTS: VARIANTS, PLATFORM_FIELDS: PLATFORM_FIELDS, readInput: readInput, factsText: factsText, sanitize: sanitize, parseLabeled: parseLabeled, list: list, guard: guard,
     platformPrompt: platformPrompt, readPlatform: readPlatform, strategyPrompt: strategyPrompt, readStrategy: readStrategy, audiencePrompt: audiencePrompt, readAudience: readAudience,
-    keywordPrompt: keywordPrompt, readKeywords: readKeywords, siteKeywords: siteKeywords, negatives: negatives, clusters: clusters, researchGroups: researchGroups, relevance: relevance, headlinePrompt: headlinePrompt, readHeadlines: readHeadlines,
+    designPrompt: designPrompt, readDesigns: readDesigns, fallbackDesigns: fallbackDesigns, DESIGN_STYLES: DESIGN_STYLES, keywordPrompt: keywordPrompt, readKeywords: readKeywords, siteKeywords: siteKeywords, negatives: negatives, clusters: clusters, researchGroups: researchGroups, relevance: relevance, headlinePrompt: headlinePrompt, readHeadlines: readHeadlines,
     hashtagPrompt: hashtagPrompt, readHashtags: readHashtags, tagify: tagify, budgetSplit: budgetSplit, analyzeAd: analyzeAd, improvePrompt: improvePrompt, readImprove: readImprove,
     calendarPrompt: calendarPrompt, readCalendar: readCalendar, similar: similar, assistantPrompt: assistantPrompt, metrics: metrics, compareCampaigns: compareCampaigns, consistency: consistency,
     campaignText: campaignText, keywordsCsv: keywordsCsv, calendarCsv: calendarCsv, csvCell: csvCell };

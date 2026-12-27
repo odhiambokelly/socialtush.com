@@ -353,13 +353,13 @@
   // ------------------------------------------------------------------ creative editor
   var CR = { ratio: '1:1', bg: 't-business', bgImg: null, prod: null, prodCut: null, px: 0.5, py: 0.45, scale: 0.6, texts: [], drag: null, aiImg: null };
   var SIZES = { '1:1': [1080, 1080], '4:5': [1080, 1350], '9:16': [1080, 1920], '16:9': [1920, 1080] };
-  var TEXT_KINDS = [['brand', 'Brand name'], ['product', 'Product name'], ['price', 'Price'], ['discount', 'Discount'], ['message', 'Promotional message'], ['website', 'Website'], ['contact', 'Contact']];
+  var TEXT_KINDS = [['brand', 'Brand name'], ['product', 'Product name'], ['price', 'Price'], ['discount', 'Discount'], ['message', 'Promotional message'], ['sub', 'Supporting line'], ['cta', 'Button'], ['website', 'Website'], ['contact', 'Contact']];
   function initTexts() {
     var b = S.input || C.readInput(gather(), CFG.settings.limits).data;
-    var vals = { brand: b.business, product: b.product, price: b.price, discount: b.promotion, message: (S.ads.facebook && S.ads.facebook.main && S.ads.facebook.main.fields.headline) || (S.strategy && S.strategy.usp) || '', website: (b.website || '').replace(/^https?:\/\//, '').replace(/\/$/, ''), contact: '' };
-    var pos = { brand: [0.5, 0.08, 44], product: [0.5, 0.75, 72], price: [0.5, 0.84, 64], discount: [0.82, 0.18, 46], message: [0.5, 0.18, 48], website: [0.5, 0.93, 34], contact: [0.5, 0.97, 30] };
+    var vals = { brand: b.business, product: b.product, price: b.price, discount: b.promotion, message: (S.ads.facebook && S.ads.facebook.main && S.ads.facebook.main.fields.headline) || (S.strategy && S.strategy.usp) || '', sub: '', cta: '', website: (b.website || '').replace(/^https?:\/\//, '').replace(/\/$/, ''), contact: '' };
+    var pos = { brand: [0.5, 0.08, 44], product: [0.5, 0.75, 72], price: [0.5, 0.84, 64], discount: [0.82, 0.18, 46], message: [0.5, 0.18, 48], sub: [0.5, 0.27, 40], cta: [0.5, 0.9, 40], website: [0.5, 0.93, 34], contact: [0.5, 0.97, 30] };
     var old = {}; CR.texts.forEach(function (t) { old[t.kind] = t; });
-    CR.texts = TEXT_KINDS.map(function (k) { var o = old[k[0]]; return o ? o : { kind: k[0], label: k[1], text: vals[k[0]] || '', on: !!vals[k[0]], x: pos[k[0]][0], y: pos[k[0]][1], size: pos[k[0]][2], color: k[0] === 'discount' ? '#111111' : '#ffffff', bg: k[0] === 'discount' }; });
+    CR.texts = TEXT_KINDS.map(function (k) { var o = old[k[0]]; return o ? o : { kind: k[0], label: k[1], text: vals[k[0]] || '', on: !!vals[k[0]], x: pos[k[0]][0], y: pos[k[0]][1], size: pos[k[0]][2], color: k[0] === 'discount' || k[0] === 'cta' ? '#111111' : '#ffffff', bg: k[0] === 'discount' || k[0] === 'cta' }; });
     var box = clear($('cr-texts'));
     CR.texts.forEach(function (t) {
       var row = el('div', 'stu-trow'); var cb = el('input'); cb.type = 'checkbox'; cb.checked = t.on; cb.id = 'crt-on-' + t.kind; cb.setAttribute('aria-label', 'Show ' + t.label);
@@ -387,22 +387,28 @@
   function heart(ctx, x, y, s) { ctx.beginPath(); ctx.moveTo(x, y + s / 4); ctx.bezierCurveTo(x, y, x - s / 2, y, x - s / 2, y + s / 4); ctx.bezierCurveTo(x - s / 2, y + s / 2, x, y + s * 0.7, x, y + s); ctx.bezierCurveTo(x, y + s * 0.7, x + s / 2, y + s / 2, x + s / 2, y + s / 4); ctx.bezierCurveTo(x + s / 2, y, x, y, x, y + s / 4); ctx.fill(); }
   function cover(ctx, img, W, H) { var r = Math.max(W / img.width, H / img.height), w = img.width * r, h = img.height * r; ctx.drawImage(img, (W - w) / 2, (H - h) / 2, w, h); }
   var boxes = [];
-  function draw() {
-    var cv = $('cr-canvas'), sz = SIZES[CR.ratio]; if (cv.width !== sz[0] || cv.height !== sz[1]) { cv.width = sz[0]; cv.height = sz[1]; }
-    var ctx = cv.getContext('2d'), W = cv.width, H = cv.height; boxes = [];
-    if (CR.bg === 'photo' && CR.bgImg) cover(ctx, CR.bgImg, W, H); else if (CR.bg === 'ai' && CR.aiImg) cover(ctx, CR.aiImg, W, H); else drawTemplate(ctx, W, H, TEMPLATES[CR.bg] ? CR.bg : 't-business');
-    var p = CR.prodCut || CR.prod;
-    if (p) { var maxW = W * CR.scale, maxH = H * CR.scale, r = Math.min(maxW / p.width, maxH / p.height), w = p.width * r, h = p.height * r, x = CR.px * W - w / 2, y = CR.py * H - h / 2; ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 40; ctx.shadowOffsetY = 16; ctx.drawImage(p, x, y, w, h); ctx.restore(); boxes.push({ kind: 'product', x: x, y: y, w: w, h: h }); }
-    CR.texts.forEach(function (t) {
+  /** Draw a creative state (the editor's, or an AI design) onto a canvas. Returns the hit boxes for dragging. */
+  function drawScene(cv, st) {
+    var sz = SIZES[st.ratio]; if (cv.width !== sz[0] || cv.height !== sz[1]) { cv.width = sz[0]; cv.height = sz[1]; }
+    var ctx = cv.getContext('2d'), W = cv.width, H = cv.height, k = Math.min(W, H) / 1080, out = [];
+    if (st.bg === 'photo' && st.bgImg) cover(ctx, st.bgImg, W, H); else if (st.bg === 'ai' && st.aiImg) cover(ctx, st.aiImg, W, H); else drawTemplate(ctx, W, H, TEMPLATES[st.bg] ? st.bg : 't-business');
+    var p = st.prodCut || st.prod;
+    if (p) { var maxW = W * st.scale, maxH = H * st.scale, r = Math.min(maxW / p.width, maxH / p.height), w = p.width * r, h = p.height * r, x = st.px * W - w / 2, y = st.py * H - h / 2; ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 40; ctx.shadowOffsetY = 16; ctx.drawImage(p, x, y, w, h); ctx.restore(); out.push({ kind: 'product', x: x, y: y, w: w, h: h }); }
+    var accent = (TEMPLATES[st.bg] || TEMPLATES['t-business'])[2];
+    st.texts.forEach(function (t) {
       if (!t.on || !t.text.trim()) return;
-      var fs = Math.round(t.size * (W / 1080)); ctx.font = (t.kind === 'product' || t.kind === 'price' || t.kind === 'discount' ? '800 ' : '600 ') + fs + 'px "Plus Jakarta Sans", Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      var lines = wrap(ctx, t.text, W * 0.86), lh = fs * 1.15, x = t.x * W, y0 = t.y * H - (lines.length - 1) * lh / 2;
-      var bw = Math.max.apply(null, lines.map(function (l) { return ctx.measureText(l).width; })) + fs, bh = lines.length * lh + fs * 0.4;
-      if (t.bg) { ctx.fillStyle = '#ffd400'; roundRect(ctx, x - bw / 2, y0 - lh / 2 - fs * 0.2, bw, bh, fs * 0.3); ctx.fill(); }
+      var fs = Math.round(t.size * k); ctx.font = (t.kind === 'product' || t.kind === 'price' || t.kind === 'discount' || t.kind === 'message' || t.kind === 'cta' ? '800 ' : '600 ') + fs + 'px "Plus Jakarta Sans", Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      var lines = wrap(ctx, t.text, W * (t.w || 0.86)), lh = fs * 1.15, x = t.x * W, y0 = t.y * H - (lines.length - 1) * lh / 2;
+      var bw = Math.max.apply(null, lines.map(function (l) { return ctx.measureText(l).width; })) + fs * (t.kind === 'cta' ? 1.6 : 1), bh = lines.length * lh + fs * (t.kind === 'cta' ? 0.9 : 0.4);
+      if (t.bg) { ctx.fillStyle = t.kind === 'cta' ? (t.bgColor || accent) : '#ffd400'; roundRect(ctx, x - bw / 2, y0 - lh / 2 - fs * (t.kind === 'cta' ? 0.45 : 0.2), bw, bh, t.kind === 'cta' ? bh / 2 : fs * 0.3); ctx.fill(); }
       else { ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = fs * 0.25; }
       ctx.fillStyle = t.color; lines.forEach(function (l, i) { ctx.fillText(l, x, y0 + i * lh); }); ctx.shadowBlur = 0;
-      boxes.push({ kind: t.kind, x: x - bw / 2, y: y0 - lh / 2, w: bw, h: bh, t: t });
+      out.push({ kind: t.kind, x: x - bw / 2, y: y0 - lh / 2, w: bw, h: bh, t: t });
     });
+    return out;
+  }
+  function draw() {
+    var cv = $('cr-canvas'); boxes = drawScene(cv, CR); var W = cv.width, H = cv.height;
     var fits = Object.keys(RULES.platforms).filter(function (k) { return RULES.platforms[k].ratios.indexOf(CR.ratio) >= 0; }).map(function (k) { return RULES.platforms[k].name; });
     $('cr-fit').textContent = CR.ratio + ' (' + W + ' \u00d7 ' + H + ') fits: ' + fits.join(', ') + '.';
   }
@@ -412,7 +418,7 @@
   $('cr-canvas').addEventListener('pointerdown', function (e) { var p = canvasPoint(e); for (var i = boxes.length - 1; i >= 0; i--) { var b = boxes[i]; if (p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) { CR.drag = { box: b, sx: p.x, sy: p.y }; this.setPointerCapture(e.pointerId); return; } } });
   $('cr-canvas').addEventListener('pointermove', function (e) { if (!CR.drag) return; var p = canvasPoint(e), cv = this, dx = (p.x - CR.drag.sx) / cv.width, dy = (p.y - CR.drag.sy) / cv.height; CR.drag.sx = p.x; CR.drag.sy = p.y; if (CR.drag.box.kind === 'product') { CR.px = Math.min(1, Math.max(0, CR.px + dx)); CR.py = Math.min(1, Math.max(0, CR.py + dy)); } else { var t = CR.drag.box.t; t.x = Math.min(1, Math.max(0, t.x + dx)); t.y = Math.min(1, Math.max(0, t.y + dy)); } draw(); });
   $('cr-canvas').addEventListener('pointerup', function () { CR.drag = null; });
-  $('cr-ratio').addEventListener('change', function () { CR.ratio = this.value; draw(); });
+  $('cr-ratio').addEventListener('change', function () { CR.ratio = this.value; draw(); renderDesigns(); });
   $('cr-scale').addEventListener('input', function () { CR.scale = this.value / 100; draw(); });
   $('cr-bg').addEventListener('change', function () { CR.bg = this.value; $('cr-bg-photo-row').hidden = CR.bg !== 'photo'; draw(); });
   async function readImg(file) {
@@ -424,7 +430,7 @@
     return bmp;
   }
   $('cr-bg-photo').addEventListener('change', async function () { try { CR.bgImg = await readImg(this.files[0]); draw(); } catch (e) { $('cr-fit').textContent = e.message; this.value = ''; } });
-  $('cr-product').addEventListener('change', async function () { try { CR.prod = await readImg(this.files[0]); CR.prodCut = null; $('cr-cut-status').textContent = ''; if ($('cr-cutout').checked) cutout(); draw(); } catch (e) { $('cr-cut-status').textContent = e.message; this.value = ''; } });
+  $('cr-product').addEventListener('change', async function () { try { CR.prod = await readImg(this.files[0]); CR.prodCut = null; $('cr-cut-status').textContent = ''; if ($('cr-cutout').checked) cutout(); draw(); renderDesigns(); } catch (e) { $('cr-cut-status').textContent = e.message; this.value = ''; } });
   $('cr-cutout').addEventListener('change', function () { if (this.checked && CR.prod) cutout(); else { CR.prodCut = null; draw(); } });
   var bgw = null;
   function cutout() {
@@ -442,7 +448,7 @@
         if (m.width !== w || m.height !== h) { st.textContent = 'Background removal returned an unexpected size.'; return; }
         for (var i = 0; i < w * h; i++) data.data[i * 4 + 3] = a[i];
         x.putImageData(data, 0, 0);
-        createImageBitmap(c).then(function (b) { CR.prodCut = b; st.textContent = 'Background removed in ' + Math.round(m.ms / 100) / 10 + ' s on your device.'; draw(); });
+        createImageBitmap(c).then(function (b) { CR.prodCut = b; st.textContent = 'Background removed in ' + Math.round(m.ms / 100) / 10 + ' s on your device.'; draw(); renderDesigns(); });
       }
     };
     createImageBitmap(c).then(function (bmp) { bgw.postMessage({ type: 'segment', bitmap: bmp }, [bmp]); });
@@ -466,6 +472,51 @@
       var ids = Array.from(enc.input_ids); while (ids.length < 77) ids.push(0);
       sdw.postMessage({ type: 'generate', ids: ids.slice(0, 77), seed: Math.floor(Math.random() * 1e9) });
     }).catch(function (e) { st.textContent = 'Could not prepare the prompt: ' + e.message; b.disabled = false; });
+  });
+  // ---------------------------------------------------------------- AI-designed ad images
+  // The small AI picks the style, layout and wording; drawScene draws the image on this device in about a second.
+  // Brand name, price, promotion and website come from the user's own details, never from the AI.
+  var LAYOUT = {
+    center: { brand: [0.5, 0.09, 40], message: [0.5, 0.36, 92], sub: [0.5, 0.52, 46], price: [0.5, 0.64, 62], cta: [0.5, 0.77, 44], website: [0.5, 0.93, 32], discount: [0.8, 0.2, 42] },
+    left: { brand: [0.3, 0.09, 38, 0.5], message: [0.3, 0.34, 80, 0.52], sub: [0.3, 0.52, 40, 0.5], price: [0.3, 0.64, 58, 0.5], cta: [0.3, 0.76, 40, 0.5], website: [0.3, 0.92, 30, 0.5], discount: [0.78, 0.2, 40] },
+    bottom: { brand: [0.5, 0.08, 40], message: [0.5, 0.58, 84], sub: [0.5, 0.7, 42], price: [0.5, 0.79, 56], cta: [0.5, 0.875, 40], website: [0.5, 0.955, 28], discount: [0.8, 0.2, 42] }
+  };
+  function designState(d) {
+    var b = S.input || C.readInput(gather(), CFG.settings.limits).data, hasProd = !!(CR.prodCut || CR.prod);
+    var layout = hasProd && d.layout === 'center' ? 'bottom' : d.layout, L = LAYOUT[layout] || LAYOUT.center;
+    var vals = { brand: b.business, message: d.headline, sub: d.sub, price: b.price, cta: d.cta, website: (b.website || '').replace(/^https?:\/\//, '').replace(/\/$/, ''), discount: /^(ecommerce|blackfriday)$/.test(d.style) ? b.promotion : '' };
+    var texts = TEXT_KINDS.map(function (kk) {
+      var kind = kk[0], P = L[kind] || [0.5, 0.5, 40], v = vals[kind] || '';
+      return { kind: kind, label: kk[1], text: v, on: !!v, x: P[0], y: P[1], size: P[2], w: P[3] || 0.86, color: kind === 'discount' || kind === 'cta' ? '#111111' : '#ffffff', bg: kind === 'discount' || kind === 'cta' };
+    });
+    return { ratio: CR.ratio, bg: 't-' + d.style, bgImg: null, aiImg: null, prod: CR.prod, prodCut: CR.prodCut, px: layout === 'left' ? 0.76 : 0.5, py: layout === 'left' ? 0.5 : 0.3, scale: layout === 'left' ? 0.42 : 0.4, texts: texts };
+  }
+  var DESIGNS = null;
+  function renderDesigns() {
+    var box = clear($('cr-designs')), note = clear($('cr-designs-note')); if (!DESIGNS) return;
+    DESIGNS.designs.forEach(function (d, i) {
+      var f = el('figure', 'stu-design'), cv = document.createElement('canvas'); cv.setAttribute('aria-label', 'Design ' + (i + 1) + ': ' + d.headline);
+      var st = designState(d); drawScene(cv, st); f.appendChild(cv);
+      var cap = el('figcaption'); cap.appendChild(el('b', null, 'Design ' + (i + 1))); cap.appendChild(el('span', 'stu-tag' + (d.source === 'ai' ? ' ai' : ''), d.source === 'ai' ? 'AI-designed' : 'Built from your details')); f.appendChild(cap);
+      var row = el('div', 'stu-row'), use = el('button', 'hz-btn', 'Edit this design'), dl = el('button', 'hz-btn', 'Download PNG'); use.type = dl.type = 'button';
+      use.addEventListener('click', function () { var ns = designState(d); CR.bg = ns.bg; CR.bgImg = null; CR.px = ns.px; CR.py = ns.py; CR.scale = ns.scale; CR.texts = ns.texts; $('cr-bg').value = ns.bg; $('cr-bg-photo-row').hidden = true; $('cr-scale').value = Math.round(ns.scale * 100); initTexts(); draw(); $('cr-canvas').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+      dl.addEventListener('click', function () { cv.toBlob(function (bl) { if (bl) download('ad-design-' + (i + 1) + '-' + slug((S.input || {}).business || 'socialtush') + '-' + CR.ratio.replace(':', 'x') + '.png', bl, 'image/png'); }, 'image/png'); });
+      row.appendChild(use); row.appendChild(dl); f.appendChild(row); box.appendChild(f);
+    });
+    if (DESIGNS.removed && DESIGNS.removed.length) removedNote(note, DESIGNS.removed);
+  }
+  $('cr-design').addEventListener('click', async function () {
+    var st = $('cr-design-status'), btn = this;
+    if (!S.input) { st.textContent = 'Generate a campaign first (steps 1 to 5); the designs use its details.'; return; }
+    if (!needModel()) return;
+    btn.disabled = true; st.textContent = 'The AI is designing your ad images\u2026'; var t0 = performance.now();
+    try {
+      DESIGNS = C.readDesigns(await ask('image', C.designPrompt(S.input), { maxTokens: 260, temperature: 0.4, live: false }), S.input);
+      renderDesigns();
+      var nAi = DESIGNS.designs.filter(function (d) { return d.source === 'ai'; }).length;
+      st.textContent = nAi ? 'Designed in ' + Math.round((performance.now() - t0) / 1000) + ' s on your device. Pick one to edit, or download it.' + (nAi < DESIGNS.designs.length ? ' ' + (DESIGNS.designs.length - nAi === 1 ? '1 design was' : (DESIGNS.designs.length - nAi) + ' designs were') + ' built from your details because the AI gave fewer usable ones.' : '') : 'The AI\u2019s answer did not follow the format, so these designs were built from your details. Try again for AI designs.';
+    } catch (e) { st.textContent = 'Could not design images: ' + e.message; }
+    running(false); btn.disabled = false;
   });
   function canvasBlob(type) { return new Promise(function (res) { $('cr-canvas').toBlob(res, type, 0.92); }); }
   $('cr-png').addEventListener('click', async function () { download(slug(S.input && S.input.business) + '-' + CR.ratio.replace(':', 'x') + '.png', await canvasBlob('image/png')); });

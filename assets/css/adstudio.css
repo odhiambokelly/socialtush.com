@@ -163,3 +163,11 @@
 }
 .stu [hidden] { display: none !important; }
 .stu-cr-view canvas { width: auto; max-width: 100%; }
+
+.stu-aid { margin-bottom: 22px; padding-bottom: 18px; border-bottom: 1px solid #e3eae8; display: grid; gap: 10px; }
+.stu-dgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
+.stu-design { margin: 0; display: grid; gap: 8px; }
+.stu-design canvas { width: 100%; height: auto; border-radius: 10px; box-shadow: 0 6px 18px rgba(0,0,0,.12); display: block; }
+.stu-design figcaption { display: flex; gap: 8px; align-items: center; font-size: .85rem; }
+.stu-design .stu-row { gap: 6px; flex-wrap: wrap; }
+.stu-design .hz-btn { padding: 6px 10px; font-size: .82rem; }
