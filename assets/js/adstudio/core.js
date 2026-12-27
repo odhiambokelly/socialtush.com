@@ -107,7 +107,7 @@
   // ------------------------------------------------------------------ worked example (small models follow an example far better than instructions)
   // The example business is unrelated on purpose; any of its words that show up in an answer are removed by the guard.
   var EX = { business: 'Lakeview Bicycle Repairs', product: 'Bicycle repair service', description: 'Local bicycle workshop in Riverside. Fixes punctures, brakes and gears while you wait. Open Monday to Saturday. Book online or walk in.', price: 'Puncture repair from $12', country: 'United States', market: 'Riverside', audience: 'commuters and weekend cyclists', objective: 'service', language: 'English', tone: 'Friendly', platforms: ['facebook'] };
-  var EX_WORDS = /\b(lakeview|bicycles?|bikes?|cycl(?:ing|ists?|e)|punctures?|riverside|gears?|brakes?|workshop|mechanics?|tyres?|tires?|commut(?:e|ers?|ing)|\$12|overnight|downtime|back on the road|while you wait|walk in|bookings?|book a repair|booking page|promote a service)\b/i;
+  var EX_WORDS = /\b(lakeview|bicycles?|bikes?|cycl(?:ing|ists?|e)|punctures?|riverside|gears?|brakes?|workshop|mechanics?|tyres?|tires?|commut(?:e|ers?|ing)|\$12|overnight|downtime|back on the road|while you wait|walk in|bookings?|book a repair|booking page|promote a service|outdoor sports?|fitness|most common faults|ride to work|get around|ride again|slipping|worn)\b/i;
   var EXF = {
     HOOK: 'Flat tyre ruining your week?', PRIMARY: 'Lakeview Bicycle Repairs fixes punctures, brakes and gears while you wait in Riverside. Walk in or book online today.',
     HEADLINE: 'Bike Repairs While You Wait', HEADLINE2: 'Your local Riverside workshop', DESCRIPTION: 'Punctures, brakes and gears fixed',

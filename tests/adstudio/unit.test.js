@@ -137,4 +137,6 @@ const bNo = C.readInput({ business: 'SocialTush', product: 'Digital marketing se
 const pageS = { url: 'https://socialtush.com/', title: 'SocialTush | Social Media & Digital Marketing Agency', description: 'SocialTush helps businesses grow with social media marketing, SEO, content creation and online advertising.', headings: ['Search engine optimization', 'Logo design'], ctas: [], paragraphs: [], words: 200 };
 const ks = C.siteKeywords(pageS, bNo, { seeds: [{ text: 'social media marketing', w: 7, label: 'Your main keyword' }] }).map(k => k.keyword);
 ok(ks.includes('social media marketing') && !ks.includes('social') && !ks.includes('media') && ks.includes('digital marketing agency'), 'main keyword stays whole; product words are not treated as the brand');
+const aud = C.readAudience('INTERESTS: outdoor sports; fitness because these are the most common faults\nSEGMENTS: small businesses; freelancers because they need marketing', bNo);
+ok(!JSON.stringify(Object.assign({}, aud, { removed: [] })).match(/outdoor|fitness|common faults/) && aud.removed.length === 3 && /small businesses/.test(JSON.stringify(aud)), 'audience: words from the bike-repair example are removed, real ones kept');
 console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
