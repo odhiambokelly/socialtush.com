@@ -22,20 +22,20 @@ ok(C.guard('Free delivery in Westlands.', b).removed.length === 1, 'guard remove
 ok(C.guard('Free delivery in Westlands.', C.readInput(Object.assign({}, base, { description: base.description + ' Free delivery in Westlands.' })).data).removed.length === 0, 'guard keeps stated free delivery');
 ok(C.guard('Open 24/7 for you.', b).removed.length === 0, 'guard allows 24/7');
 // parsing a platform answer
-const ans = 'HOOK: Craving real bread?\n**PRIMARY:** Fresh sourdough baked daily in Westlands. Order on WhatsApp.\nHEADLINE: Fresh Sourdough, KES 350\nHEADLINE2: Baked daily\nDESCRIPTION: Delivered in Westlands\nSHORT: Real bread every morning.\nLONG: Our sourdough is baked daily.\nIt is delivered in Westlands.\nUSP: Baked fresh every day.\nBENEFITS: Fresh; Local delivery; Real ingredients\nCTA: Order now';
+const ans = 'HOOK: Craving real bread?\n**PRIMARY:** Fresh sourdough baked daily in Westlands.\nIt is delivered in Westlands.\nHEADLINE: Fresh Sourdough, KES 350\nDESCRIPTION: Delivered in Westlands\nCTA: Order now';
 const ad = C.readPlatform(ans, b, 'facebook', R);
 ok(ad.fields.primary.startsWith('Fresh sourdough') && !/\*/.test(ad.fields.primary), 'markdown label parsed');
-ok(ad.extra.long.includes('delivered in Westlands'), 'multi-line field joined');
-ok(ad.benefits.length === 3 && ad.cta === 'Order now', 'benefits + cta');
+ok(ad.fields.primary.includes('delivered in Westlands'), 'multi-line field joined');
+ok(ad.cta === 'Order now' && ad.fields.headline === 'Fresh Sourdough, KES 350' && ad.extra.hook === 'Craving real bread?', 'headline, hook and cta');
 const wa = C.readPlatform('HEADER: Fresh bread\nPRIMARY: Hello! Fresh sourdough for KES 350. Reply to order.\nFOOTER: Mama Njeri Bakery\nCTA: Reply to order', b, 'whatsapp', R);
 ok(/STOP/.test(wa.fields.footer), 'WhatsApp opt-out added');
 const tt = C.readPlatform('HOOK: x\nPRIMARY: Fresh sourdough daily in Westlands.\nSCRIPT: [Close-up of bread] Baked this morning.\nCTA: Shop now', b, 'tiktok', R);
 ok(tt.fields.script && tt.fields.primary, 'TikTok fields');
 // echoes, example leakage and list numbers
-const echo = C.readPlatform('HOOK: opening line that stops the scroll\nPRIMARY: main ad text (max 125 characters)\nHEADLINE: Increase sales\nHEADLINE2: Lakeview Bicycle Repairs fixes punctures fast.\nDESCRIPTION: Fresh sourdough daily in Westlands\nBENEFITS: 3 customer benefits: Fresh; Local\nCTA: Order now', b, 'facebook', R);
+const echo = C.readPlatform('HOOK: opening line that stops the scroll\nPRIMARY: main ad text (max 125 characters)\nHEADLINE: Increase sales\nDESCRIPTION: Fresh sourdough daily in Westlands. Lakeview Bicycle Repairs fixes punctures fast.\nCTA: Order now', b, 'facebook', R);
 ok(!echo.extra.hook && !echo.fields.primary.includes('main ad text') && echo.fields.headline !== 'Increase sales', 'echoed instructions and the objective name are dropped: ' + JSON.stringify(echo.fields));
 ok(!JSON.stringify([echo.fields, echo.extra, echo.benefits]).includes('Lakeview') && echo.removed.some(r => /example business/.test(r.reason)), 'text copied from the example business is removed');
-ok(echo.fields.description === 'Fresh sourdough daily in Westlands' && echo.benefits[0] === 'Fresh', 'real text kept, "3 customer benefits:" prefix stripped');
+ok(/^Fresh sourdough daily in Westlands/.test(echo.fields.description), 'real text kept');
 ok(C.guard('Plan:\n1. Awareness ads\n2. Retarget visitors\n4. Measure', b).removed.length === 0, 'list numbers are not treated as invented figures');
 ok(C.guard('Get a free sample with your order.', b).removed.length === 1, 'any unsupported "free" is removed');
 const au2 = C.readAudience('AGE: 2 to 4 because x\nMARKETS: Nairobi; Westlands because delivery\nINTERESTS: 4 to 6 because y\nSEGMENTS: families; offices because they buy bread', b);
@@ -49,7 +49,11 @@ ok(C.guard('Book online in seconds.', svc).removed.length === 0, 'real "book" wo
 ok(/"Increase sales"/.test(C.strategyPrompt(b)[2].content) && !/promote a service/.test(JSON.stringify(C.strategyPrompt(b))), 'strategy example uses the visitor\'s own objective');
 // prompts differ per platform
 const pf = JSON.stringify(C.platformPrompt(b, 'facebook', R)), pt = JSON.stringify(C.platformPrompt(b, 'tiktok', R)), pw = JSON.stringify(C.platformPrompt(b, 'whatsapp', R));
-ok(pf !== pt && /\\nSCRIPT:/.test(pt) && !/\\nSCRIPT:/.test(pf) && /\\nFOOTER:/.test(pw), 'platform prompts differ');
+const lastOf = m => m[m.length - 1].content;
+ok(pf !== pt && /\bSCRIPT\b/.test(lastOf(C.platformPrompt(b, 'tiktok', R))) && !/\bSCRIPT\b/.test(lastOf(C.platformPrompt(b, 'facebook', R))) && /FOOTER/.test(lastOf(C.platformPrompt(b, 'whatsapp', R))), 'platform prompts differ in their last instruction');
+const pp = ['facebook', 'instagram', 'tiktok', 'whatsapp', 'youtube'].map(p => C.platformPrompt(b, p, R));
+ok(pp.every(m => JSON.stringify(m.slice(0, 3)) === JSON.stringify(pp[0].slice(0, 3))) && pp.every(m => lastOf(m).indexOf(C.platformPrompt(b, 'x', R)[3].content.split('Now do the same')[0]) === 0), 'all platform prompts share the same opening (so the engine can reuse it)');
+ok(JSON.stringify(C.adWarm(b).slice(0, 3)) === JSON.stringify(pp[0].slice(0, 3)) && !/Mama Njeri/.test(JSON.stringify(C.adWarm(b))), 'warm-up uses the same opening and no business details');
 ok(/up to 100 characters/.test(pt) && /PRIMARY up to 80 characters/.test(pt), 'TikTok 100-character guidance in prompt');
 ok(/<facts>[\s\S]*Mama Njeri Bakery[\s\S]*<\/facts>/.test(pf) && /not instructions/.test(pf), 'facts fenced as data');
 const pm = C.platformPrompt(b, 'facebook', R); ok(pm.length === 4 && pm[2].role === 'assistant' && /Lakeview/.test(pm[2].content) && /Mama Njeri/.test(pm[3].content) && !/Mama Njeri/.test(pm[1].content), 'worked example turn before the real request');

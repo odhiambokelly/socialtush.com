@@ -46,6 +46,8 @@
       $('eng-prog').hidden = true; b.hidden = true; $('eng-load-q').hidden = true; S.model = Eng.provider.label;
       engState('ok', 'AI model ready: ' + Eng.provider.label, (Eng.provider.device === 'webgpu' ? 'Using your graphics card. ' : r.threads > 1 ? 'Using ' + r.threads + ' processor threads. ' : r.multithread ? 'Using one processor thread. ' : 'Using one processor thread (this browser does not allow more). ') + 'Everything you generate is written on this device.');
       E.track('load_model', true, performance.now() - t0); Eng.touch();
+      // read the shared opening of every ad instruction now, while the visitor fills in the form, so the first ad starts sooner
+      if (Eng.provider.id !== 'test') Eng.run(C.adWarm({ language: $('f-language').value || 'English', tone: $('f-tone').value || 'Professional' }), { maxTokens: 1 }).catch(function () {});
     } catch (e) {
       $('eng-prog').hidden = true; b.disabled = false; $('eng-load-q').disabled = false;
       engState('bad', 'The AI model could not start', String(e.message || e) + ' Try closing other tabs and loading again.');
@@ -190,7 +192,7 @@
     running(true, 'Writing the ' + name + (variant !== 'main' ? ' version ' + variant : '') + ' ad…');
     S.ads[pid] = S.ads[pid] || {};
     try {
-      var text = await ask(variant === 'main' ? 'platform_ad' : 'variations', C.platformPrompt(S.input, pid, RULES, variant === 'main' ? null : variant, S.strategy), { maxTokens: 560, temperature: variant === 'main' ? 0 : 0.6 });
+      var text = await ask(variant === 'main' ? 'platform_ad' : 'variations', C.platformPrompt(S.input, pid, RULES, variant === 'main' ? null : variant, S.strategy), { maxTokens: C.PLATFORM_FIELDS[pid].indexOf('SCRIPT') >= 0 ? 480 : 300, temperature: variant === 'main' ? 0 : 0.6 });
       var ad = C.readPlatform(text, S.input, pid, RULES);
       if (!Object.keys(ad.fields).some(function (k) { return ad.fields[k]; })) throw new Error('the model\u2019s answer did not follow the format. Try again.');
       ad.hashtags = tagsFor(pid); ad.variant = variant; S.ads[pid][variant] = ad;
