@@ -43,8 +43,8 @@ with sync_playwright() as p:
     # full form → generation with a random model: answers are gibberish and must be rejected, not shown as ads
     pg.fill('#f-business','Mama Njeri Bakery'); pg.fill('#f-product','Sourdough bread'); pg.fill('#f-description','Fresh sourdough baked daily in Westlands, Nairobi.')
     for _ in range(4): pg.click('#step-next'); pg.wait_for_timeout(100)
-    pg.click('#ads-generate'); pg.wait_for_function("document.getElementById('ads-errors').textContent.length>0", timeout=900000)
-    check('meaningless model output is rejected with a clear message, nothing shown as a strategy or ad', 'did not follow the format' in pg.inner_text('#ads-errors') and 'did not follow the format' in pg.inner_text('#out-strategy') and pg.locator('#out-ads textarea').count()==0, pg.inner_text('#ads-errors')[:200])
+    pg.click('#stu-generate'); pg.wait_for_function("document.getElementById('stu-errors').textContent.length>0", timeout=900000)
+    check('meaningless model output is rejected with a clear message, nothing shown as a strategy or ad', 'did not follow the format' in pg.inner_text('#stu-errors') and 'did not follow the format' in pg.inner_text('#out-strategy') and pg.locator('#out-copy textarea').count()==0, pg.inner_text('#stu-errors')[:200])
     pg.reload(); pg.wait_for_selector('#eng-load:not([hidden])', timeout=15000)
     base2=rss(); peak2=base2; t1=time.time(); pg.click('#eng-load')
     while time.time()-t1<120:

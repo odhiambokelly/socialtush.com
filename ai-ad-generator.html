@@ -30,7 +30,7 @@
 <link rel="stylesheet" href="assets/css/home.css?v=18">
 <link rel="stylesheet" href="assets/css/humanizer.css?v=1">
 <link rel="stylesheet" href="assets/css/ytseo.css?v=1">
-<link rel="stylesheet" href="assets/css/adstudio.css?v=1">
+<link rel="stylesheet" href="assets/css/adstudio.css?v=2">
 <script>
 /* Cross-origin isolation for this page only, so the AI model can use several CPU threads (see /adstudio-sw.js). */
 (function () {
@@ -86,8 +86,8 @@
   </nav>
 </header>
 
-<main id="main" class="hz ads">
-<section class="hz-hero ads-hero"><div class="wrap">
+<main id="main" class="hz stu">
+<section class="hz-hero stu-hero"><div class="wrap">
   <nav class="crumbs" aria-label="Breadcrumb"><a href="./">Home</a> / <a href="seo-tools">Free tools</a> / AI Ad Studio</nav>
   <h1>Free AI Ad Generator: AI Ad Studio</h1>
   <p>Create complete ad campaigns for Facebook, Instagram, TikTok, YouTube, LinkedIn, X, Pinterest, Snapchat, Threads, WhatsApp Business and Telegram: platform-specific copy, keywords, hashtags, audiences, strategy, creatives, validation and a content calendar. An open AI model writes everything on your own device, using only the facts you give it.</p>
@@ -95,17 +95,17 @@
 </div></section>
 
 <section class="hz-app"><div class="wrap">
-  <div class="hz-card ads-engine" id="ads-engine" aria-live="polite">
-    <div class="ads-engine-main">
-      <span class="ads-dot" id="eng-dot" aria-hidden="true"></span>
+  <div class="hz-card stu-engine" id="stu-engine" aria-live="polite">
+    <div class="stu-engine-main">
+      <span class="stu-dot" id="eng-dot" aria-hidden="true"></span>
       <div><b id="eng-title">Checking your device…</b><p id="eng-text">The AI model runs in your browser. Nothing is downloaded until you choose to load it.</p></div>
     </div>
-    <div class="ads-engine-act"><button type="button" class="hz-go hz-go-main" id="eng-load" hidden>Load AI model</button><button type="button" class="hz-btn" id="eng-load-q" hidden>Better quality</button><button type="button" class="hz-btn" id="eng-stop" hidden>Stop writing</button></div>
-    <div class="ads-progress" id="eng-prog" hidden><i id="eng-bar"></i></div>
+    <div class="stu-engine-act"><button type="button" class="hz-go hz-go-main" id="eng-load" hidden>Load AI model</button><button type="button" class="hz-btn" id="eng-load-q" hidden>Better quality</button><button type="button" class="hz-btn" id="eng-stop" hidden>Stop writing</button></div>
+    <div class="stu-progress" id="eng-prog" hidden><i id="eng-bar"></i></div>
   </div>
-  <p class="ads-off" id="ads-off" hidden></p>
+  <p class="stu-off" id="stu-off" hidden></p>
 
-  <div class="ads-tabs" role="tablist" aria-label="AI Ad Studio tools">
+  <div class="stu-tabs" role="tablist" aria-label="AI Ad Studio tools">
     <button type="button" role="tab" aria-selected="true" data-tab="builder">Campaign builder</button>
     <button type="button" role="tab" aria-selected="false" data-tab="improve">Improve my ad</button>
     <button type="button" role="tab" aria-selected="false" data-tab="research">Keyword research</button>
@@ -115,153 +115,153 @@
   </div>
 
   <!-- ============================== CAMPAIGN BUILDER ============================== -->
-  <div class="ads-panel" data-panel="builder">
-    <ol class="ads-steps" id="ads-steps" aria-label="Steps">
+  <div class="stu-panel" data-panel="builder">
+    <ol class="stu-steps" id="stu-steps" aria-label="Steps">
       <li data-step="1" class="on">Business</li><li data-step="2">Objective</li><li data-step="3">Platforms</li><li data-step="4">Market</li><li data-step="5">Generate</li><li data-step="6">Review</li><li data-step="7">Creatives</li><li data-step="8">Validate</li><li data-step="9">Download</li>
     </ol>
 
-    <form id="ads-form" class="hz-card ads-card" novalidate>
-      <fieldset class="ads-step" data-step="1"><legend>1. Your business</legend>
-        <div class="ads-grid">
-          <div class="ads-f"><label for="f-business">Business or brand name <em>required</em></label><input id="f-business" maxlength="100" autocomplete="organization"></div>
-          <div class="ads-f"><label for="f-product">Product or service <em>required</em></label><input id="f-product" maxlength="120"></div>
-          <div class="ads-f ads-w"><label for="f-description">Description <em>required</em></label><textarea id="f-description" rows="4" maxlength="5000" placeholder="What it is, who it is for, what makes it different, delivery or opening details. Only true facts: the AI will not add anything that is not here."></textarea><small class="ads-count" data-for="f-description"></small></div>
-          <div class="ads-f"><label for="f-website">Website <span>(optional)</span></label><div class="ads-inline"><input id="f-website" type="url" inputmode="url" maxlength="300" placeholder="https://yourbusiness.com"><button type="button" class="hz-btn" id="f-analyze">Analyse website</button></div></div>
-          <div class="ads-f"><label for="f-price">Price <span>(optional)</span></label><input id="f-price" maxlength="60" placeholder="e.g. KES 350 or $49/month"></div>
-          <div class="ads-f"><label for="f-promotion">Promotion or discount <span>(optional)</span></label><input id="f-promotion" maxlength="200" placeholder="Only if it is real, e.g. 20% off until 31 January"></div>
-          <div class="ads-f"><label for="f-tone">Brand tone</label><select id="f-tone"></select></div>
-          <div class="ads-f"><label for="f-language">Ad language</label><select id="f-language"></select></div>
-          <div class="ads-f ads-w"><label for="f-instructions">Extra instructions <span>(optional)</span></label><textarea id="f-instructions" rows="2" maxlength="600" placeholder="e.g. mention free parking, avoid slang, address mothers of young children"></textarea></div>
+    <form id="stu-form" class="hz-card stu-card" novalidate>
+      <fieldset class="stu-step" data-step="1"><legend>1. Your business</legend>
+        <div class="stu-grid">
+          <div class="stu-f"><label for="f-business">Business or brand name <em>required</em></label><input id="f-business" maxlength="100" autocomplete="organization"></div>
+          <div class="stu-f"><label for="f-product">Product or service <em>required</em></label><input id="f-product" maxlength="120"></div>
+          <div class="stu-f stu-w"><label for="f-description">Description <em>required</em></label><textarea id="f-description" rows="4" maxlength="5000" placeholder="What it is, who it is for, what makes it different, delivery or opening details. Only true facts: the AI will not add anything that is not here."></textarea><small class="stu-count" data-for="f-description"></small></div>
+          <div class="stu-f"><label for="f-website">Website <span>(optional)</span></label><div class="stu-inline"><input id="f-website" type="url" inputmode="url" maxlength="300" placeholder="https://yourbusiness.com"><button type="button" class="hz-btn" id="f-analyze">Analyse website</button></div></div>
+          <div class="stu-f"><label for="f-price">Price <span>(optional)</span></label><input id="f-price" maxlength="60" placeholder="e.g. KES 350 or $49/month"></div>
+          <div class="stu-f"><label for="f-promotion">Promotion or discount <span>(optional)</span></label><input id="f-promotion" maxlength="200" placeholder="Only if it is real, e.g. 20% off until 31 January"></div>
+          <div class="stu-f"><label for="f-tone">Brand tone</label><select id="f-tone"></select></div>
+          <div class="stu-f"><label for="f-language">Ad language</label><select id="f-language"></select></div>
+          <div class="stu-f stu-w"><label for="f-instructions">Extra instructions <span>(optional)</span></label><textarea id="f-instructions" rows="2" maxlength="600" placeholder="e.g. mention free parking, avoid slang, address mothers of young children"></textarea></div>
         </div>
-        <div class="ads-site" id="site-box" hidden></div>
+        <div class="stu-site" id="site-box" hidden></div>
       </fieldset>
 
-      <fieldset class="ads-step" data-step="2" hidden><legend>2. Campaign objective</legend>
-        <div class="ads-choices" id="f-objectives" role="radiogroup" aria-label="Campaign objective"></div>
+      <fieldset class="stu-step" data-step="2" hidden><legend>2. Campaign objective</legend>
+        <div class="stu-choices" id="f-objectives" role="radiogroup" aria-label="Campaign objective"></div>
       </fieldset>
 
-      <fieldset class="ads-step" data-step="3" hidden><legend>3. Platforms</legend>
-        <p class="ads-help">Each platform gets its own ad, written for its format and limits.</p>
-        <div class="ads-choices ads-plats" id="f-platforms"></div>
+      <fieldset class="stu-step" data-step="3" hidden><legend>3. Platforms</legend>
+        <p class="stu-help">Each platform gets its own ad, written for its format and limits.</p>
+        <div class="stu-choices stu-plats" id="f-platforms"></div>
         <p><button type="button" class="hz-btn" id="plat-all">Select all</button> <button type="button" class="hz-btn" id="plat-none">Clear</button></p>
       </fieldset>
 
-      <fieldset class="ads-step" data-step="4" hidden><legend>4. Market and audience</legend>
-        <div class="ads-grid">
-          <div class="ads-f"><label for="f-country">Country</label><input id="f-country" maxlength="80" placeholder="e.g. Kenya, United States, worldwide" list="country-list"></div>
-          <div class="ads-f"><label for="f-market">Target market or city <span>(optional)</span></label><input id="f-market" maxlength="120" placeholder="e.g. Nairobi, East Africa, online"></div>
-          <div class="ads-f ads-w"><label for="f-audience">Target audience <span>(optional)</span></label><input id="f-audience" maxlength="300" placeholder="e.g. busy parents, small business owners, students"></div>
-          <div class="ads-f"><label for="f-budget">Advertising budget <span>(optional)</span></label><input id="f-budget" maxlength="60" placeholder="e.g. KES 20,000 or $500"></div>
-          <div class="ads-f"><label for="f-duration">Campaign duration</label><select id="f-duration"><option>7 days</option><option selected>14 days</option><option>30 days</option><option>60 days</option><option>90 days</option><option>Ongoing</option></select></div>
+      <fieldset class="stu-step" data-step="4" hidden><legend>4. Market and audience</legend>
+        <div class="stu-grid">
+          <div class="stu-f"><label for="f-country">Country</label><input id="f-country" maxlength="80" placeholder="e.g. Kenya, United States, worldwide" list="country-list"></div>
+          <div class="stu-f"><label for="f-market">Target market or city <span>(optional)</span></label><input id="f-market" maxlength="120" placeholder="e.g. Nairobi, East Africa, online"></div>
+          <div class="stu-f stu-w"><label for="f-audience">Target audience <span>(optional)</span></label><input id="f-audience" maxlength="300" placeholder="e.g. busy parents, small business owners, students"></div>
+          <div class="stu-f"><label for="f-budget">Advertising budget <span>(optional)</span></label><input id="f-budget" maxlength="60" placeholder="e.g. KES 20,000 or $500"></div>
+          <div class="stu-f"><label for="f-duration">Campaign duration</label><select id="f-duration"><option>7 days</option><option selected>14 days</option><option>30 days</option><option>60 days</option><option>90 days</option><option>Ongoing</option></select></div>
         </div>
         <datalist id="country-list"><option>Kenya</option><option>Uganda</option><option>Tanzania</option><option>Nigeria</option><option>South Africa</option><option>Ghana</option><option>United States</option><option>United Kingdom</option><option>Canada</option><option>India</option><option>United Arab Emirates</option><option>Germany</option><option>France</option><option>Worldwide</option></datalist>
       </fieldset>
 
-      <fieldset class="ads-step" data-step="5" hidden><legend>5. Generate the campaign</legend>
-        <div class="ads-summary" id="ads-summary"></div>
-        <p class="ads-help">The model writes the strategy, then one ad per platform, then keywords, hashtags and audience ideas. Each part appears as soon as it is ready, and you can regenerate any part on its own.</p>
-        <button type="button" class="hz-go hz-go-main" id="ads-generate">Generate campaign</button>
+      <fieldset class="stu-step" data-step="5" hidden><legend>5. Generate the campaign</legend>
+        <div class="stu-summary" id="stu-summary"></div>
+        <p class="stu-help">The model writes the strategy, then one ad per platform, then keywords, hashtags and audience ideas. Each part appears as soon as it is ready, and you can regenerate any part on its own.</p>
+        <button type="button" class="hz-go hz-go-main" id="stu-generate">Generate campaign</button>
       </fieldset>
 
-      <p class="yt-errors" id="ads-errors" role="alert"></p>
-      <div class="ads-nav"><button type="button" class="hz-btn" id="step-back" disabled>Back</button><span class="ads-skip" id="step-hint"></span><button type="button" class="hz-go hz-go-alt" id="step-next">Next</button></div>
+      <p class="yt-errors" id="stu-errors" role="alert"></p>
+      <div class="stu-nav"><button type="button" class="hz-btn" id="step-back" disabled>Back</button><span class="stu-skip" id="step-hint"></span><button type="button" class="hz-go hz-go-alt" id="step-next">Next</button></div>
     </form>
 
-    <div id="ads-out" class="ads-out" hidden>
-      <div class="ads-run" id="ads-run" hidden><span class="hz-spin" aria-hidden="true"></span><span id="ads-run-text">Writing…</span><span class="ads-live" id="ads-live"></span></div>
-      <section class="hz-card ads-sec" id="sec-strategy"><div class="hz-card-head"><h2>Campaign strategy</h2><span class="ads-tag ai">AI-written</span><button type="button" class="hz-btn" data-regen="strategy">Regenerate</button></div><div class="ads-body" id="out-strategy"></div></section>
-      <section class="hz-card ads-sec" id="sec-ads"><div class="hz-card-head"><h2>Platform ads</h2><span class="ads-tag ai">AI-written</span></div><div class="ads-ptabs" id="ads-ptabs" role="tablist"></div><div class="ads-body" id="out-ads"></div></section>
-      <section class="hz-card ads-sec" id="sec-keywords"><div class="hz-card-head"><h2>Keywords</h2><span class="ads-tag ai">AI-generated ideas</span><button type="button" class="hz-btn" data-regen="keywords">Regenerate</button><button type="button" class="hz-btn" id="dl-kw-csv">Download CSV</button></div><p class="ads-note">No live keyword data source is connected, so search volume, CPC and competition are not shown and are never estimated. Relevance scores are rule-based (how closely a keyword matches your product and description).</p><div class="ads-body" id="out-keywords"></div></section>
-      <section class="hz-card ads-sec" id="sec-hashtags"><div class="hz-card-head"><h2>Hashtags</h2><span class="ads-tag ai">AI + rules</span><button type="button" class="hz-btn" data-regen="hashtags">Regenerate</button></div><div class="ads-body" id="out-hashtags"></div></section>
-      <section class="hz-card ads-sec" id="sec-audience"><div class="hz-card-head"><h2>Audience recommendations</h2><span class="ads-tag ai">AI reasoning</span><button type="button" class="hz-btn" data-regen="audience">Regenerate</button></div><p class="ads-note">Based on your details and general marketing reasoning. SocialTush has no access to Meta, TikTok or Google audience data.</p><div class="ads-body" id="out-audience"></div></section>
+    <div id="stu-out" class="stu-out" hidden>
+      <div class="stu-run" id="stu-run" hidden><span class="hz-spin" aria-hidden="true"></span><span id="stu-run-text">Writing…</span><span class="stu-live" id="stu-live"></span></div>
+      <section class="hz-card stu-sec" id="sec-strategy"><div class="hz-card-head"><h2>Campaign strategy</h2><span class="stu-tag ai">AI-written</span><button type="button" class="hz-btn" data-regen="strategy">Regenerate</button></div><div class="stu-body" id="out-strategy"></div></section>
+      <section class="hz-card stu-sec" id="sec-copy"><div class="hz-card-head"><h2>Platform ads</h2><span class="stu-tag ai">AI-written</span></div><div class="stu-ptabs" id="stu-ptabs" role="tablist"></div><div class="stu-body" id="out-copy"></div></section>
+      <section class="hz-card stu-sec" id="sec-keywords"><div class="hz-card-head"><h2>Keywords</h2><span class="stu-tag ai">AI-generated ideas</span><button type="button" class="hz-btn" data-regen="keywords">Regenerate</button><button type="button" class="hz-btn" id="dl-kw-csv">Download CSV</button></div><p class="stu-note">No live keyword data source is connected, so search volume, CPC and competition are not shown and are never estimated. Relevance scores are rule-based (how closely a keyword matches your product and description).</p><div class="stu-body" id="out-keywords"></div></section>
+      <section class="hz-card stu-sec" id="sec-hashtags"><div class="hz-card-head"><h2>Hashtags</h2><span class="stu-tag ai">AI + rules</span><button type="button" class="hz-btn" data-regen="hashtags">Regenerate</button></div><div class="stu-body" id="out-hashtags"></div></section>
+      <section class="hz-card stu-sec" id="sec-audience"><div class="hz-card-head"><h2>Audience recommendations</h2><span class="stu-tag ai">AI reasoning</span><button type="button" class="hz-btn" data-regen="audience">Regenerate</button></div><p class="stu-note">Based on your details and general marketing reasoning. SocialTush has no access to Meta, TikTok or Google audience data.</p><div class="stu-body" id="out-audience"></div></section>
 
-      <section class="hz-card ads-sec" id="sec-creative"><div class="hz-card-head"><h2>7. Ad creatives</h2></div><div class="ads-body">
-        <div class="ads-cr">
-          <div class="ads-cr-ctrl">
-            <div class="ads-f"><label for="cr-ratio">Format</label><select id="cr-ratio"><option value="1:1">Square 1:1 (1080 × 1080)</option><option value="4:5">Portrait 4:5 (1080 × 1350)</option><option value="9:16">Story 9:16 (1080 × 1920)</option><option value="16:9">Landscape 16:9 (1920 × 1080)</option></select></div>
-            <div class="ads-f"><label for="cr-bg">Background</label><select id="cr-bg">
+      <section class="hz-card stu-sec" id="sec-creative"><div class="hz-card-head"><h2>7. Ad creatives</h2></div><div class="stu-body">
+        <div class="stu-cr">
+          <div class="stu-cr-ctrl">
+            <div class="stu-f"><label for="cr-ratio">Format</label><select id="cr-ratio"><option value="1:1">Square 1:1 (1080 × 1080)</option><option value="4:5">Portrait 4:5 (1080 × 1350)</option><option value="9:16">Story 9:16 (1080 × 1920)</option><option value="16:9">Landscape 16:9 (1920 × 1080)</option></select></div>
+            <div class="stu-f"><label for="cr-bg">Background</label><select id="cr-bg">
               <option value="t-business">Design template: professional business</option><option value="t-ecommerce">Design template: e-commerce sale</option><option value="t-service">Design template: service</option><option value="t-realestate">Design template: real estate</option><option value="t-christmas">Design template: Christmas</option><option value="t-blackfriday">Design template: Black Friday</option><option value="t-valentine">Design template: Valentine’s</option><option value="photo">My own photo</option></select></div>
-            <div class="ads-f" id="cr-bg-photo-row" hidden><label for="cr-bg-photo">Background photo</label><input type="file" id="cr-bg-photo" accept="image/jpeg,image/png,image/webp"></div>
-            <div class="ads-f"><label for="cr-product">Product photo <span>(your real product)</span></label><input type="file" id="cr-product" accept="image/jpeg,image/png,image/webp"><label class="ads-check"><input type="checkbox" id="cr-cutout"> Remove the photo’s background (AI, on your device)</label><small id="cr-cut-status"></small></div>
-            <div class="ads-f"><label for="cr-scale">Product size</label><input type="range" id="cr-scale" min="20" max="100" value="60"></div>
-            <div class="ads-texts" id="cr-texts"></div>
-            <p class="ads-note">Text is drawn by the editor exactly as you type it, so prices, names and addresses are always accurate. Drag text or the product on the preview to move it.</p>
-            <div class="ads-row"><button type="button" class="hz-btn" id="cr-png">Download PNG</button><button type="button" class="hz-btn" id="cr-jpg">Download JPG</button><button type="button" class="hz-btn" id="cr-add">Add to campaign</button></div>
+            <div class="stu-f" id="cr-bg-photo-row" hidden><label for="cr-bg-photo">Background photo</label><input type="file" id="cr-bg-photo" accept="image/jpeg,image/png,image/webp"></div>
+            <div class="stu-f"><label for="cr-product">Product photo <span>(your real product)</span></label><input type="file" id="cr-product" accept="image/jpeg,image/png,image/webp"><label class="stu-check"><input type="checkbox" id="cr-cutout"> Remove the photo’s background (AI, on your device)</label><small id="cr-cut-status"></small></div>
+            <div class="stu-f"><label for="cr-scale">Product size</label><input type="range" id="cr-scale" min="20" max="100" value="60"></div>
+            <div class="stu-texts" id="cr-texts"></div>
+            <p class="stu-note">Text is drawn by the editor exactly as you type it, so prices, names and addresses are always accurate. Drag text or the product on the preview to move it.</p>
+            <div class="stu-row"><button type="button" class="hz-btn" id="cr-png">Download PNG</button><button type="button" class="hz-btn" id="cr-jpg">Download JPG</button><button type="button" class="hz-btn" id="cr-add">Add to campaign</button></div>
           </div>
-          <div class="ads-cr-view"><canvas id="cr-canvas" width="1080" height="1080" aria-label="Ad creative preview"></canvas><p class="ads-note" id="cr-fit"></p></div>
+          <div class="stu-cr-view"><canvas id="cr-canvas" width="1080" height="1080" aria-label="Ad creative preview"></canvas><p class="stu-note" id="cr-fit"></p></div>
         </div>
-        <div class="ads-crlist" id="cr-list"></div>
+        <div class="stu-crlist" id="cr-list"></div>
       </div></section>
 
-      <section class="hz-card ads-sec" id="sec-validate"><div class="hz-card-head"><h2>8. Validation</h2><span class="ads-tag rule">Rule-based</span><button type="button" class="hz-btn" id="val-run">Run checks again</button></div><p class="ads-note" id="val-note"></p><div class="ads-body" id="out-validate"></div></section>
+      <section class="hz-card stu-sec" id="sec-validate"><div class="hz-card-head"><h2>8. Validation</h2><span class="stu-tag rule">Rule-based</span><button type="button" class="hz-btn" id="val-run">Run checks again</button></div><p class="stu-note" id="val-note"></p><div class="stu-body" id="out-validate"></div></section>
 
-      <section class="hz-card ads-sec" id="sec-export"><div class="hz-card-head"><h2>9. Download your campaign</h2></div><div class="ads-body">
+      <section class="hz-card stu-sec" id="sec-export"><div class="hz-card-head"><h2>9. Download your campaign</h2></div><div class="stu-body">
         <p>The report includes the overview, your business details, objectives, every platform ad and version, keywords, hashtags, audience, creative notes, the calendar (if you made one) and validation results.</p>
-        <div class="ads-row"><button type="button" class="hz-go hz-go-main" id="ex-pdf">PDF report</button><button type="button" class="hz-btn" id="ex-docx">Word (.docx)</button><button type="button" class="hz-btn" id="ex-txt">Text (.txt)</button><button type="button" class="hz-btn" id="ex-csv">Keywords (.csv)</button><button type="button" class="hz-btn" id="ex-json">Data (.json)</button></div>
-        <p class="ads-note" id="ex-note"></p>
+        <div class="stu-row"><button type="button" class="hz-go hz-go-main" id="ex-pdf">PDF report</button><button type="button" class="hz-btn" id="ex-docx">Word (.docx)</button><button type="button" class="hz-btn" id="ex-txt">Text (.txt)</button><button type="button" class="hz-btn" id="ex-csv">Keywords (.csv)</button><button type="button" class="hz-btn" id="ex-json">Data (.json)</button></div>
+        <p class="stu-note" id="ex-note"></p>
       </div></section>
     </div>
   </div>
 
   <!-- ============================== IMPROVE ============================== -->
-  <div class="ads-panel" data-panel="improve" hidden>
-    <div class="hz-card ads-card">
-      <div class="ads-grid">
-        <div class="ads-f ads-w"><label for="im-text">Your existing advertisement</label><textarea id="im-text" rows="7" maxlength="3000" placeholder="Paste the ad text here"></textarea><small class="ads-count" data-for="im-text"></small></div>
-        <div class="ads-f"><label for="im-platform">Rewrite for</label><select id="im-platform"></select></div>
-        <div class="ads-f"><label for="im-facts">Business facts <span>(used to keep the rewrite accurate)</span></label><textarea id="im-facts" rows="2" maxlength="1500" placeholder="Filled from the campaign builder if you used it"></textarea></div>
+  <div class="stu-panel" data-panel="improve" hidden>
+    <div class="hz-card stu-card">
+      <div class="stu-grid">
+        <div class="stu-f stu-w"><label for="im-text">Your existing advertisement</label><textarea id="im-text" rows="7" maxlength="3000" placeholder="Paste the ad text here"></textarea><small class="stu-count" data-for="im-text"></small></div>
+        <div class="stu-f"><label for="im-platform">Rewrite for</label><select id="im-platform"></select></div>
+        <div class="stu-f"><label for="im-facts">Business facts <span>(used to keep the rewrite accurate)</span></label><textarea id="im-facts" rows="2" maxlength="1500" placeholder="Filled from the campaign builder if you used it"></textarea></div>
       </div>
-      <div class="ads-row"><button type="button" class="hz-go hz-go-main" id="im-go">Analyse and improve</button></div>
+      <div class="stu-row"><button type="button" class="hz-go hz-go-main" id="im-go">Analyse and improve</button></div>
       <p class="yt-errors" id="im-err" role="alert"></p>
     </div>
     <div id="im-out" hidden>
-      <div class="hz-card ads-sec"><div class="hz-card-head"><h2>Analysis</h2><span class="ads-tag rule">Rule-based</span></div><div class="ads-body" id="im-analysis"></div></div>
-      <div class="ads-two"><div class="hz-card ads-sec"><div class="hz-card-head"><h2>Original</h2></div><div class="ads-body ads-pre" id="im-orig"></div></div><div class="hz-card ads-sec"><div class="hz-card-head"><h2>Improved</h2><span class="ads-tag ai">AI-written</span><button type="button" class="hz-btn" id="im-copy">Copy</button></div><div class="ads-body" id="im-new"></div></div></div>
-      <div class="hz-card ads-sec"><div class="hz-card-head"><h2>What changed and why</h2></div><div class="ads-body" id="im-why"></div></div>
+      <div class="hz-card stu-sec"><div class="hz-card-head"><h2>Analysis</h2><span class="stu-tag rule">Rule-based</span></div><div class="stu-body" id="im-analysis"></div></div>
+      <div class="stu-two"><div class="hz-card stu-sec"><div class="hz-card-head"><h2>Original</h2></div><div class="stu-body stu-pre" id="im-orig"></div></div><div class="hz-card stu-sec"><div class="hz-card-head"><h2>Improved</h2><span class="stu-tag ai">AI-written</span><button type="button" class="hz-btn" id="im-copy">Copy</button></div><div class="stu-body" id="im-new"></div></div></div>
+      <div class="hz-card stu-sec"><div class="hz-card-head"><h2>What changed and why</h2></div><div class="stu-body" id="im-why"></div></div>
     </div>
   </div>
 
   <!-- ============================== KEYWORD RESEARCH ============================== -->
-  <div class="ads-panel" data-panel="research" hidden>
-    <div class="hz-card ads-card"><div class="ads-grid">
-      <div class="ads-f"><label for="kr-product">Product or service <em>required</em></label><input id="kr-product" maxlength="120"></div>
-      <div class="ads-f"><label for="kr-keyword">Main keyword <em>required</em></label><input id="kr-keyword" maxlength="80"></div>
-      <div class="ads-f"><label for="kr-country">Target country</label><input id="kr-country" maxlength="80" list="country-list"></div>
-      <div class="ads-f"><label for="kr-language">Target language</label><select id="kr-language"></select></div>
-      <div class="ads-f"><label for="kr-industry">Industry</label><input id="kr-industry" maxlength="80" placeholder="e.g. bakery, SaaS, real estate"></div>
-    </div><div class="ads-row"><button type="button" class="hz-go hz-go-main" id="kr-go">Research keywords</button><button type="button" class="hz-btn" id="kr-csv" disabled>Download CSV</button></div><p class="yt-errors" id="kr-err" role="alert"></p>
-    <p class="ads-note">Results are AI-generated keyword ideas. No live search-volume, CPC or competition source is connected, and none of these figures are estimated.</p></div>
+  <div class="stu-panel" data-panel="research" hidden>
+    <div class="hz-card stu-card"><div class="stu-grid">
+      <div class="stu-f"><label for="kr-product">Product or service <em>required</em></label><input id="kr-product" maxlength="120"></div>
+      <div class="stu-f"><label for="kr-keyword">Main keyword <em>required</em></label><input id="kr-keyword" maxlength="80"></div>
+      <div class="stu-f"><label for="kr-country">Target country</label><input id="kr-country" maxlength="80" list="country-list"></div>
+      <div class="stu-f"><label for="kr-language">Target language</label><select id="kr-language"></select></div>
+      <div class="stu-f"><label for="kr-industry">Industry</label><input id="kr-industry" maxlength="80" placeholder="e.g. bakery, SaaS, real estate"></div>
+    </div><div class="stu-row"><button type="button" class="hz-go hz-go-main" id="kr-go">Research keywords</button><button type="button" class="hz-btn" id="kr-csv" disabled>Download CSV</button></div><p class="yt-errors" id="kr-err" role="alert"></p>
+    <p class="stu-note">Results are AI-generated keyword ideas. No live search-volume, CPC or competition source is connected, and none of these figures are estimated.</p></div>
     <div id="kr-out" hidden></div>
   </div>
 
   <!-- ============================== PLANNER ============================== -->
-  <div class="ads-panel" data-panel="planner" hidden>
-    <div class="hz-card ads-card">
-      <p class="ads-help">Uses the business details, platforms, keywords and hashtags from the campaign builder. Days are written a week at a time; each day gets a different message, and repeats are flagged.</p>
-      <div class="ads-row"><label for="pl-days" class="ads-inline-label">Length</label><select id="pl-days"><option value="7">7 days</option><option value="14">14 days</option><option value="30">30 days</option><option value="60">60 days</option><option value="90">90 days</option></select>
+  <div class="stu-panel" data-panel="planner" hidden>
+    <div class="hz-card stu-card">
+      <p class="stu-help">Uses the business details, platforms, keywords and hashtags from the campaign builder. Days are written a week at a time; each day gets a different message, and repeats are flagged.</p>
+      <div class="stu-row"><label for="pl-days" class="stu-inline-label">Length</label><select id="pl-days"><option value="7">7 days</option><option value="14">14 days</option><option value="30">30 days</option><option value="60">60 days</option><option value="90">90 days</option></select>
       <button type="button" class="hz-go hz-go-main" id="pl-go">Write calendar</button><button type="button" class="hz-btn" id="pl-csv" disabled>Download CSV</button></div>
       <p class="yt-errors" id="pl-err" role="alert"></p>
     </div>
-    <div class="hz-card ads-sec" id="pl-out" hidden><div class="hz-card-head"><h2>Campaign calendar</h2><span class="ads-tag ai">AI-written</span></div><div class="ads-body" id="pl-body"></div></div>
+    <div class="hz-card stu-sec" id="pl-out" hidden><div class="hz-card-head"><h2>Campaign calendar</h2><span class="stu-tag ai">AI-written</span></div><div class="stu-body" id="pl-body"></div></div>
   </div>
 
   <!-- ============================== ASSISTANT ============================== -->
-  <div class="ads-panel" data-panel="assistant" hidden>
-    <div class="hz-card ads-card ads-chat">
-      <div class="ads-chatlog" id="as-log" aria-live="polite"><p class="ads-note">Ask anything about advertising your business. The assistant uses the details you entered in the campaign builder. It has no access to market research or platform data.</p></div>
-      <div class="ads-chips" id="as-sugg"></div>
-      <form class="ads-inline" id="as-form"><label for="as-q" class="sr-only">Your question</label><input id="as-q" maxlength="800" placeholder="e.g. Which platform should I start with?" autocomplete="off"><button class="hz-go hz-go-main" type="submit" id="as-send">Ask</button></form>
+  <div class="stu-panel" data-panel="assistant" hidden>
+    <div class="hz-card stu-card stu-chat">
+      <div class="stu-chatlog" id="as-log" aria-live="polite"><p class="stu-note">Ask anything about advertising your business. The assistant uses the details you entered in the campaign builder. It has no access to market research or platform data.</p></div>
+      <div class="stu-chips" id="as-sugg"></div>
+      <form class="stu-inline" id="as-form"><label for="as-q" class="sr-only">Your question</label><input id="as-q" maxlength="800" placeholder="e.g. Which platform should I start with?" autocomplete="off"><button class="hz-go hz-go-main" type="submit" id="as-send">Ask</button></form>
     </div>
   </div>
 
   <!-- ============================== RESULTS ============================== -->
-  <div class="ads-panel" data-panel="results" hidden>
-    <div class="hz-card ads-card">
-      <p class="ads-help">Enter results from your ad manager. Calculations use only your numbers.</p>
-      <div class="ads-res" id="rs-list"></div>
-      <div class="ads-row"><button type="button" class="hz-btn" id="rs-add">Add another campaign to compare</button><button type="button" class="hz-go hz-go-main" id="rs-go">Calculate</button></div>
+  <div class="stu-panel" data-panel="results" hidden>
+    <div class="hz-card stu-card">
+      <p class="stu-help">Enter results from your ad manager. Calculations use only your numbers.</p>
+      <div class="stu-res" id="rs-list"></div>
+      <div class="stu-row"><button type="button" class="hz-btn" id="rs-add">Add another campaign to compare</button><button type="button" class="hz-go hz-go-main" id="rs-go">Calculate</button></div>
     </div>
-    <div class="hz-card ads-sec" id="rs-out" hidden><div class="hz-card-head"><h2>Results</h2><span class="ads-tag rule">Your actual data</span></div><div class="ads-body" id="rs-body"></div></div>
+    <div class="hz-card stu-sec" id="rs-out" hidden><div class="hz-card-head"><h2>Results</h2><span class="stu-tag rule">Your actual data</span></div><div class="stu-body" id="rs-body"></div></div>
   </div>
 </div></section>
 
@@ -363,7 +363,7 @@
 <script src="assets/js/adstudio/validator.js?v=2" defer></script>
 <script src="assets/js/adstudio/core.js?v=4" defer></script>
 <script src="assets/js/adstudio/engine.js?v=5" defer></script>
-<script src="assets/js/adstudio/app.js?v=7" defer></script>
+<script src="assets/js/adstudio/app.js?v=8" defer></script>
 <script src="assets/js/auth-nav.js?v=3"></script>
 <script src="/assets/js/status-dot.js?v=1" defer></script>
 <script src="/assets/js/platform.js?v=4" defer></script>

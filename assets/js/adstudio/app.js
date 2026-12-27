@@ -16,16 +16,16 @@
   var S = { input: null, strategy: null, ads: {}, keywords: null, negatives: null, hashtags: null, audience: null, validation: {}, favourites: {}, creatives: [], calendar: null, page: null, removed: [], createdAt: null, model: null };
 
   // ------------------------------------------------------------------ engine status
-  function engState(kind, title, text) { $('eng-dot').className = 'ads-dot ' + kind; $('eng-title').textContent = title; $('eng-text').textContent = text; }
+  function engState(kind, title, text) { $('eng-dot').className = 'stu-dot ' + kind; $('eng-title').textContent = title; $('eng-text').textContent = text; }
   function needModel() {
     if (Eng.ready()) return true;
     engState('warn', 'Load the AI model first', DEV && DEV.ok ? 'Click "Load AI model" above. It downloads once (' + DEV.model.mb + ' MB) and is then cached.' : (DEV && DEV.reason) || 'This device cannot run the AI model.');
-    $('ads-engine').scrollIntoView({ behavior: 'smooth', block: 'center' }); $('ads-engine').classList.add('ads-flash'); setTimeout(function () { $('ads-engine').classList.remove('ads-flash'); }, 1600);
+    $('stu-engine').scrollIntoView({ behavior: 'smooth', block: 'center' }); $('stu-engine').classList.add('stu-flash'); setTimeout(function () { $('stu-engine').classList.remove('stu-flash'); }, 1600);
     return false;
   }
   async function init() {
     try { var c = await E.api('config'); if (c && c.settings) { CFG = c; } if (c && c.rules && c.rules.platforms) { RULES = mergeRules(RULES, c.rules); } } catch (e) { /* built-in defaults */ }
-    if (!CFG.enabled) { $('ads-off').hidden = false; $('ads-off').textContent = 'AI Ad Studio is temporarily switched off by the administrator. Performance analysis still works.'; document.querySelectorAll('[data-tab]').forEach(function (b) { if (b.dataset.tab !== 'results') b.disabled = true; }); showTab('results'); fillSelects(); $('ads-engine').hidden = true; return; }
+    if (!CFG.enabled) { $('stu-off').hidden = false; $('stu-off').textContent = 'AI Ad Studio is temporarily switched off by the administrator. Performance analysis still works.'; document.querySelectorAll('[data-tab]').forEach(function (b) { if (b.dataset.tab !== 'results') b.disabled = true; }); showTab('results'); fillSelects(); $('stu-engine').hidden = true; return; }
     fillSelects();
     DEV = await E.checkDevice(CFG.settings.models);
     if (root.__ST_TEST_PROVIDER && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) DEV = Object.assign(DEV, { ok: true, reason: null, model: { id: 'test', label: 'Test responder', mb: 1 }, device: 'test' });
@@ -57,23 +57,23 @@
 
   async function ask(feature, messages, opts) {
     opts = opts || {};
-    var t0 = performance.now(), live = $('ads-live'), n = 0;
+    var t0 = performance.now(), live = $('stu-live'), n = 0;
     try {
       var r = await Eng.run(messages, { maxTokens: opts.maxTokens || 450, temperature: opts.temperature || 0, onToken: function (t) { n++; if (opts.live !== false && live) live.textContent = (live.textContent + t).slice(-160); if (opts.onToken) opts.onToken(t); } });
       E.track(feature, true, performance.now() - t0);
       return r.text;
     } catch (e) { E.track(feature, false, performance.now() - t0, e.message); throw e; }
   }
-  function running(on, text) { $('ads-run').hidden = !on; if (text) $('ads-run-text').textContent = text; if (on) $('ads-live').textContent = ''; }
+  function running(on, text) { $('stu-run').hidden = !on; if (text) $('stu-run-text').textContent = text; if (on) $('stu-live').textContent = ''; }
 
   // ------------------------------------------------------------------ selects, tabs, wizard
   function fillSelects() {
     C.TONES.forEach(function (t) { $('f-tone').appendChild(new Option(t, t)); });
     CFG.settings.languages.forEach(function (l) { $('f-language').appendChild(new Option(l, l)); $('kr-language').appendChild(new Option(l, l)); });
     var oc = $('f-objectives');
-    Object.keys(C.OBJECTIVES).forEach(function (k, i) { var l = el('label', 'ads-choice'); var r = el('input'); r.type = 'radio'; r.name = 'objective'; r.value = k; if (i === 0) r.checked = true; l.appendChild(r); l.appendChild(el('span', null, C.OBJECTIVES[k])); oc.appendChild(l); });
+    Object.keys(C.OBJECTIVES).forEach(function (k, i) { var l = el('label', 'stu-choice'); var r = el('input'); r.type = 'radio'; r.name = 'objective'; r.value = k; if (i === 0) r.checked = true; l.appendChild(r); l.appendChild(el('span', null, C.OBJECTIVES[k])); oc.appendChild(l); });
     var pc = $('f-platforms');
-    CFG.settings.platforms.forEach(function (k) { if (!RULES.platforms[k]) return; var l = el('label', 'ads-choice'); var r = el('input'); r.type = 'checkbox'; r.name = 'platforms'; r.value = k; if (['facebook', 'instagram'].indexOf(k) >= 0) r.checked = true; l.appendChild(r); l.appendChild(el('span', null, RULES.platforms[k].name)); pc.appendChild(l);
+    CFG.settings.platforms.forEach(function (k) { if (!RULES.platforms[k]) return; var l = el('label', 'stu-choice'); var r = el('input'); r.type = 'checkbox'; r.name = 'platforms'; r.value = k; if (['facebook', 'instagram'].indexOf(k) >= 0) r.checked = true; l.appendChild(r); l.appendChild(el('span', null, RULES.platforms[k].name)); pc.appendChild(l);
       $('im-platform').appendChild(new Option(RULES.platforms[k].name, k)); });
   }
   function showTab(t) {
@@ -95,31 +95,31 @@
   var STEP_FIELDS = { 1: ['business', 'product', 'description', 'website'], 2: ['objective'], 3: ['platforms'], 4: [] };
   function showStep(n) {
     step = n;
-    document.querySelectorAll('.ads-step').forEach(function (f) { f.hidden = +f.dataset.step !== n; });
-    document.querySelectorAll('#ads-steps li').forEach(function (li) { var s = +li.dataset.step; li.classList.toggle('on', s === n); li.classList.toggle('done', s < n || (s >= 6 && S.strategy && s <= 9)); });
+    document.querySelectorAll('.stu-step').forEach(function (f) { f.hidden = +f.dataset.step !== n; });
+    document.querySelectorAll('#stu-steps li').forEach(function (li) { var s = +li.dataset.step; li.classList.toggle('on', s === n); li.classList.toggle('done', s < n || (s >= 6 && S.strategy && s <= 9)); });
     $('step-back').disabled = n === 1; $('step-next').hidden = n >= 5; $('step-hint').textContent = n === 4 ? 'Everything here is optional.' : n === 1 ? 'Website, price and promotion are optional.' : '';
-    $('ads-errors').textContent = '';
+    $('stu-errors').textContent = '';
     if (n === 5) summary();
   }
   function validStep(n) {
     var r = C.readInput(gather(), CFG.settings.limits), errs = r.errors.filter(function (e) { return (STEP_FIELDS[n] || []).indexOf(e.field) >= 0; });
     if (r.data.platforms.length > CFG.settings.limits.max_platforms && n === 3) errs.push({ field: 'platforms', msg: 'Choose at most ' + CFG.settings.limits.max_platforms + ' platforms.' });
-    document.querySelectorAll('#ads-form [aria-invalid]').forEach(function (x) { x.removeAttribute('aria-invalid'); });
+    document.querySelectorAll('#stu-form [aria-invalid]').forEach(function (x) { x.removeAttribute('aria-invalid'); });
     errs.forEach(function (e) { var f = $('f-' + e.field); if (f) f.setAttribute('aria-invalid', 'true'); });
-    $('ads-errors').textContent = errs.map(function (e) { return e.msg; }).join('\n') + (r.warnings.length && n === 1 ? (errs.length ? '\n' : '') + r.warnings.map(function (w) { return w.msg; }).join('\n') : '');
+    $('stu-errors').textContent = errs.map(function (e) { return e.msg; }).join('\n') + (r.warnings.length && n === 1 ? (errs.length ? '\n' : '') + r.warnings.map(function (w) { return w.msg; }).join('\n') : '');
     if (n === 1 && r.warnings.length) errs = errs.concat(r.warnings);
-    if (errs.length) { var first = document.querySelector('#ads-form [aria-invalid]'); if (first) first.focus(); }
+    if (errs.length) { var first = document.querySelector('#stu-form [aria-invalid]'); if (first) first.focus(); }
     return !errs.length;
   }
   $('step-next').addEventListener('click', function () { if (validStep(step)) showStep(step + 1); });
   $('step-back').addEventListener('click', function () { if (step > 1) showStep(step - 1); });
-  document.querySelectorAll('#ads-steps li').forEach(function (li) { li.addEventListener('click', function () { var s = +li.dataset.step; if (s <= 5 && s < step) showStep(s); else if (s >= 6 && S.strategy) $({ 6: 'sec-ads', 7: 'sec-creative', 8: 'sec-validate', 9: 'sec-export' }[s] || 'ads-out').scrollIntoView({ behavior: 'smooth' }); }); });
+  document.querySelectorAll('#stu-steps li').forEach(function (li) { li.addEventListener('click', function () { var s = +li.dataset.step; if (s <= 5 && s < step) showStep(s); else if (s >= 6 && S.strategy) $({ 6: 'sec-copy', 7: 'sec-creative', 8: 'sec-validate', 9: 'sec-export' }[s] || 'stu-out').scrollIntoView({ behavior: 'smooth' }); }); });
   $('plat-all').addEventListener('click', function () { document.querySelectorAll('input[name=platforms]').forEach(function (x) { x.checked = true; }); });
   $('plat-none').addEventListener('click', function () { document.querySelectorAll('input[name=platforms]').forEach(function (x) { x.checked = false; }); });
-  function counts() { document.querySelectorAll('.ads-count').forEach(function (c) { var f = $(c.dataset.for); var max = c.dataset.for === 'f-description' ? CFG.settings.limits.max_description : f.maxLength; c.textContent = f.value.length + ' / ' + max; c.classList.toggle('over', f.value.length > max); }); }
+  function counts() { document.querySelectorAll('.stu-count').forEach(function (c) { var f = $(c.dataset.for); var max = c.dataset.for === 'f-description' ? CFG.settings.limits.max_description : f.maxLength; c.textContent = f.value.length + ' / ' + max; c.classList.toggle('over', f.value.length > max); }); }
   document.addEventListener('input', counts); counts();
   function summary() {
-    var b = C.readInput(gather(), CFG.settings.limits).data, s = clear($('ads-summary'));
+    var b = C.readInput(gather(), CFG.settings.limits).data, s = clear($('stu-summary'));
     [['Business', b.business], ['Product', b.product], ['Objective', C.OBJECTIVES[b.objective]], ['Platforms', b.platforms.map(function (p) { return RULES.platforms[p].name; }).join(', ')], ['Market', [b.market, b.country].filter(Boolean).join(', ') || 'Not set'], ['Language', b.language]].forEach(function (r) { var d = el('div'); d.appendChild(el('b', null, r[0])); d.appendChild(el('span', null, r[1] || '')); s.appendChild(d); });
   }
 
@@ -127,31 +127,31 @@
   $('f-analyze').addEventListener('click', async function () {
     var url = $('f-website').value.trim(), box = $('site-box'), b = this;
     box.hidden = false; clear(box);
-    if (!url) { box.appendChild(el('p', 'ads-err', 'Enter your website address first.')); return; }
-    var bad = V.urlProblems(url); if (bad.length || !/\.[a-z]{2,}/i.test(url)) { box.appendChild(el('p', 'ads-err', 'That does not look like a valid website address (for example: https://yourshop.com).')); return; }
+    if (!url) { box.appendChild(el('p', 'stu-err', 'Enter your website address first.')); return; }
+    var bad = V.urlProblems(url); if (bad.length || !/\.[a-z]{2,}/i.test(url)) { box.appendChild(el('p', 'stu-err', 'That does not look like a valid website address (for example: https://yourshop.com).')); return; }
     b.disabled = true; box.appendChild(el('p', null, 'Reading ' + url + '…'));
     try {
       var p = await E.api('analyze', { url: url }); S.page = p; clear(box);
       box.appendChild(el('h3', null, 'What we found on ' + new URL(p.url).hostname));
-      var dl = el('dl', 'ads-dl');
+      var dl = el('dl', 'stu-dl');
       [['Title', p.title], ['Meta description', p.description || 'None found'], ['Main headings', p.headings.slice(0, 6).join(' · ') || 'None found'], ['Calls to action on the page', p.ctas.join(', ') || 'None found'], ['Prices shown', p.prices.join(', ') || 'None found'], ['Page language', p.language || 'Not declared']].forEach(function (r) { dl.appendChild(el('dt', null, r[0])); dl.appendChild(el('dd', null, r[1])); });
       box.appendChild(dl);
-      if (p.paragraphs.length) { var det = el('details'); det.appendChild(el('summary', null, 'Page text we read (' + p.words + ' words)')); det.appendChild(el('p', 'ads-small', p.paragraphs.slice(0, 6).join(' '))); box.appendChild(det); }
-      var lab = el('label', 'ads-check'), cb = el('input'); cb.type = 'checkbox'; cb.checked = true; cb.addEventListener('change', function () { S.page.useFacts = cb.checked; }); S.page.useFacts = true;
+      if (p.paragraphs.length) { var det = el('details'); det.appendChild(el('summary', null, 'Page text we read (' + p.words + ' words)')); det.appendChild(el('p', 'stu-small', p.paragraphs.slice(0, 6).join(' '))); box.appendChild(det); }
+      var lab = el('label', 'stu-check'), cb = el('input'); cb.type = 'checkbox'; cb.checked = true; cb.addEventListener('change', function () { S.page.useFacts = cb.checked; }); S.page.useFacts = true;
       lab.appendChild(cb); lab.appendChild(document.createTextNode(' Give the page title, description and headings to the AI as extra facts')); box.appendChild(lab);
       if (!$('f-description').value.trim() && (p.description || p.paragraphs[0])) { var use = el('button', 'hz-btn', 'Use the page description as my description'); use.type = 'button'; use.addEventListener('click', function () { $('f-description').value = [p.description, p.paragraphs[0]].filter(Boolean).join(' ').slice(0, 1500); counts(); }); box.appendChild(use); }
-      box.appendChild(el('p', 'ads-note', 'Retrieved ' + new Date(p.retrieved_at).toLocaleString() + '. Nothing was stored.'));
-    } catch (e) { clear(box); box.appendChild(el('p', 'ads-err', e.message + ' You can paste your business description instead.')); }
+      box.appendChild(el('p', 'stu-note', 'Retrieved ' + new Date(p.retrieved_at).toLocaleString() + '. Nothing was stored.'));
+    } catch (e) { clear(box); box.appendChild(el('p', 'stu-err', e.message + ' You can paste your business description instead.')); }
     b.disabled = false;
   });
 
   // ------------------------------------------------------------------ generation
-  $('ads-generate').addEventListener('click', async function () {
+  $('stu-generate').addEventListener('click', async function () {
     for (var s = 1; s <= 4; s++) if (!validStep(s)) { showStep(s); return; }
     if (!needModel()) return;
     var r = C.readInput(gather(), CFG.settings.limits);
     S = Object.assign(S, { input: r.data, strategy: null, ads: {}, keywords: null, negatives: null, hashtags: null, audience: null, validation: {}, favourites: {}, calendar: null, removed: [], createdAt: Date.now(), model: Eng.provider.label });
-    $('ads-out').hidden = false; ['out-strategy', 'out-ads', 'out-keywords', 'out-hashtags', 'out-audience', 'out-validate'].forEach(function (id) { clear($(id)).appendChild(el('p', 'ads-wait', 'Waiting…')); });
+    $('stu-out').hidden = false; ['out-strategy', 'out-copy', 'out-keywords', 'out-hashtags', 'out-audience', 'out-validate'].forEach(function (id) { clear($(id)).appendChild(el('p', 'stu-wait', 'Waiting…')); });
     buildPlatformTabs();
     var btn = this; btn.disabled = true;
     try {
@@ -159,11 +159,11 @@
       for (var i = 0; i < S.input.platforms.length; i++) await genPlatform(S.input.platforms[i], 'main');
       await genKeywords(); await genHashtags(); await genAudience();
       runValidation();
-      document.querySelectorAll('#ads-steps li').forEach(function (li) { if (+li.dataset.step >= 6) li.classList.add('done'); });
-    } catch (e) { $('ads-errors').textContent = 'Generation stopped: ' + e.message; }
+      document.querySelectorAll('#stu-steps li').forEach(function (li) { if (+li.dataset.step >= 6) li.classList.add('done'); });
+    } catch (e) { $('stu-errors').textContent = 'Generation stopped: ' + e.message; }
     running(false); btn.disabled = false;
   });
-  function fail(id, e, retry) { var n = clear($(id)); n.appendChild(el('p', 'ads-err', 'This part could not be generated: ' + e.message)); if (retry) { var b = el('button', 'hz-btn', 'Try again'); b.type = 'button'; b.addEventListener('click', retry); n.appendChild(b); } }
+  function fail(id, e, retry) { var n = clear($(id)); n.appendChild(el('p', 'stu-err', 'This part could not be generated: ' + e.message)); if (retry) { var b = el('button', 'hz-btn', 'Try again'); b.type = 'button'; b.addEventListener('click', retry); n.appendChild(b); } }
   async function genStrategy() {
     running(true, 'Planning the campaign strategy…');
     try { var st = C.readStrategy(await ask('strategy', C.strategyPrompt(S.input), { maxTokens: 520 }), S.input); if (!st.angle && !st.usp && !st.structure) throw new Error('the model\u2019s answer did not follow the format. Try again.'); S.strategy = st; S.budget = C.budgetSplit(S.input); renderStrategy(); }
@@ -186,7 +186,7 @@
   function tagsFor(pid) { var P = RULES.platforms[pid]; if (!S.hashtags || !P.hashtags.max) return []; return S.hashtags.relevant.concat(S.hashtags.brand).filter(function (v, i, a) { return a.indexOf(v) === i; }).slice(0, Math.min(P.hashtags.rec || 1, P.hashtags.max)); }
   async function genKeywords() {
     running(true, 'Finding keyword ideas…');
-    try { S.keywords = C.readKeywords(await ask('keywords', C.keywordPrompt(S.input), { maxTokens: 520 }), S.input); S.negatives = C.negatives(S.input, S.keywords); renderKeywords(); if (!S.keywords.some(function (k) { return k.source === 'ai'; })) $('out-keywords').insertBefore(el('p', 'ads-err', 'The model returned no usable keyword ideas, so only keywords built from your own details are shown. Try Regenerate.'), $('out-keywords').firstChild); }
+    try { S.keywords = C.readKeywords(await ask('keywords', C.keywordPrompt(S.input), { maxTokens: 520 }), S.input); S.negatives = C.negatives(S.input, S.keywords); renderKeywords(); if (!S.keywords.some(function (k) { return k.source === 'ai'; })) $('out-keywords').insertBefore(el('p', 'stu-err', 'The model returned no usable keyword ideas, so only keywords built from your own details are shown. Try Regenerate.'), $('out-keywords').firstChild); }
     catch (e) { fail('out-keywords', e, genKeywords); }
   }
   async function genHashtags() {
@@ -208,24 +208,24 @@
   });
 
   // ------------------------------------------------------------------ rendering
-  function kv(parent, label, value) { if (!value || (Array.isArray(value) && !value.length)) return; var d = el('div', 'ads-kv'); d.appendChild(el('b', null, label)); if (Array.isArray(value)) { var u = el('ul'); value.forEach(function (v) { u.appendChild(el('li', null, v)); }); d.appendChild(u); } else d.appendChild(el('p', null, value)); parent.appendChild(d); }
+  function kv(parent, label, value) { if (!value || (Array.isArray(value) && !value.length)) return; var d = el('div', 'stu-kv'); d.appendChild(el('b', null, label)); if (Array.isArray(value)) { var u = el('ul'); value.forEach(function (v) { u.appendChild(el('li', null, v)); }); d.appendChild(u); } else d.appendChild(el('p', null, value)); parent.appendChild(d); }
   function removedNote(parent, list) {
     if (!list || !list.length) return;
-    var det = el('details', 'ads-removed'); det.appendChild(el('summary', null, 'Fact guard removed ' + list.length + ' sentence' + (list.length > 1 ? 's' : '') + ' that went beyond your details'));
+    var det = el('details', 'stu-removed'); det.appendChild(el('summary', null, 'Fact guard removed ' + list.length + ' sentence' + (list.length > 1 ? 's' : '') + ' that went beyond your details'));
     var u = el('ul'); list.forEach(function (r) { var li = el('li'); li.appendChild(el('q', null, r.text)); li.appendChild(document.createTextNode(' \u2013 ' + r.reason)); u.appendChild(li); }); det.appendChild(u); parent.appendChild(det);
   }
   function renderStrategy() {
     var s = S.strategy, n = clear($('out-strategy'));
     kv(n, 'Campaign objective', C.OBJECTIVES[S.input.objective]); kv(n, 'Recommended advertising angle', s.angle); kv(n, 'Main selling proposition', s.usp); kv(n, 'Customer pain points', s.pains); kv(n, 'Customer benefits', s.benefits);
     kv(n, 'Suggested campaign structure', s.structure); kv(n, 'Recommended creative approach', s.creative); kv(n, 'Campaign duration', s.duration); kv(n, 'Testing strategy', s.testing); kv(n, 'How to measure performance', s.measure);
-    var b = S.budget, d = el('div', 'ads-kv'); d.appendChild(el('b', null, 'Suggested budget allocation')); var t = el('table', 'ads-table'); var hr = el('tr'); ['Platform', 'Share'].concat(b.rows[0] && b.rows[0].amount != null ? ['Amount'] : []).forEach(function (h) { hr.appendChild(el('th', null, h)); }); t.appendChild(hr);
+    var b = S.budget, d = el('div', 'stu-kv'); d.appendChild(el('b', null, 'Suggested budget allocation')); var t = el('table', 'stu-table'); var hr = el('tr'); ['Platform', 'Share'].concat(b.rows[0] && b.rows[0].amount != null ? ['Amount'] : []).forEach(function (h) { hr.appendChild(el('th', null, h)); }); t.appendChild(hr);
     b.rows.forEach(function (r) { var tr = el('tr'); tr.appendChild(el('td', null, RULES.platforms[r.platform].name)); tr.appendChild(el('td', null, r.percent + '%')); if (r.amount != null) tr.appendChild(el('td', null, (b.currency ? b.currency + ' ' : '') + r.amount.toLocaleString())); t.appendChild(tr); });
-    d.appendChild(t); d.appendChild(el('p', 'ads-note', b.note + ' ' + b.testing)); n.appendChild(d);
+    d.appendChild(t); d.appendChild(el('p', 'stu-note', b.note + ' ' + b.testing)); n.appendChild(d);
     removedNote(n, s.removed);
   }
   var curP = null;
   function buildPlatformTabs() {
-    var t = clear($('ads-ptabs'));
+    var t = clear($('stu-ptabs'));
     S.input.platforms.forEach(function (pid, i) { var b = el('button', null, RULES.platforms[pid].name); b.type = 'button'; b.setAttribute('role', 'tab'); b.dataset.p = pid; b.setAttribute('aria-selected', i === 0 ? 'true' : 'false'); b.addEventListener('click', function () { curP = pid; t.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-selected', x === b ? 'true' : 'false'); }); renderAds(pid); }); t.appendChild(b); });
     curP = S.input.platforms[0];
   }
@@ -233,18 +233,18 @@
   function renderAds(pid) {
     if (pid !== curP) return;
     var err = ERR[pid];
-    var n = clear($('out-ads')), P = RULES.platforms[pid], set = S.ads[pid] || {};
-    var head = el('div', 'ads-phead'); head.appendChild(el('p', 'ads-note', P.style));
+    var n = clear($('out-copy')), P = RULES.platforms[pid], set = S.ads[pid] || {};
+    var head = el('div', 'stu-phead'); head.appendChild(el('p', 'stu-note', P.style));
     var vb = el('button', 'hz-btn', 'Write versions A\u2013E'); vb.type = 'button'; vb.addEventListener('click', async function () { if (!needModel()) return; vb.disabled = true; for (var k of ['A', 'B', 'C', 'D', 'E']) { try { await genPlatform(pid, k); } catch (e) {} } running(false); runValidation(); vb.disabled = false; });
     var rb = el('button', 'hz-btn', 'Regenerate main ad'); rb.type = 'button'; rb.addEventListener('click', async function () { if (!needModel()) return; rb.disabled = true; try { await genPlatform(pid, 'main'); } catch (e) {} running(false); runValidation(); rb.disabled = false; });
     head.appendChild(rb); head.appendChild(vb); n.appendChild(head);
-    if (err) n.appendChild(el('p', 'ads-err', 'Could not write this ad: ' + err.message));
+    if (err) n.appendChild(el('p', 'stu-err', 'Could not write this ad: ' + err.message));
     var keys = Object.keys(set).filter(function (k) { return set[k]; });
-    if (!keys.length) { if (!err) n.appendChild(el('p', 'ads-wait', 'Waiting…')); return; }
+    if (!keys.length) { if (!err) n.appendChild(el('p', 'stu-wait', 'Waiting…')); return; }
     keys.forEach(function (vk) {
-      var ad = set[vk], card = el('article', 'ads-ad' + (S.favourites[pid] === vk ? ' fav' : ''));
-      var top = el('div', 'ads-ad-top'); top.appendChild(el('h3', null, vk === 'main' ? 'Main version' : 'Version ' + vk + ': ' + C.VARIANTS[vk].name));
-      var fl = el('label', 'ads-check'), fr = el('input'); fr.type = 'radio'; fr.name = 'fav-' + pid; fr.checked = S.favourites[pid] === vk; fr.addEventListener('change', function () { S.favourites[pid] = vk; renderAds(pid); }); fl.appendChild(fr); fl.appendChild(document.createTextNode(' Favourite')); top.appendChild(fl);
+      var ad = set[vk], card = el('article', 'stu-ad' + (S.favourites[pid] === vk ? ' fav' : ''));
+      var top = el('div', 'stu-ad-top'); top.appendChild(el('h3', null, vk === 'main' ? 'Main version' : 'Version ' + vk + ': ' + C.VARIANTS[vk].name));
+      var fl = el('label', 'stu-check'), fr = el('input'); fr.type = 'radio'; fr.name = 'fav-' + pid; fr.checked = S.favourites[pid] === vk; fr.addEventListener('change', function () { S.favourites[pid] = vk; renderAds(pid); }); fl.appendChild(fr); fl.appendChild(document.createTextNode(' Favourite')); top.appendChild(fl);
       var cp = el('button', 'hz-btn', 'Copy'); cp.type = 'button'; cp.addEventListener('click', function () { copy(adText(ad), cp); }); top.appendChild(cp);
       if (vk !== 'main') { var rg = el('button', 'hz-btn', 'Regenerate'); rg.type = 'button'; rg.addEventListener('click', async function () { if (!needModel()) return; rg.disabled = true; try { await genPlatform(pid, vk); } catch (e) {} running(false); runValidation(); }); top.appendChild(rg); }
       card.appendChild(top);
@@ -258,11 +258,11 @@
     });
   }
   function fieldRow(card, ad, k, spec, isField) {
-    var wrap = el('div', 'ads-field'), lab = el('label'), id = 'ad-' + ad.platform + '-' + ad.variant + '-' + k;
-    lab.htmlFor = id; lab.textContent = (spec && spec.label) || LABELS[k] || k; var cnt = el('span', 'ads-cc'); lab.appendChild(cnt);
+    var wrap = el('div', 'stu-field'), lab = el('label'), id = 'ad-' + ad.platform + '-' + ad.variant + '-' + k;
+    lab.htmlFor = id; lab.textContent = (spec && spec.label) || LABELS[k] || k; var cnt = el('span', 'stu-cc'); lab.appendChild(cnt);
     var ta = el('textarea'); ta.id = id; ta.rows = (k === 'script' || k === 'long' || k === 'post' || (k === 'primary' && (ad.fields.primary || '').length > 140)) ? 4 : 2;
     ta.value = isField ? (ad.fields[k] || '') : (ad.extra[k] || '');
-    function upd() { var nlen = V.len(ta.value); cnt.textContent = spec ? nlen + ' / ' + spec.max + (nlen > spec.rec && nlen <= spec.max ? ' (over recommended ' + spec.rec + ')' : '') : nlen + ' characters'; cnt.className = 'ads-cc' + (spec && nlen > spec.max ? ' bad' : spec && nlen > spec.rec ? ' warn' : ''); }
+    function upd() { var nlen = V.len(ta.value); cnt.textContent = spec ? nlen + ' / ' + spec.max + (nlen > spec.rec && nlen <= spec.max ? ' (over recommended ' + spec.rec + ')' : '') : nlen + ' characters'; cnt.className = 'stu-cc' + (spec && nlen > spec.max ? ' bad' : spec && nlen > spec.rec ? ' warn' : ''); }
     ta.addEventListener('input', function () { if (isField) ad.fields[k] = ta.value; else ad.extra[k] = ta.value; if (k === 'cta') ad.cta = ta.value; upd(); });
     ta.addEventListener('change', function () { setTimeout(runValidation, 0); });
     upd(); wrap.appendChild(lab); wrap.appendChild(ta); card.appendChild(wrap);
@@ -270,30 +270,30 @@
   function adText(ad) { var P = RULES.platforms[ad.platform]; var out = []; Object.keys(P.fields).forEach(function (k) { if (ad.fields[k]) out.push(P.fields[k].label + ': ' + ad.fields[k]); }); if (ad.extra.cta) out.push('Call to action: ' + ad.extra.cta); if (ad.hashtags.length) out.push(ad.hashtags.join(' ')); return out.join('\n'); }
   function renderKeywords() {
     var n = clear($('out-keywords'));
-    var t = el('table', 'ads-table ads-kw'), hr = el('tr'); ['Keyword', 'Search intent', 'Relevance (rule-based)', 'Groups', 'Recommended usage', 'Suggested placement'].forEach(function (h) { hr.appendChild(el('th', null, h)); }); t.appendChild(hr);
-    S.keywords.forEach(function (k) { var tr = el('tr'); tr.appendChild(el('td', null, k.keyword)); tr.appendChild(el('td', null, k.intent)); var rc = el('td'); var bar = el('span', 'ads-bar'); var i = el('i'); i.style.width = k.relevance + '%'; bar.appendChild(i); rc.appendChild(bar); rc.appendChild(document.createTextNode(' ' + k.relevance)); tr.appendChild(rc); tr.appendChild(el('td', null, k.groups.join(', '))); tr.appendChild(el('td', null, k.usage)); tr.appendChild(el('td', null, k.placement)); tr.title = k.source === 'ai' ? 'AI-generated idea' : 'Built from your own details'; t.appendChild(tr); });
-    var sc = el('div', 'ads-scroll'); sc.appendChild(t); n.appendChild(sc);
+    var t = el('table', 'stu-table stu-kw'), hr = el('tr'); ['Keyword', 'Search intent', 'Relevance (rule-based)', 'Groups', 'Recommended usage', 'Suggested placement'].forEach(function (h) { hr.appendChild(el('th', null, h)); }); t.appendChild(hr);
+    S.keywords.forEach(function (k) { var tr = el('tr'); tr.appendChild(el('td', null, k.keyword)); tr.appendChild(el('td', null, k.intent)); var rc = el('td'); var bar = el('span', 'stu-bar'); var i = el('i'); i.style.width = k.relevance + '%'; bar.appendChild(i); rc.appendChild(bar); rc.appendChild(document.createTextNode(' ' + k.relevance)); tr.appendChild(rc); tr.appendChild(el('td', null, k.groups.join(', '))); tr.appendChild(el('td', null, k.usage)); tr.appendChild(el('td', null, k.placement)); tr.title = k.source === 'ai' ? 'AI-generated idea' : 'Built from your own details'; t.appendChild(tr); });
+    var sc = el('div', 'stu-scroll'); sc.appendChild(t); n.appendChild(sc);
     kv(n, 'Negative keyword suggestions (rule-based)', S.negatives.map(function (x) { return x.keyword + ' \u2013 excludes ' + x.why; }));
     kv(n, 'Keyword clusters', C.clusters(S.keywords).slice(0, 6).map(function (c) { return c.theme + ': ' + c.keywords.slice(0, 6).join(', '); }));
   }
   function renderHashtags() {
     var h = S.hashtags, n = clear($('out-hashtags'));
     [['Relevant hashtags', h.relevant], ['Brand hashtags', h.brand], ['Product hashtags', h.product], ['Industry hashtags', h.industry], ['Location hashtags', h.location], ['Campaign hashtags', h.campaign]].forEach(function (r) {
-      if (!r[1].length) return; var d = el('div', 'ads-kv'); d.appendChild(el('b', null, r[0])); var chips = el('div', 'ads-chips'); r[1].forEach(function (x) { chips.appendChild(el('span', null, x)); }); d.appendChild(chips); n.appendChild(d);
+      if (!r[1].length) return; var d = el('div', 'stu-kv'); d.appendChild(el('b', null, r[0])); var chips = el('div', 'stu-chips'); r[1].forEach(function (x) { chips.appendChild(el('span', null, x)); }); d.appendChild(chips); n.appendChild(d);
     });
-    var tr = el('div', 'ads-kv'); tr.appendChild(el('b', null, 'Trending hashtags')); tr.appendChild(el('p', 'ads-note', h.trendingNote + ' Check each platform\u2019s search or trends page before using a hashtag because it is popular.')); n.appendChild(tr);
+    var tr = el('div', 'stu-kv'); tr.appendChild(el('b', null, 'Trending hashtags')); tr.appendChild(el('p', 'stu-note', h.trendingNote + ' Check each platform\u2019s search or trends page before using a hashtag because it is popular.')); n.appendChild(tr);
   }
   function renderAudience() {
     var a = S.audience, n = clear($('out-audience'));
     [['age', 'Age range'], ['markets', 'Geographic markets'], ['interests', 'Customer interests'], ['segments', 'Customer segments'], ['characteristics', 'Buyer characteristics'], ['problems', 'Customer problems'], ['motivations', 'Purchase motivations'], ['exclusions', 'Suggested exclusions']].forEach(function (r) {
-      var x = a[r[0]]; if (!x || !x.items.length) return; var d = el('div', 'ads-kv'); d.appendChild(el('b', null, r[1])); d.appendChild(el('p', null, x.items.join(' \u00b7 '))); if (x.why) d.appendChild(el('p', 'ads-why', 'Why: ' + x.why)); n.appendChild(d);
+      var x = a[r[0]]; if (!x || !x.items.length) return; var d = el('div', 'stu-kv'); d.appendChild(el('b', null, r[1])); d.appendChild(el('p', null, x.items.join(' \u00b7 '))); if (x.why) d.appendChild(el('p', 'stu-why', 'Why: ' + x.why)); n.appendChild(d);
     });
     removedNote(n, a.removed);
   }
 
   // ------------------------------------------------------------------ validation
   function badges(v) {
-    var d = el('div', 'ads-badges');
+    var d = el('div', 'stu-badges');
     function b(ok, yes, no) { var s = el('span', ok ? 'ok' : 'no', ok ? yes : no); d.appendChild(s); }
     b(v.technical.ok, '\u2713 Technically validated', '\u2717 Technical fixes needed'); b(v.policy.ok, '\u2713 Policy risk reviewed: no issues found', '! Policy risk reviewed: issues found'); b(v.status.readyForHumanReview, '\u2713 Ready for human review', 'Not ready for review yet');
     return d;
@@ -308,13 +308,13 @@
       Object.keys(S.ads[pid]).forEach(function (vk) {
         var ad = S.ads[pid][vk]; if (!ad) return;
         var v = V.validate(ad, ctx, RULES); S.validation[pid + ':' + vk] = v;
-        var card = el('div', 'ads-val'); card.appendChild(el('h3', null, RULES.platforms[pid].name + ' \u2013 ' + (vk === 'main' ? 'main version' : 'version ' + vk)));
+        var card = el('div', 'stu-val'); card.appendChild(el('h3', null, RULES.platforms[pid].name + ' \u2013 ' + (vk === 'main' ? 'main version' : 'version ' + vk)));
         card.appendChild(badges(v));
-        var u = el('ul', 'ads-checks'); v.technical.checks.concat(v.policy.checks).forEach(function (c) { u.appendChild(el('li', c.level, c.msg)); }); card.appendChild(u); n.appendChild(card);
+        var u = el('ul', 'stu-checks'); v.technical.checks.concat(v.policy.checks).forEach(function (c) { u.appendChild(el('li', c.level, c.msg)); }); card.appendChild(u); n.appendChild(card);
       });
     });
-    if (S.page) { var issues = C.consistency(Object.keys(S.ads).map(function (p) { return S.ads[p][S.favourites[p]] || S.ads[p].main; }).filter(Boolean), S.page, S.input); var c = el('div', 'ads-val'); c.appendChild(el('h3', null, 'Landing page consistency')); var u2 = el('ul', 'ads-checks'); if (!issues.length) u2.appendChild(el('li', 'pass', 'No differences found between the ads and your landing page.')); issues.forEach(function (i) { u2.appendChild(el('li', 'warn', (i.platform === 'all' ? '' : RULES.platforms[i.platform].name + ': ') + i.msg)); }); c.appendChild(u2); n.appendChild(c); }
-    if (!n.firstChild) n.appendChild(el('p', 'ads-wait', 'Generate ads to validate them.'));
+    if (S.page) { var issues = C.consistency(Object.keys(S.ads).map(function (p) { return S.ads[p][S.favourites[p]] || S.ads[p].main; }).filter(Boolean), S.page, S.input); var c = el('div', 'stu-val'); c.appendChild(el('h3', null, 'Landing page consistency')); var u2 = el('ul', 'stu-checks'); if (!issues.length) u2.appendChild(el('li', 'pass', 'No differences found between the ads and your landing page.')); issues.forEach(function (i) { u2.appendChild(el('li', 'warn', (i.platform === 'all' ? '' : RULES.platforms[i.platform].name + ': ') + i.msg)); }); c.appendChild(u2); n.appendChild(c); }
+    if (!n.firstChild) n.appendChild(el('p', 'stu-wait', 'Generate ads to validate them.'));
     if (curP) renderAds(curP);
   }
   $('val-run').addEventListener('click', runValidation);
@@ -331,7 +331,7 @@
     CR.texts = TEXT_KINDS.map(function (k) { var o = old[k[0]]; return o ? o : { kind: k[0], label: k[1], text: vals[k[0]] || '', on: !!vals[k[0]], x: pos[k[0]][0], y: pos[k[0]][1], size: pos[k[0]][2], color: k[0] === 'discount' ? '#111111' : '#ffffff', bg: k[0] === 'discount' }; });
     var box = clear($('cr-texts'));
     CR.texts.forEach(function (t) {
-      var row = el('div', 'ads-trow'); var cb = el('input'); cb.type = 'checkbox'; cb.checked = t.on; cb.id = 'crt-on-' + t.kind; cb.setAttribute('aria-label', 'Show ' + t.label);
+      var row = el('div', 'stu-trow'); var cb = el('input'); cb.type = 'checkbox'; cb.checked = t.on; cb.id = 'crt-on-' + t.kind; cb.setAttribute('aria-label', 'Show ' + t.label);
       var inp = el('input'); inp.value = t.text; inp.maxLength = 120; inp.placeholder = t.label; inp.id = 'crt-' + t.kind; inp.setAttribute('aria-label', t.label);
       var sz = el('input'); sz.type = 'range'; sz.min = 16; sz.max = 160; sz.value = t.size; sz.setAttribute('aria-label', t.label + ' size');
       var col = el('input'); col.type = 'color'; col.value = t.color; col.setAttribute('aria-label', t.label + ' colour');
@@ -505,16 +505,16 @@
     if (!S.input) b.description = C.sanitize((facts ? facts + ' ' : '') + 'Facts stated in the original ad: ' + text, 3000);
     var an = C.analyzeAd(text, b), pid = $('im-platform').value;
     $('im-out').hidden = false; $('im-orig').textContent = text;
-    var a = clear($('im-analysis')); var st = an.stats; a.appendChild(el('p', 'ads-note', st.characters + ' characters \u00b7 ' + st.words + ' words \u00b7 ' + st.sentences + ' sentences \u00b7 average ' + st.avgSentence + ' words per sentence \u00b7 readability ' + st.readability + '/100 \u00b7 first line ' + st.firstLine + ' characters'));
-    var u = el('ul', 'ads-checks'); an.issues.forEach(function (i) { u.appendChild(el('li', i.level, i.msg)); }); a.appendChild(u);
-    if (!needModel()) { clear($('im-new')).appendChild(el('p', 'ads-wait', 'Load the AI model to get the rewrite.')); return; }
-    var btn = this; btn.disabled = true; clear($('im-new')).appendChild(el('p', 'ads-wait', 'Rewriting for ' + RULES.platforms[pid].name + '…'));
+    var a = clear($('im-analysis')); var st = an.stats; a.appendChild(el('p', 'stu-note', st.characters + ' characters \u00b7 ' + st.words + ' words \u00b7 ' + st.sentences + ' sentences \u00b7 average ' + st.avgSentence + ' words per sentence \u00b7 readability ' + st.readability + '/100 \u00b7 first line ' + st.firstLine + ' characters'));
+    var u = el('ul', 'stu-checks'); an.issues.forEach(function (i) { u.appendChild(el('li', i.level, i.msg)); }); a.appendChild(u);
+    if (!needModel()) { clear($('im-new')).appendChild(el('p', 'stu-wait', 'Load the AI model to get the rewrite.')); return; }
+    var btn = this; btn.disabled = true; clear($('im-new')).appendChild(el('p', 'stu-wait', 'Rewriting for ' + RULES.platforms[pid].name + '…'));
     try {
       var r = C.readImprove(await ask('improve', C.improvePrompt(b, text, pid, RULES, an), { maxTokens: 600, live: false }), b);
       var n = clear($('im-new')); kv(n, 'Opening hook', r.hook); kv(n, 'Headline', r.headline); kv(n, 'Improved advertisement', r.text); kv(n, 'Call to action', r.cta); kv(n, 'Stronger selling proposition', r.usp); kv(n, 'Better keywords', r.keywords.join(', ')); removedNote(n, r.removed);
       $('im-copy').onclick = function () { copy([r.hook, r.text, r.cta].filter(Boolean).join('\n\n'), $('im-copy')); };
-      var why = clear($('im-why')); var ul = el('ul'); (r.changes.length ? r.changes : ['The model did not list its changes. Compare the two versions above.']).forEach(function (c) { ul.appendChild(el('li', null, c)); }); why.appendChild(ul); why.appendChild(el('p', 'ads-note', 'Explanations are written by the AI. No performance results are claimed or predicted.'));
-    } catch (e) { clear($('im-new')).appendChild(el('p', 'ads-err', 'Could not rewrite: ' + e.message)); }
+      var why = clear($('im-why')); var ul = el('ul'); (r.changes.length ? r.changes : ['The model did not list its changes. Compare the two versions above.']).forEach(function (c) { ul.appendChild(el('li', null, c)); }); why.appendChild(ul); why.appendChild(el('p', 'stu-note', 'Explanations are written by the AI. No performance results are claimed or predicted.'));
+    } catch (e) { clear($('im-new')).appendChild(el('p', 'stu-err', 'Could not rewrite: ' + e.message)); }
     btn.disabled = false;
   });
 
@@ -526,22 +526,22 @@
     if (prod.length < 2 || kw.length < 2) { err.textContent = 'Enter the product or service and a main keyword.'; return; }
     if (!needModel()) return;
     var b = C.readInput({ business: S.input ? S.input.business : prod, product: prod, description: (S.input ? S.input.description + ' ' : '') + 'Main keyword: ' + kw + '. Industry: ' + $('kr-industry').value, country: $('kr-country').value, language: $('kr-language').value, objective: 'sales', platforms: ['facebook'] }).data;
-    var btn = this; btn.disabled = true; var out = clear($('kr-out')); out.hidden = false; out.appendChild(el('p', 'ads-wait', 'Researching keyword ideas…'));
+    var btn = this; btn.disabled = true; var out = clear($('kr-out')); out.hidden = false; out.appendChild(el('p', 'stu-wait', 'Researching keyword ideas…'));
     try {
       var kws = C.readKeywords(await ask('keyword_research', C.keywordPrompt(b, { keyword: kw, industry: $('kr-industry').value }), { maxTokens: 560, live: false }), b);
       var G = C.researchGroups(kws); clear(out);
       var names = { commercial: 'High commercial intent', informational: 'Informational intent', transactional: 'Transactional intent', local: 'Local search intent', longtail: 'Long-tail opportunities', discovery: 'Product discovery', competitor: 'Competitor-related themes' };
-      var grid = el('div', 'ads-kgrid');
-      Object.keys(names).forEach(function (k) { var c = el('div', 'hz-card ads-kgroup'); c.appendChild(el('h3', null, names[k] + ' (' + G[k].length + ')')); var u = el('ul'); (G[k].length ? G[k] : [{ keyword: 'None in this group', relevance: '' }]).slice(0, 10).forEach(function (x) { var li = el('li'); li.appendChild(document.createTextNode(x.keyword)); if (x.relevance !== '') li.appendChild(el('span', 'ads-score', x.relevance)); u.appendChild(li); }); c.appendChild(u); grid.appendChild(c); });
+      var grid = el('div', 'stu-kgrid');
+      Object.keys(names).forEach(function (k) { var c = el('div', 'hz-card stu-kgroup'); c.appendChild(el('h3', null, names[k] + ' (' + G[k].length + ')')); var u = el('ul'); (G[k].length ? G[k] : [{ keyword: 'None in this group', relevance: '' }]).slice(0, 10).forEach(function (x) { var li = el('li'); li.appendChild(document.createTextNode(x.keyword)); if (x.relevance !== '') li.appendChild(el('span', 'stu-score', x.relevance)); u.appendChild(li); }); c.appendChild(u); grid.appendChild(c); });
       out.appendChild(grid);
-      var cl = el('div', 'hz-card ads-sec'); var h = el('div', 'hz-card-head'); h.appendChild(el('h2', null, 'Keyword clusters')); cl.appendChild(h); var cb = el('div', 'ads-body'); C.clusters(kws).slice(0, 8).forEach(function (c) { kv(cb, c.theme, c.keywords.join(', ')); }); cl.appendChild(cb); out.appendChild(cl);
-      var negs = C.negatives(b, kws); var ng = el('div', 'hz-card ads-sec'); var nh = el('div', 'hz-card-head'); nh.appendChild(el('h2', null, 'Negative keyword ideas')); ng.appendChild(nh); var nb = el('div', 'ads-body'); nb.appendChild(el('p', null, negs.map(function (n) { return n.keyword; }).join(', '))); ng.appendChild(nb); out.appendChild(ng);
-      var hl = el('div', 'hz-card ads-sec'); var hh = el('div', 'hz-card-head'); hh.appendChild(el('h2', null, 'Ad headlines and descriptions using these keywords')); hh.appendChild(el('span', 'ads-tag ai', 'AI-written')); hl.appendChild(hh); var hb = el('div', 'ads-body'); hb.appendChild(el('p', 'ads-wait', 'Writing…')); hl.appendChild(hb); out.appendChild(hl);
-      var place = el('div', 'hz-card ads-sec'); var ph = el('div', 'hz-card-head'); ph.appendChild(el('h2', null, 'Recommended placement')); place.appendChild(ph); var pb = el('div', 'ads-body'); kws.slice(0, 12).forEach(function (k) { kv(pb, k.keyword, k.placement + ' \u2013 ' + k.usage); }); place.appendChild(pb); out.appendChild(place);
+      var cl = el('div', 'hz-card stu-sec'); var h = el('div', 'hz-card-head'); h.appendChild(el('h2', null, 'Keyword clusters')); cl.appendChild(h); var cb = el('div', 'stu-body'); C.clusters(kws).slice(0, 8).forEach(function (c) { kv(cb, c.theme, c.keywords.join(', ')); }); cl.appendChild(cb); out.appendChild(cl);
+      var negs = C.negatives(b, kws); var ng = el('div', 'hz-card stu-sec'); var nh = el('div', 'hz-card-head'); nh.appendChild(el('h2', null, 'Negative keyword ideas')); ng.appendChild(nh); var nb = el('div', 'stu-body'); nb.appendChild(el('p', null, negs.map(function (n) { return n.keyword; }).join(', '))); ng.appendChild(nb); out.appendChild(ng);
+      var hl = el('div', 'hz-card stu-sec'); var hh = el('div', 'hz-card-head'); hh.appendChild(el('h2', null, 'Ad headlines and descriptions using these keywords')); hh.appendChild(el('span', 'stu-tag ai', 'AI-written')); hl.appendChild(hh); var hb = el('div', 'stu-body'); hb.appendChild(el('p', 'stu-wait', 'Writing…')); hl.appendChild(hb); out.appendChild(hl);
+      var place = el('div', 'hz-card stu-sec'); var ph = el('div', 'hz-card-head'); ph.appendChild(el('h2', null, 'Recommended placement')); place.appendChild(ph); var pb = el('div', 'stu-body'); kws.slice(0, 12).forEach(function (k) { kv(pb, k.keyword, k.placement + ' \u2013 ' + k.usage); }); place.appendChild(pb); out.appendChild(place);
       KR = { kws: kws, negs: negs }; $('kr-csv').disabled = false;
       var hd = C.readHeadlines(await ask('keyword_research', C.headlinePrompt(b, kws), { maxTokens: 360, live: false }), b);
       clear(hb); kv(hb, 'Headlines', hd.headlines.map(function (x) { return x + ' (' + V.len(x) + ' characters)'; })); kv(hb, 'Descriptions', hd.descriptions.map(function (x) { return x + ' (' + V.len(x) + ' characters)'; }));
-    } catch (e) { out.appendChild(el('p', 'ads-err', 'Keyword research failed: ' + e.message)); }
+    } catch (e) { out.appendChild(el('p', 'stu-err', 'Keyword research failed: ' + e.message)); }
     btn.disabled = false;
   });
   $('kr-csv').addEventListener('click', function () { if (KR) download('keyword-research-' + slug($('kr-keyword').value) + '.csv', '\ufeff' + C.keywordsCsv(KR.kws, KR.negs), 'text/csv;charset=utf-8'); });
@@ -552,8 +552,8 @@
     if (!S.input) { err.textContent = 'Fill in and generate a campaign in the Campaign builder first; the calendar uses its details, keywords and hashtags.'; return; }
     if (!needModel()) return;
     var total = Math.min(+$('pl-days').value, CFG.settings.limits.max_calendar_days), btn = this; btn.disabled = true;
-    S.calendar = { days: [], removed: [] }; $('pl-out').hidden = false; var body = clear($('pl-body')); var status = el('p', 'ads-wait'); body.appendChild(status);
-    var table = el('div', 'ads-scroll'); body.appendChild(table);
+    S.calendar = { days: [], removed: [] }; $('pl-out').hidden = false; var body = clear($('pl-body')); var status = el('p', 'stu-wait'); body.appendChild(status);
+    var table = el('div', 'stu-scroll'); body.appendChild(table);
     var used = [], kws = S.keywords || [], tags = S.hashtags || {};
     try {
       for (var start = 1; start <= total; start += 7) {
@@ -575,7 +575,7 @@
     btn.disabled = false;
   });
   function renderCalendar(holder) {
-    var t = el('table', 'ads-table'), hr = el('tr'); ['Day', 'Platform', 'Objective', 'Message', 'Caption', 'Creative direction', 'Keywords', 'Hashtags', 'Call to action'].forEach(function (h) { hr.appendChild(el('th', null, h)); }); t.appendChild(hr);
+    var t = el('table', 'stu-table'), hr = el('tr'); ['Day', 'Platform', 'Objective', 'Message', 'Caption', 'Creative direction', 'Keywords', 'Hashtags', 'Call to action'].forEach(function (h) { hr.appendChild(el('th', null, h)); }); t.appendChild(hr);
     S.calendar.days.forEach(function (d) { var tr = el('tr', d.duplicate ? 'dup' : ''); [d.day + (d.duplicate ? ' (similar)' : ''), RULES.platforms[d.platform].name, d.objective, d.message, d.caption, d.creative, d.keywords.join(', '), d.hashtags.join(' '), d.cta].forEach(function (v) { tr.appendChild(el('td', null, v)); }); t.appendChild(tr); });
     clear(holder).appendChild(t);
   }
@@ -587,14 +587,14 @@
   $('as-form').addEventListener('submit', async function (e) {
     e.preventDefault(); var q = $('as-q').value.trim(); if (!q) return;
     var log = $('as-log'), b = S.input || C.readInput(gather(), CFG.settings.limits).data;
-    var me = el('div', 'ads-msg me'); me.textContent = q; log.appendChild(me);
-    if (!b.business && !b.product) { var w = el('div', 'ads-msg ai'); w.textContent = 'Tip: fill in your business details in the Campaign builder first, so my advice can be specific to you.'; log.appendChild(w); }
+    var me = el('div', 'stu-msg me'); me.textContent = q; log.appendChild(me);
+    if (!b.business && !b.product) { var w = el('div', 'stu-msg ai'); w.textContent = 'Tip: fill in your business details in the Campaign builder first, so my advice can be specific to you.'; log.appendChild(w); }
     if (!needModel()) return;
     $('as-send').disabled = true; $('as-q').value = '';
-    var ans = el('div', 'ads-msg ai'); ans.textContent = '…'; log.appendChild(ans); log.scrollTop = log.scrollHeight;
+    var ans = el('div', 'stu-msg ai'); ans.textContent = '…'; log.appendChild(ans); log.scrollTop = log.scrollHeight;
     try {
       var acc = ''; var t = await ask('assistant', C.assistantPrompt(b, S, HIST, q), { maxTokens: 450, temperature: 0.3, live: false, onToken: function (x) { acc += x; ans.textContent = acc; log.scrollTop = log.scrollHeight; } });
-      var g = C.guard(t, b); ans.textContent = g.text; if (g.removed.length) { var r = el('small', 'ads-note', 'Removed ' + g.removed.length + ' sentence(s) with figures or claims not in your details.'); ans.appendChild(document.createElement('br')); ans.appendChild(r); }
+      var g = C.guard(t, b); ans.textContent = g.text; if (g.removed.length) { var r = el('small', 'stu-note', 'Removed ' + g.removed.length + ' sentence(s) with figures or claims not in your details.'); ans.appendChild(document.createElement('br')); ans.appendChild(r); }
       HIST.push({ role: 'user', content: q }, { role: 'assistant', content: g.text });
     } catch (er) { ans.textContent = 'Sorry, the assistant could not answer: ' + er.message; }
     $('as-send').disabled = false;
@@ -602,31 +602,31 @@
 
   // ------------------------------------------------------------------ performance analysis
   var FIELDS = [['spend', 'Advertising spend'], ['impressions', 'Impressions'], ['reach', 'Reach'], ['clicks', 'Clicks'], ['leads', 'Leads'], ['sales', 'Sales'], ['revenue', 'Revenue'], ['conversions', 'Conversions']];
-  function addCampaignRow() { var n = $('rs-list').children.length + 1; var box = el('fieldset', 'ads-rsrow'); box.appendChild(el('legend', null, 'Campaign ' + n)); var nm = el('input'); nm.className = 'rs-name'; nm.value = 'Campaign ' + n; nm.setAttribute('aria-label', 'Campaign name'); box.appendChild(nm); var g = el('div', 'ads-grid'); FIELDS.forEach(function (f) { var d = el('div', 'ads-f'); var l = el('label', null, f[1]); var i = el('input'); i.inputMode = 'decimal'; i.dataset.k = f[0]; i.id = 'rs-' + n + '-' + f[0]; l.htmlFor = i.id; d.appendChild(l); d.appendChild(i); g.appendChild(d); }); box.appendChild(g); $('rs-list').appendChild(box); }
+  function addCampaignRow() { var n = $('rs-list').children.length + 1; var box = el('fieldset', 'stu-rsrow'); box.appendChild(el('legend', null, 'Campaign ' + n)); var nm = el('input'); nm.className = 'rs-name'; nm.value = 'Campaign ' + n; nm.setAttribute('aria-label', 'Campaign name'); box.appendChild(nm); var g = el('div', 'stu-grid'); FIELDS.forEach(function (f) { var d = el('div', 'stu-f'); var l = el('label', null, f[1]); var i = el('input'); i.inputMode = 'decimal'; i.dataset.k = f[0]; i.id = 'rs-' + n + '-' + f[0]; l.htmlFor = i.id; d.appendChild(l); d.appendChild(i); g.appendChild(d); }); box.appendChild(g); $('rs-list').appendChild(box); }
   addCampaignRow(); $('rs-add').addEventListener('click', addCampaignRow);
   function fmt(v, k) { if (v == null) return '\u2013'; return k === 'ctr' || k === 'cvr' ? v.toFixed(2) + '%' : k === 'roas' ? v.toFixed(2) + '\u00d7' : k === 'frequency' ? v.toFixed(2) : v.toLocaleString(undefined, { maximumFractionDigits: 2 }); }
   $('rs-go').addEventListener('click', function () {
     var rows = Array.prototype.map.call($('rs-list').children, function (box) { var o = { name: box.querySelector('.rs-name').value || 'Campaign' }; box.querySelectorAll('input[data-k]').forEach(function (i) { o[i.dataset.k] = i.value; }); return o; });
     var out = clear($('rs-body')); $('rs-out').hidden = false; var t0 = performance.now();
     var names = { ctr: 'CTR', cpc: 'CPC', cpa: 'CPA', roas: 'ROAS', cvr: 'Conversion rate', cpl: 'Cost per lead', frequency: 'Frequency' };
-    var t = el('table', 'ads-table'), hr = el('tr'); hr.appendChild(el('th', null, 'Metric')); rows.forEach(function (r) { hr.appendChild(el('th', null, r.name)); }); t.appendChild(hr);
+    var t = el('table', 'stu-table'), hr = el('tr'); hr.appendChild(el('th', null, 'Metric')); rows.forEach(function (r) { hr.appendChild(el('th', null, r.name)); }); t.appendChild(hr);
     var calc = rows.map(function (r) { return C.metrics(r); });
     var errs = calc.map(function (c, i) { return c.error ? rows[i].name + ': ' + c.error : null; }).filter(Boolean);
-    if (errs.length) { out.appendChild(el('p', 'ads-err', errs.join(' '))); return; }
+    if (errs.length) { out.appendChild(el('p', 'stu-err', errs.join(' '))); return; }
     Object.keys(names).forEach(function (k) { var tr = el('tr'); tr.appendChild(el('th', null, names[k])); calc.forEach(function (c) { tr.appendChild(el('td', null, fmt(c.values[k], k))); }); t.appendChild(tr); });
     out.appendChild(t);
-    out.appendChild(el('p', 'ads-note', 'CTR = clicks \u00f7 impressions \u00d7 100 \u00b7 CPC = spend \u00f7 clicks \u00b7 CPA = spend \u00f7 conversions \u00b7 ROAS = revenue \u00f7 spend \u00b7 Conversion rate = conversions \u00f7 clicks \u00d7 100. All values come from the numbers you entered.'));
+    out.appendChild(el('p', 'stu-note', 'CTR = clicks \u00f7 impressions \u00d7 100 \u00b7 CPC = spend \u00f7 clicks \u00b7 CPA = spend \u00f7 conversions \u00b7 ROAS = revenue \u00f7 spend \u00b7 Conversion rate = conversions \u00f7 clicks \u00d7 100. All values come from the numbers you entered.'));
     calc.forEach(function (c, i) { if (c.notes.length) kv(out, 'Missing or unusual data: ' + rows[i].name, c.notes); });
     if (rows.length > 1) { var cmp = C.compareCampaigns(rows); kv(out, 'Comparison (from your data)', cmp.hints.map(function (h) { return names[h.metric] + ': best ' + h.best + ', weakest ' + h.worst + '.'; })); }
     var tips = [];
     calc.forEach(function (c, i) { var v = c.values; if (v.ctr != null && v.cvr != null) { if (v.ctr < 1) tips.push(rows[i].name + ': few people click. Test new hooks, images and targeting.'); if (v.cvr != null && v.cvr < 2 && v.ctr >= 1) tips.push(rows[i].name + ': people click but few convert. Check that the landing page matches the ad and the next step is simple.'); } if (v.roas != null && v.roas < 1) tips.push(rows[i].name + ': revenue is lower than spend. Pause the weakest ads and move budget to the best one.'); if (v.frequency != null && v.frequency > 4) tips.push(rows[i].name + ': the same people see the ad more than 4 times on average. Refresh the creative or widen the audience.'); });
     if (tips.length) { kv(out, 'Areas to improve (general guidance based on your numbers)', tips); }
-    out.appendChild(el('p', 'ads-note', 'The thresholds above (for example CTR under 1%) are common rules of thumb, not benchmarks for your industry.'));
+    out.appendChild(el('p', 'stu-note', 'The thresholds above (for example CTR under 1%) are common rules of thumb, not benchmarks for your industry.'));
     E.track('metrics', true, performance.now() - t0);
   });
 
   // ------------------------------------------------------------------ start
   showStep(1); initTexts(); draw();
-  document.addEventListener('input', function (e) { if (e.target.closest && e.target.closest('#ads-form') && ['f-business', 'f-product', 'f-price', 'f-promotion', 'f-website'].indexOf(e.target.id) >= 0) { var map = { 'f-business': 'brand', 'f-product': 'product', 'f-price': 'price', 'f-promotion': 'discount', 'f-website': 'website' }; var t = CR.texts.find(function (x) { return x.kind === map[e.target.id]; }); var inp = $('crt-' + map[e.target.id]); if (t && inp && (!inp.dataset.touched)) { t.text = e.target.value.replace(/^https?:\/\//, ''); inp.value = t.text; t.on = !!t.text; $('crt-on-' + t.kind).checked = t.on; draw(); } } if (e.target.id && e.target.id.indexOf('crt-') === 0) e.target.dataset.touched = '1'; });
+  document.addEventListener('input', function (e) { if (e.target.closest && e.target.closest('#stu-form') && ['f-business', 'f-product', 'f-price', 'f-promotion', 'f-website'].indexOf(e.target.id) >= 0) { var map = { 'f-business': 'brand', 'f-product': 'product', 'f-price': 'price', 'f-promotion': 'discount', 'f-website': 'website' }; var t = CR.texts.find(function (x) { return x.kind === map[e.target.id]; }); var inp = $('crt-' + map[e.target.id]); if (t && inp && (!inp.dataset.touched)) { t.text = e.target.value.replace(/^https?:\/\//, ''); inp.value = t.text; t.on = !!t.text; $('crt-on-' + t.kind).checked = t.on; draw(); } } if (e.target.id && e.target.id.indexOf('crt-') === 0) e.target.dataset.touched = '1'; });
   init();
 })();
