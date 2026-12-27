@@ -33,7 +33,7 @@
       audience: sanitize(raw.audience, 300), objective: OBJECTIVES[raw.objective] ? raw.objective : '', budget: sanitize(raw.budget, 60),
       promotion: sanitize(raw.promotion, 200), duration: sanitize(raw.duration, 60), tone: sanitize(raw.tone, 40) || 'Professional',
       language: sanitize(raw.language, 30) || 'English', instructions: sanitize(raw.instructions, 600),
-      platforms: (raw.platforms || []).filter(function (p) { return typeof p === 'string'; }).slice(0, 11),
+      platforms: (raw.platforms || []).filter(function (p) { return typeof p === 'string'; }).slice(0, 12),
       pageFacts: sanitize(raw.pageFacts, 2500)
     };
     var errors = [];
@@ -151,15 +151,17 @@
     snapchat: ['HOOK', 'HEADLINE', 'BRAND', 'SCRIPT', 'CTA'],
     threads: ['HOOK', 'PRIMARY', 'CTA'],
     whatsapp: ['HEADER', 'HOOK', 'PRIMARY', 'FOOTER', 'CTA'],
-    telegram: ['HOOK', 'PRIMARY', 'POST', 'CTA']
+    telegram: ['HOOK', 'PRIMARY', 'POST', 'CTA'],
+    google: ['HEADLINES', 'DESCRIPTIONS', 'PATH1', 'PATH2', 'CTA']
   };
   var FIELD_HELP = {
     HOOK: 'opening line that stops the scroll', PRIMARY: 'main ad text', HEADLINE: 'main headline', HEADLINE2: 'secondary headline', DESCRIPTION: 'description line',
     SHORT: 'short promotional message, one sentence', LONG: 'long promotional message, 3 to 5 sentences', USP: 'unique selling proposition in one sentence, from the facts only',
     BENEFITS: '3 customer benefits separated by ;', CTA: 'call to action, 2 to 5 words', SCRIPT: 'short video script with scene directions in brackets', LONG_HEADLINE: 'long headline',
+    HEADLINES: 'list of 5 different search ad headlines of up to 30 characters each, separated by ";", no exclamation marks', DESCRIPTIONS: 'list of 2 different descriptions of up to 90 characters each, separated by ";"', PATH1: 'first display URL path word, up to 15 characters, no spaces', PATH2: 'second display URL path word, up to 15 characters, no spaces',
     BRAND: 'brand name', HEADER: 'message header', FOOTER: 'message footer, include "Reply STOP to opt out"', POST: 'channel post'
   };
-  var FIELD_KEY = { PRIMARY: 'primary', HEADLINE: 'headline', HEADLINE2: 'headline2', DESCRIPTION: 'description', SCRIPT: 'script', LONG_HEADLINE: 'long_headline', BRAND: 'brand', HEADER: 'header', FOOTER: 'footer', POST: 'post', HOOK: 'hook', SHORT: 'short', LONG: 'long', USP: 'usp', CTA: 'cta' };
+  var FIELD_KEY = { HEADLINES: 'headlines', DESCRIPTIONS: 'descriptions', PATH1: 'path1', PATH2: 'path2', PRIMARY: 'primary', HEADLINE: 'headline', HEADLINE2: 'headline2', DESCRIPTION: 'description', SCRIPT: 'script', LONG_HEADLINE: 'long_headline', BRAND: 'brand', HEADER: 'header', FOOTER: 'footer', POST: 'post', HOOK: 'hook', SHORT: 'short', LONG: 'long', USP: 'usp', CTA: 'cta' };
 
   function limitsFor(pid, rules) {
     var P = rules.platforms[pid]; var lim = {};
@@ -183,7 +185,7 @@
   function platformPrompt(b, pid, rules, variant, strategy) {
     var P = rules.platforms[pid], lim = limitsFor(pid, rules);
     var labels = PLATFORM_FIELDS[pid];
-    var limits = labels.map(function (L) { var l = lim[FIELD_KEY[L]]; return l ? L + ' up to ' + l.rec + ' characters' : null; }).filter(Boolean).join(', ');
+    var limits = labels.map(function (L) { var l = lim[FIELD_KEY[L]]; return l ? L + ' up to ' + l.rec + ' characters' + (P.fields[FIELD_KEY[L]] && P.fields[FIELD_KEY[L]].list ? ' each' : '') : null; }).filter(Boolean).join(', ');
     var v = variant && VARIANTS[variant] ? ' Style: ' + VARIANTS[variant].name + ' (' + VARIANTS[variant].guide + ').' : '';
     var ang = strategy && strategy.angle ? ' Angle: ' + strategy.angle : '';
     var extra = labels.filter(function (L) { return AD_EX_LABELS.indexOf(L) < 0; }).map(function (L) { return L + ' is the ' + FIELD_HELP[L] + '.'; }).join(' ');
@@ -197,7 +199,7 @@
     if (i >= max * 0.4) return cut.slice(0, i + 1).trim();
     i = Math.max(cut.lastIndexOf(', '), cut.lastIndexOf('; '), cut.lastIndexOf(' \u2013 '));
     if (i >= max * 0.4) return cut.slice(0, i).trim();
-    return cut.replace(/\s+\S*$/, '').replace(/[\s,;:]+(and|or|with|for|to|of|the|a)?$/i, '').trim();
+    var w = cut.replace(/\s+\S*$/, ''); for (var n = 0; n < 3; n++) w = w.replace(/[\s,;:\u2013-]+(and|or|with|for|to|of|the|a|an|from|at|in|by|on|your|our)?$/i, '').trim(); return w;
   }
   function readPlatform(text, b, pid, rules) {
     var labels = PLATFORM_FIELDS[pid];
@@ -225,12 +227,30 @@
     Object.keys(ad.fields).concat(Object.keys(ad.extra)).forEach(function (k) { var o = ad.fields[k] != null ? ad.fields : ad.extra; if (o[k] && o[k].trim().toLowerCase().replace(/[.!]$/, '') === objName) o[k] = ''; });
     if (ad.extra.cta) ad.extra.cta = ad.extra.cta.split(/\s*(?:,|\/|\bor\b|;)\s*/)[0].replace(/[.!]+$/, '').trim();
     ad.cta = ad.extra.cta || '';
-    var removed = guardObject(ad.fields, b).concat(guardObject(ad.extra, b));
+    // list fields (Google Ads headlines and descriptions): each item is checked on its own
+    var listRemoved = [], listKeys = Object.keys(P.fields).filter(function (k) { return P.fields[k].list; }), listVals = {};
+    ad.filled = [];
+    listKeys.forEach(function (k) {
+      var f = P.fields[k], seen = {}, items = String(ad.fields[k] || '').split(/\s*(?:;|\n|\s\|\s)\s*/).map(function (x) { return tidy(x).replace(/^\d+[.)]\s*/, '').replace(/^["'\u201c]+|["'\u201d]+$/g, ''); });
+      items = items.map(function (x) { if ((P.noExclaimIn || []).indexOf(k) >= 0) x = x.replace(/!+/g, '').trim(); var g = guard(x, b); listRemoved = listRemoved.concat(g.removed); x = g.text; return V && V.len(x) > f.max ? fitLength(x, f.max) : x; })
+        .filter(function (x) { var key = x.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''); if (!x || x.length < 3 || seen[key]) return false; seen[key] = 1; return true; }).slice(0, f.list.max);
+      if (items.length < f.list.min) {
+        var cands = k === 'headlines' ? [clip(b.product, 60), clip(b.business, 60), b.price ? clip(b.product, 60) + ' ' + clip(b.price, 30) : '', b.market ? clip(b.product, 60) + ' ' + clip(b.market, 30) : '', (OBJ_CTA[b.objective] || 'Learn More') + ' Today']
+          : [clip(b.description, 400).split(/(?<=[.!?])\s+/)[0] || '', clip(b.business, 60) + ': ' + clip(b.product, 60) + (b.price ? ', ' + clip(b.price, 30) : '') + '.', (OBJ_CTA[b.objective] || 'Learn more') + ' at ' + clip(b.business, 60) + '.'];
+        cands.forEach(function (c) { c = String(c || '').replace(/!+/g, '').trim(); if (!c || items.length >= f.list.min || V && V.len(c) > f.max) return; var key = c.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''); if (seen[key]) return; seen[key] = 1; items.push(c); ad.filled.push(f.label); });
+      }
+      listVals[k] = items.join('\n'); ad.fields[k] = '';
+    });
+    ['path1', 'path2'].forEach(function (k) { if (!P.fields[k]) return; ad.fields[k] = String(ad.fields[k] || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9\s-]/g, '').trim().replace(/\s+/g, '-').replace(/-+/g, '-'); var mx = P.fields[k].max, v = ad.fields[k]; if (v.length > mx) { var c = v.slice(0, mx + 1), i = c.lastIndexOf('-'); v = i > 2 ? c.slice(0, i) : v.slice(0, mx); } ad.fields[k] = v.replace(/-$/, ''); });
+    if (P.fields.path1 && !ad.fields.path1) ad.fields.path1 = clip(b.product, 60).toLowerCase().replace(/[^a-z0-9\s-]/g, '').trim().split(/\s+/)[0].slice(0, 15);
+    var removed = guardObject(ad.fields, b).concat(guardObject(ad.extra, b)).concat(listRemoved);
+    listKeys.forEach(function (k) { ad.fields[k] = listVals[k]; });
+    ad.filled = ad.filled.filter(function (v, i, a) { return a.indexOf(v) === i; });
     var gb = ad.benefits.map(function (x) { return guard(x, b); }); gb.forEach(function (g) { removed = removed.concat(g.removed); }); ad.benefits = gb.map(function (g) { return g.text; }).filter(Boolean);
     ad.removed = removed;
     // text over a platform's hard limit is shortened at a natural break (never padded or rewritten)
     ad.shortened = [];
-    Object.keys(P.fields).forEach(function (k) { var max = P.fields[k].max, v = ad.fields[k]; if (v && max && V && V.len(v) > max) { ad.fields[k] = fitLength(v, max); ad.shortened.push(P.fields[k].label); } });
+    Object.keys(P.fields).forEach(function (k) { var max = P.fields[k].max, v = ad.fields[k]; if (!P.fields[k].list && v && max && V && V.len(v) > max) { ad.fields[k] = fitLength(v, max); ad.shortened.push(P.fields[k].label); } });
     ad.complete = Object.keys(P.fields).every(function (k) { return ad.fields[k]; });
     return ad;
   }

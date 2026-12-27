@@ -47,6 +47,17 @@
     Object.keys(P.fields).forEach(function (k) {
       var f = P.fields[k], v = (ad.fields || {})[k];
       if (v == null || !String(v).trim()) { tech.push({ level: 'fail', msg: f.label + ' is empty.' }); return; }
+      if (f.list) {
+        var items = String(v).split('\n').map(function (x) { return x.trim(); }).filter(Boolean), over = items.filter(function (x) { return len(x) > f.max; });
+        if (items.length < f.list.min || items.length > f.list.max) tech.push({ level: 'fail', msg: f.label + ': ' + items.length + ' given; ' + P.name + ' needs ' + f.list.min + ' to ' + f.list.max + '.' });
+        else tech.push({ level: 'pass', msg: f.label + ': ' + items.length + ' (' + f.list.min + ' to ' + f.list.max + ' allowed).' });
+        if (over.length) tech.push({ level: 'fail', msg: f.label + ': ' + over.length + ' over the ' + f.max + '-character limit (' + over.map(function (x) { return '"' + x + '" ' + len(x); }).join(', ') + ').' });
+        else tech.push({ level: 'pass', msg: f.label + ': every one is within ' + f.max + ' characters.' });
+        if ((P.noExclaimIn || []).indexOf(k) >= 0 && /!/.test(v)) tech.push({ level: 'fail', msg: f.label + ': ' + P.name + ' does not allow exclamation marks here.' });
+        var dup = items.filter(function (x, i) { return items.findIndex(function (y) { return y.toLowerCase() === x.toLowerCase(); }) !== i; });
+        if (dup.length) tech.push({ level: 'warn', msg: f.label + ': repeated text (' + dup.join(', ') + ').' });
+        return;
+      }
       var n = len(v);
       if (n > f.max) tech.push({ level: 'fail', msg: f.label + ': ' + n + ' characters, over the ' + f.max + '-character limit.' });
       else if (n > f.rec) tech.push({ level: 'warn', msg: f.label + ': ' + n + ' characters. Over the recommended ' + f.rec + ', so it may be cut off.' });

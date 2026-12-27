@@ -43,7 +43,7 @@ Deno.test('HTML extraction is text-only and finds the parts', () => {
 });
 Deno.test('settings and rules are validated', () => {
   const s = M.cleanSettings({ models: { cpu: { id: 'Qwen/Qwen2.5-0.5B-Instruct-GGUF', file: 'qwen2.5-0.5b-instruct-q4_k_m.gguf', mb: 491 } }, limits: { max_platforms: 99, max_description: 5 }, languages: ['English', '<script>', 'Kiswahili'], platforms: ['facebook', 'myspace'] });
-  if (s.limits.max_platforms !== 11 || s.limits.max_description !== 200) throw new Error('limits not clamped');
+  if (s.limits.max_platforms !== 12 || s.limits.max_description !== 200) throw new Error('limits not clamped');
   if (s.languages.join() !== 'English,Kiswahili') throw new Error('languages ' + s.languages);
   if (s.platforms.join() !== 'facebook') throw new Error('platforms');
   throws(() => M.cleanSettings({ models: { gpu: { id: 'https://evil.example/model', file: 'a.gguf' } } }), /repository id/);

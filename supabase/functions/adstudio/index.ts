@@ -140,9 +140,9 @@ const DEFAULT_SETTINGS = {
     quality: { id: 'Qwen/Qwen2.5-1.5B-Instruct-GGUF', file: 'qwen2.5-1.5b-instruct-q4_k_m.gguf', label: 'Qwen2.5 1.5B Instruct', mb: 1117 },
   },
   image_generation: false,
-  limits: { max_platforms: 11, max_description: 3000, max_calendar_days: 90, analyses_per_hour: 20 },
+  limits: { max_platforms: 12, max_description: 3000, max_calendar_days: 90, analyses_per_hour: 20 },
   languages: ['English', 'Swahili', 'French', 'Spanish', 'Portuguese', 'Arabic', 'German'],
-  platforms: ['facebook', 'instagram', 'tiktok', 'youtube', 'linkedin', 'x', 'pinterest', 'snapchat', 'threads', 'whatsapp', 'telegram'],
+  platforms: ['facebook', 'instagram', 'google', 'tiktok', 'youtube', 'linkedin', 'x', 'pinterest', 'snapchat', 'threads', 'whatsapp', 'telegram'],
 };
 const MODEL_ALLOW = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{3,96}$/;
 const FILE_ALLOW = /^[A-Za-z0-9._\/-]{3,160}\.gguf$/;
@@ -158,7 +158,7 @@ export function cleanSettings(v: any) {
   out.image_generation = v?.image_generation === true;
   const L = v?.limits ?? {};
   const lim = (x: unknown, d: number, lo: number, hi: number) => { const n = Math.round(Number(x)); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
-  out.limits = { max_platforms: lim(L.max_platforms, 11, 1, 11), max_description: lim(L.max_description, 3000, 200, 10000), max_calendar_days: lim(L.max_calendar_days, 90, 7, 90), analyses_per_hour: lim(L.analyses_per_hour, 20, 1, 200) };
+  out.limits = { max_platforms: lim(L.max_platforms, 12, 1, 12), max_description: lim(L.max_description, 3000, 200, 10000), max_calendar_days: lim(L.max_calendar_days, 90, 7, 90), analyses_per_hour: lim(L.analyses_per_hour, 20, 1, 200) };
   if (Array.isArray(v?.languages)) { const l = v.languages.map((x: unknown) => str(x, 30)).filter((x: string) => /^[\p{L} ()-]{2,30}$/u.test(x)); if (l.length) out.languages = Array.from(new Set(l)).slice(0, 40); }
   if (Array.isArray(v?.platforms)) { const p = v.platforms.filter((x: unknown) => PLATFORM_IDS.includes(String(x))); if (p.length) out.platforms = p; }
   return out;

@@ -17,9 +17,9 @@ insert into public.adstudio_config (id, settings) values (1, jsonb_build_object(
     'cpu', jsonb_build_object('id', 'bartowski/Qwen2.5-0.5B-Instruct-GGUF', 'file', 'Qwen2.5-0.5B-Instruct-Q4_0.gguf', 'label', 'Qwen2.5 0.5B Instruct (light)', 'mb', 353),
     'quality', jsonb_build_object('id', 'Qwen/Qwen2.5-1.5B-Instruct-GGUF', 'file', 'qwen2.5-1.5b-instruct-q4_k_m.gguf', 'label', 'Qwen2.5 1.5B Instruct', 'mb', 1117)),
   'image_generation', false,
-  'limits', jsonb_build_object('max_platforms', 11, 'max_description', 3000, 'max_calendar_days', 90, 'analyses_per_hour', 20),
+  'limits', jsonb_build_object('max_platforms', 12, 'max_description', 3000, 'max_calendar_days', 90, 'analyses_per_hour', 20),
   'languages', jsonb_build_array('English', 'Swahili', 'French', 'Spanish', 'Portuguese', 'Arabic', 'German'),
-  'platforms', jsonb_build_array('facebook','instagram','tiktok','youtube','linkedin','x','pinterest','snapchat','threads','whatsapp','telegram')
+  'platforms', jsonb_build_array('facebook','instagram','google','tiktok','youtube','linkedin','x','pinterest','snapchat','threads','whatsapp','telegram')
 )) on conflict (id) do nothing;
 
 -- Versioned rule sets: the newest active row overrides the rules built into the page.

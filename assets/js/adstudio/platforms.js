@@ -5,10 +5,17 @@
 (function (root) {
   'use strict';
   var RULES = {
-    version: '2026.12-1',
-    updated: '2026-12-26',
+    version: '2026.12-2',
+    updated: '2026-12-27',
     note: 'Character guidance follows each platform\u2019s published ad specs. Platforms change these; review them before each campaign.',
     platforms: {
+      // Google Ads responsive search ads (support.google.com/google-ads/answer/7684791): headlines up to 30 characters
+      // (3 to 15), descriptions up to 90 (2 to 4), two display-URL path fields up to 15. Editorial policy: no
+      // exclamation mark in headlines, no repeated or gimmicky punctuation or capitals.
+      google: { name: 'Google Ads (Search)', fields: { headlines: { max: 30, rec: 30, label: 'Headlines', list: { min: 3, max: 15 } }, descriptions: { max: 90, rec: 90, label: 'Descriptions', list: { min: 2, max: 4 } }, path1: { max: 15, rec: 15, label: 'Display path 1' }, path2: { max: 15, rec: 15, label: 'Display path 2' } },
+        ratios: ['1:1', '16:9'], hashtags: { rec: 0, max: 0 }, links: true, emoji: false, noExclaimIn: ['headlines'],
+        style: 'Responsive search ad: Google mixes the headlines and descriptions, so each must make sense on its own. Use the words people search for. No exclamation marks in headlines.',
+        ctas: ['Get a quote', 'Shop now', 'Book now', 'Contact us', 'Learn more', 'Sign up'] },
       facebook: { name: 'Facebook', fields: { primary: { max: 2200, rec: 125, label: 'Primary text' }, headline: { max: 255, rec: 40, label: 'Headline' }, description: { max: 255, rec: 30, label: 'Description' } },
         ratios: ['1:1', '4:5', '9:16', '16:9'], hashtags: { rec: 3, max: 30 }, links: true, emoji: true,
         style: 'Feed ad: the first 125 characters show before "See more". Lead with the hook, then benefits, then one clear call to action. Headline sits under the image.',

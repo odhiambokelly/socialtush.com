@@ -10,7 +10,7 @@
   function copy(text, btn) { navigator.clipboard && window.isSecureContext ? navigator.clipboard.writeText(text).then(ok) : (function () { var t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); ok(); } catch (e) {} t.remove(); })(); function ok() { if (!btn) return; var o = btn.textContent; btn.textContent = 'Copied'; setTimeout(function () { btn.textContent = o; }, 1300); } }
   function slug(s) { return String(s || 'campaign').toLowerCase().normalize('NFKD').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'campaign'; }
 
-  var CFG = { enabled: true, settings: { models: { gpu: { id: 'Qwen/Qwen2.5-1.5B-Instruct-GGUF', file: 'qwen2.5-1.5b-instruct-q4_k_m.gguf', label: 'Qwen2.5 1.5B Instruct', mb: 1117 }, cpu: { id: 'bartowski/Qwen2.5-0.5B-Instruct-GGUF', file: 'Qwen2.5-0.5B-Instruct-Q4_0.gguf', label: 'Qwen2.5 0.5B Instruct (light)', mb: 353 }, quality: { id: 'Qwen/Qwen2.5-1.5B-Instruct-GGUF', file: 'qwen2.5-1.5b-instruct-q4_k_m.gguf', label: 'Qwen2.5 1.5B Instruct', mb: 1117 } }, image_generation: false, limits: { max_platforms: 11, max_description: 3000, max_calendar_days: 90, analyses_per_hour: 20 }, languages: ['English', 'Swahili', 'French', 'Spanish', 'Portuguese', 'Arabic', 'German'], platforms: Object.keys(RULES.platforms) } };
+  var CFG = { enabled: true, settings: { models: { gpu: { id: 'Qwen/Qwen2.5-1.5B-Instruct-GGUF', file: 'qwen2.5-1.5b-instruct-q4_k_m.gguf', label: 'Qwen2.5 1.5B Instruct', mb: 1117 }, cpu: { id: 'bartowski/Qwen2.5-0.5B-Instruct-GGUF', file: 'Qwen2.5-0.5B-Instruct-Q4_0.gguf', label: 'Qwen2.5 0.5B Instruct (light)', mb: 353 }, quality: { id: 'Qwen/Qwen2.5-1.5B-Instruct-GGUF', file: 'qwen2.5-1.5b-instruct-q4_k_m.gguf', label: 'Qwen2.5 1.5B Instruct', mb: 1117 } }, image_generation: false, limits: { max_platforms: 12, max_description: 3000, max_calendar_days: 90, analyses_per_hour: 20 }, languages: ['English', 'Swahili', 'French', 'Spanish', 'Portuguese', 'Arabic', 'German'], platforms: Object.keys(RULES.platforms) } };
   var DEV = null;
   var ERR = {};
   var S = { input: null, strategy: null, ads: {}, keywords: null, negatives: null, hashtags: null, audience: null, validation: {}, favourites: {}, creatives: [], calendar: null, page: null, removed: [], createdAt: null, model: null };
@@ -284,6 +284,7 @@
       if (ad.hashtags.length) kv(card, 'Hashtags', ad.hashtags.join(' '));
       var v = S.validation[pid + ':' + vk]; if (v) card.appendChild(badges(v));
       removedNote(card, ad.removed);
+      if (ad.filled && ad.filled.length) card.appendChild(el('p', 'stu-note', 'Completed from your own details because the AI gave too few: ' + ad.filled.join(', ') + '.'));
       if (ad.shortened && ad.shortened.length) card.appendChild(el('p', 'stu-note', 'Shortened at a natural break to fit the platform limit: ' + ad.shortened.join(', ') + '.'));
       n.appendChild(card);
     });
@@ -291,9 +292,13 @@
   function fieldRow(card, ad, k, spec, isField) {
     var wrap = el('div', 'stu-field'), lab = el('label'), id = 'ad-' + ad.platform + '-' + ad.variant + '-' + k;
     lab.htmlFor = id; lab.textContent = (spec && spec.label) || LABELS[k] || k; var cnt = el('span', 'stu-cc'); lab.appendChild(cnt);
-    var ta = el('textarea'); ta.id = id; ta.rows = (k === 'script' || k === 'long' || k === 'post' || (k === 'primary' && (ad.fields.primary || '').length > 140)) ? 4 : 2;
+    var ta = el('textarea'); ta.id = id; ta.rows = spec && spec.list ? Math.min(8, Math.max(3, String(ad.fields[k] || '').split('\n').length)) : (k === 'script' || k === 'long' || k === 'post' || (k === 'primary' && (ad.fields.primary || '').length > 140)) ? 4 : 2;
+    if (spec && spec.list) ta.placeholder = 'One per line';
     ta.value = isField ? (ad.fields[k] || '') : (ad.extra[k] || '');
-    function upd() { var nlen = V.len(ta.value); cnt.textContent = spec ? nlen + ' / ' + spec.max + (nlen > spec.rec && nlen <= spec.max ? ' (over recommended ' + spec.rec + ')' : '') : nlen + ' characters'; cnt.className = 'stu-cc' + (spec && nlen > spec.max ? ' bad' : spec && nlen > spec.rec ? ' warn' : ''); }
+    function upd() {
+      if (spec && spec.list) { var items = ta.value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean), longest = items.reduce(function (m, x) { return Math.max(m, V.len(x)); }, 0), bad = items.length < spec.list.min || items.length > spec.list.max || longest > spec.max;
+        cnt.textContent = items.length + ' of ' + spec.list.min + '\u2013' + spec.list.max + ' \u00b7 longest ' + longest + ' / ' + spec.max; cnt.className = 'stu-cc' + (bad ? ' bad' : ''); return; }
+      var nlen = V.len(ta.value); cnt.textContent = spec ? nlen + ' / ' + spec.max + (nlen > spec.rec && nlen <= spec.max ? ' (over recommended ' + spec.rec + ')' : '') : nlen + ' characters'; cnt.className = 'stu-cc' + (spec && nlen > spec.max ? ' bad' : spec && nlen > spec.rec ? ' warn' : ''); }
     ta.addEventListener('input', function () { if (isField) ad.fields[k] = ta.value; else ad.extra[k] = ta.value; if (k === 'cta') ad.cta = ta.value; upd(); });
     ta.addEventListener('change', function () { setTimeout(runValidation, 0); });
     upd(); wrap.appendChild(lab); wrap.appendChild(ta); card.appendChild(wrap);
