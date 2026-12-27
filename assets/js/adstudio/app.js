@@ -31,7 +31,7 @@
     if (root.__ST_TEST_PROVIDER && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) DEV = Object.assign(DEV, { ok: true, reason: null, model: { id: 'test', label: 'Test responder', mb: 1 }, device: 'test' });
     if (!DEV.ok) { engState('bad', 'This device cannot run the AI model', DEV.reason + ' You can still use performance analysis and the creative editor.'); return; }
     Eng.use(DEV.model, DEV.device);
-    engState(DEV.warn ? 'warn' : 'ok', 'Ready to start the AI', (DEV.gpu ? 'Your graphics card (' + DEV.gpu.name + ') will run it with WebGPU. ' : '') + (DEV.warn || 'The model downloads once and is cached by your browser.'));
+    engState('ok', 'Ready to start the AI', 'The model downloads once and is cached by your browser.');
     $('eng-load').hidden = false; $('eng-load').textContent = DEV.quality ? 'Start AI (faster)' : 'Start AI';
     if (DEV.quality && DEV.quality.file !== DEV.model.file) { $('eng-load-q').hidden = false; $('eng-load-q').textContent = 'Better writing (slower)'; $('eng-load-q').title = 'Measured on a 12-core computer without a graphics card: about 1 minute per section, against about 20 seconds for the standard model.'; }
   }
