@@ -710,6 +710,18 @@ for p in ROOT.rglob('*.html'):  # pages built from a template that already had t
         p.write_text(s.replace('</body>', '<script src="/assets/js/status-dot.js?v=1" defer></script>\n</body>', 1), encoding='utf-8')
         print('  status script added to', p.name)
 
+# File Compressor (own page, not generated here): menu and footer link right after Image Compressor
+changed = 0
+for p in ROOT.rglob('*.html'):
+    if SKIP & set(p.relative_to(ROOT).parts[:-1]): continue
+    s = p.read_text(encoding='utf-8'); s2 = s
+    for label, new in (('Image Compressor', 'File Compressor'), ('Image compressor', 'File compressor')):
+        cur = ' aria-current="page"' if p.name == 'file-compressor.html' and new == 'File Compressor' else ''
+        if f'>{new}</a></li>' in s2: continue
+        s2 = re.sub(r'(<li><a href="([^"]*?)image-compressor"[^>]*>' + label + r'</a></li>)', lambda m: m.group(1) + f'<li><a href="{m.group(2)}file-compressor"{cur}>{new}</a></li>', s2, count=1)
+    if s2 != s: p.write_text(s2, encoding='utf-8', newline='\n'); changed += 1
+print('File Compressor link added on', changed, 'pages')
+
 # sitemap
 sm = ROOT / 'sitemap.xml'
 x = sm.read_text(encoding='utf-8')

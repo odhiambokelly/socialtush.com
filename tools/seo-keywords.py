@@ -149,6 +149,7 @@ TOOLS = {
   'convert/xls-to-xlsx.html': ('xls to xlsx', None, 'Convert XLS to XLSX online for free: turn old Excel 97-2003 files into modern Excel workbooks in your browser, with no upload.'),
   'convert/xml-formatter.html': ('xml formatter', None, 'Free XML formatter online: beautify and indent XML so it is easy to read, in your browser. No upload and nothing stored.'),
   'favicon-checker.html': ('favicon checker', 'Favicon Checker: Google, Apple & Manifest Icons | SocialTush', 'Free favicon checker: see the icons Google, Apple devices and web app manifests use for your site, and what is missing or the wrong size.'),
+  'file-compressor.html': ('file compressor', None, 'Free file compressor for PDF, Word, Excel, PowerPoint, photos, video, audio and ZIP. Many files get 80% smaller. Works in your browser, no upload.'),
   'file-converter.html': ('file converter', None, 'Free online file converter for 72 formats: images, documents, audio, video and archives, converted in your browser with no upload.'),
   'heading-structure-analyzer.html': ('heading checker', None, 'Free H1–H6 heading checker and outline analyzer: see every heading on a page, skipped levels, missing H1s and duplicates.'),
   'hreflang-checker.html': ('hreflang checker', None, 'Free hreflang checker: validate language and region codes, x-default and return links so the right page shows in each country.'),

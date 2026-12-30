@@ -143,6 +143,8 @@
           return ff.exec(['-hide_banner', '-i', input, '-t', '0', '-f', 'null', '-']).catch(function () {}).then(function () {
             var pr = probe(job.log), args;
             var isVideoIn = FC.FORMATS[info.ext].cat === 'video' || info.ext === 'gif';
+            // Browser and screen recordings (WebM) claim "1k" frames per second; without a real rate FFmpeg fills the gaps with duplicates.
+            if (!+opts.fps && job.log.some(function (l) { return / Video: .*\b\d+(\.\d+)?k tbr/.test(l); })) opts = Object.assign({}, opts, { fps: 30 });
             if (!pr.audio && !pr.video) throw new Error(friendly(job.log));
             var tcat = spec ? 'thumb' : FC.FORMATS[target].cat;
             if (tcat === 'audio') {
