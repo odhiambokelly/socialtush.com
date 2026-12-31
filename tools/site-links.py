@@ -24,7 +24,7 @@ COLS = [
 TOOLS = [
   ('Images &amp; files', [('image-compressor', 'Image compressor'), ('file-compressor', 'File compressor'), ('image-resizer', 'Image resizer &amp; cropper'),
                       ('file-converter', 'File converter'), ('pdf-tools', 'PDF tools'), ('qr-code-generator', 'QR code generator')]),
-  ('SEO &amp; websites', [('seo-checker', 'SEO checker'), ('website-status-checker', 'Website status checker'), ('url-link-extract', 'URL link extract'),
+  ('SEO &amp; websites', [('seo-checker', 'SEO checker'), ('website-status-checker', 'Website status checker'), ('url-shortener', 'URL shortener'), ('url-link-extract', 'URL link extract'),
                       ('seo-checklist', 'SEO checklist'), ('html-viewer', 'HTML viewer'), ('code-minifier', 'HTML, CSS &amp; JS minifier')]),
   ('AI tools', [('ai-ad-generator', 'AI ad generator'), ('ai-humanizer', 'AI humanizer &amp; summarizer'), ('ai-image-upscaler', 'AI image upscaler'),
                 ('ai-background-remover', 'AI background remover'), ('youtube-seo-generator', 'YouTube SEO generator')]),
@@ -99,14 +99,14 @@ EDITS = {
   'password-generator.html': [('<a href="ip-checker">IP address checker</a>.</p>', '<a href="ip-checker">IP address checker</a>. You can also run an <a href="speed-test">internet speed test</a>.</p>')],
   'image-compressor.html': [('<p>Change a file to another format with the <a href="file-converter">file converter</a>.',
      '<p>Shrink PDFs, Office files, video and audio with the <a href="file-compressor">file compressor</a>, or change a file to another format with the <a href="file-converter">file converter</a>.')],
-  'qr-code-generator.html': [('<a href="ip-checker">IP address checker</a>.</p>', '<a href="ip-checker">IP address checker</a>. To make a file smaller, use the <a href="file-compressor">file compressor</a>.</p>')],
+  'qr-code-generator.html': [('<a href="ip-checker">IP address checker</a>.</p>', '<a href="ip-checker">IP address checker</a>. Shorten a long link first with the <a href="url-shortener">URL shortener</a>. To make a file smaller, use the <a href="file-compressor">file compressor</a>.</p>')],
   'keyword-combination-generator.html': [('seo-checker#keywords', 'seo-checker#kw-title')],
   'seo-checklist.html': [('seo-checker#keywords', 'seo-checker#kw-title')],
 }
 RELATED = {'website-status-checker': [('url-link-extract', 'URL Link Extract'), ('speed-test', 'Internet Speed Test')], 'url-extractor': [('url-link-extract', 'URL Link Extract')],
            'bulk-url-status-checker': [('url-link-extract', 'URL Link Extract')], 'meta-tag-checker': [('seo-checklist', 'SEO Checklist'), ('seo-chrome-extension', 'SEO Chrome Extension')],
            'heading-structure-analyzer': [('seo-checklist', 'SEO Checklist'), ('seo-chrome-extension', 'SEO Chrome Extension')], 'page-speed-test': [('speed-test', 'Internet Speed Test'), ('seo-checklist', 'SEO Checklist')],
-           'mobile-seo-test': [('seo-checklist', 'SEO Checklist')], 'link-analyzer': [('seo-chrome-extension', 'SEO Chrome Extension')]}
+           'mobile-seo-test': [('seo-checklist', 'SEO Checklist')], 'utm-builder': [('url-shortener', 'URL Shortener')], 'redirect-checker': [('url-shortener', 'URL Shortener')], 'link-analyzer': [('seo-chrome-extension', 'SEO Chrome Extension')]}
 MOVED = [('https://support.google.com/a/answer/14229414', 'https://support.google.com/mail/answer/14229414')]   # Google's own redirect target
 
 pages = {}
@@ -123,14 +123,18 @@ for name, v in pages.items():
     if m:
         pre = re.search(r'href="([^"]*?)about-us"', m.group(0)).group(1)
         s = s.replace(m.group(0), footer(pre), 1)
-        s = re.sub(r'home\.css\?v=19\b', 'home.css?v=20', s)
+        s = re.sub(r'home\.css\?v=19\b', 'home.css?v=20', s).replace('auth-nav.js?v=6', 'auth-nav.js?v=7')
+        if '>URL Shortener</a></li>' not in s.split('<main')[0]:   # menu without JavaScript; auth-nav.js builds the grouped panel
+            cur = ' aria-current="page"' if name == 'url-shortener.html' else ''
+            s = re.sub(r'(<li><a href="([^"]*?)url-link-extract"[^>]*>URL Link Extract</a></li>)', lambda k: f'<li><a href="{k[2]}url-shortener"{cur}>URL Shortener</a></li>{k[1]}', s, count=1)
     for a, b in EDITS.get(name, []):
         if b in s: continue
         if a not in s: errors.append(f'{name}: text not found: {a[:70]}'); continue
         s = s.replace(a, b)
     for slug, label in RELATED.get(name[:-5], []):
         li = f'<li><a href="{slug}">{label}</a></li>'
-        if li not in s and '<ul class="stt-related">' in s: s = re.sub(r'(<ul class="stt-related">(?:(?!</ul>).)*?)(<li><a href="seo-tools">)', lambda k: k.group(1) + li + k.group(2), s, count=1, flags=re.S)
+        rel = re.search(r'<ul class="stt-related">.*?</ul>', s, re.S)   # look only in this list: the menu has the same links
+        if rel and li not in rel.group(0): s = re.sub(r'(<ul class="stt-related">(?:(?!</ul>).)*?)(<li><a href="seo-tools">)', lambda k: k.group(1) + li + k.group(2), s, count=1, flags=re.S)
     # "Try our ..." tool list: add the newer tools, never link a page to itself
     k = re.search(r'<p>Try our <a href="image-resizer">.*?</p>|<p>Try our <a href="image-compressor">.*?</p>', s)
     if k:
