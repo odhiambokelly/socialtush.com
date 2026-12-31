@@ -25,7 +25,7 @@ CHECKLISTS = [
     ('favicon', 'A square favicon (48 px multiple or SVG) is declared on the home page', 'Google shows it next to your result on mobile and desktop.', 'favicon-checker', 'Favicon checker'),
   ]),
   ('content', 'Content', 'Is the content worth ranking?', [
-    ('intent', 'Each page answers one clear search intent (learn, compare, buy or find a place)', 'Pages that match what the searcher wants are the ones Google ranks.', 'seo-checker#keywords', 'Keyword research'),
+    ('intent', 'Each page answers one clear search intent (learn, compare, buy or find a place)', 'Pages that match what the searcher wants are the ones Google ranks.', 'seo-checker#kw-title', 'Keyword research'),
     ('keywords', 'The main keyword and related terms appear naturally, without stuffing', 'Topic clarity helps; repeating one phrase over and over reads as spam.', 'keyword-density-checker', 'Keyword density'),
     ('readable', 'Text is easy to read: short sentences, plain words, Flesch score around 60+', 'Readers stay longer and act more when text is easy.', 'readability-checker', 'Readability checker'),
     ('unique', 'No two pages target the same keyword or repeat the same text', 'Near-duplicate pages compete with each other and usually only one is shown.', 'content-similarity-checker', 'Content similarity'),

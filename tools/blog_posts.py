@@ -11,7 +11,7 @@ SRC = {
     'gbp_rules': ('Guidelines for representing your business on Google', 'https://support.google.com/business/answer/3038177'),
     'gbp_rank': ('Tips to improve your local ranking on Google', 'https://support.google.com/business/answer/7091'),
     'gbp_reviews': ('Tips to get more reviews (Google Business Profile Help)', 'https://support.google.com/business/answer/3474122'),
-    'gmail': ('Email sender guidelines FAQ (Gmail Help)', 'https://support.google.com/a/answer/14229414'),
+    'gmail': ('Email sender guidelines FAQ (Gmail Help)', 'https://support.google.com/mail/answer/14229414'),
     'yahoo': ('Sender Best Practices (Yahoo Sender Hub)', 'https://senders.yahooinc.com/best-practices/'),
     'canspam': ('CAN-SPAM Act: A Compliance Guide for Business (FTC)', 'https://www.ftc.gov/business-guidance/resources/can-spam-act-compliance-guide-business'),
     'htsend': ('HTsend: email API and deliverability infrastructure', 'https://htsend.com/'),
