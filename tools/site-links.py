@@ -77,26 +77,34 @@ HOME = [('social-media-marketing', 'services#cat-social-media', 'See social medi
         ('backlink-building', 'pay/seo-growth-package', 'See the SEO growth package'), ('live-website', 'services#cat-websites-email', 'See website packages'),
         ('custom-email-address', 'pay/professional-email-setup', 'See professional email setup'), ('articles-content', 'pay/seo-article-pack', 'See the SEO article pack'),
         ('logo-design', 'pay/logo-design-pack', 'See the logo design pack')]
+JI = lambda t: f'<a href="https://jamesinvoicing.com/" target="_blank" rel="noopener">{t}</a>'
+HV = lambda t: f'<a href="https://htshieldvpn.com/" target="_blank" rel="noopener">{t}</a>'
 EDITS = {
+  'pricing.html': [('Pay by card or crypto through our payment partner. We never', f'Pay by card or crypto through our payment partner, {JI("JamesInvoicing")}. We never')],
+  'speed-test.html': [('<li>Compare your result with the speed included in your package before contacting your provider.</li>',
+     f'<li>Compare your result with the speed included in your package before contacting your provider.</li>\n<li>If you use a VPN, such as {HV("HTShieldVPN for Android and Fire TV")}, test once with it on and once with it off to see how much it changes your speed.</li>')],
   'index.html': [(f'<a class="more" href="services#{a}">Learn more &rarr;</a>', f'<a class="more" href="{h}">{t} &rarr;</a>') for a, h, t in HOME],
   'about-us.html': [
     ('<p>Our services include search engine optimization (SEO), social media marketing, content marketing, email marketing and other digital marketing solutions',
      '<p>Our services include <a href="services#cat-seo">search engine optimization (SEO)</a>, <a href="services#cat-social-media">social media marketing</a>, <a href="services#cat-content-ads">content marketing</a>, email marketing and other <a href="services">digital marketing services</a>'),
     ('<p>For questions about our services or business, please use our <a href="contact-us">contact page</a>.</p>',
-     '<p>Meet <a href="team">the people behind SocialTush</a>, see our <a href="pricing">fixed prices</a>, or earn 15% on every client you refer with our <a href="affiliate">affiliate program</a>. For questions about our services or business, please use our <a href="contact-us">contact page</a>.</p>')],
+     '<p>Meet <a href="team">the people behind SocialTush</a>, see our <a href="pricing">fixed prices</a>, or earn 15% on every client you refer with our <a href="affiliate">affiliate program</a>. For questions about our services or business, please use our <a href="contact-us">contact page</a>.</p>'),
+    ('<li>Registered business name: <strong>Kokombo Fast</strong></li>', f'<li>Registered business name: <strong>Kokombo Fast</strong></li>\n<li>Payment partner: {JI("JamesInvoicing")}, for card and crypto invoices</li>\n<li>VPN we recommend: {HV("HTShieldVPN")}, for Android phones, Android TV and Fire TV Stick</li>')],
   'team.html': [
     ('We work with businesses of every size on social media marketing, search engine optimization and backlinks, websites, content and logos.',
      'We work with businesses of every size on <a href="services#cat-social-media">social media marketing</a>, <a href="services#cat-seo">search engine optimization and backlinks</a>, <a href="services#cat-websites-email">websites</a>, content and <a href="services#cat-design-branding">logos</a>. Read more <a href="about-us">about SocialTush</a>.')],
   'affiliate.html': [('<li>Refer clients to SocialTush.</li>', '<li>Refer clients to SocialTush. See the <a href="services">services</a> and <a href="pricing">prices</a> you can offer.</li>')],
   'contact-us.html': [('<p>Brand name: SocialTush<br>Registered business: Kokombo Fast</p>',
      '<p>Brand name: SocialTush<br>Registered business: Kokombo Fast</p><p>Read <a href="about-us">about us</a>, compare our <a href="pricing">prices</a> or <a href="schedule-booking">book a 30-minute consultation</a>.</p>')],
-  'schedule-booking.html': [("<br>We'll confirm your time by email.</p>",
+  'schedule-booking.html': [('with crypto or card (JamesInvoicing).', f'with crypto or card ({JI("JamesInvoicing")}).'), ("<br>We'll confirm your time by email.</p>",
      "<br>We'll confirm your time by email.</p><p>Planning paid ads? Book a <a href=\"schedule-booking/social-media-advertising\">social media advertising session</a>, or see all <a href=\"services\">services</a> and <a href=\"pricing\">prices</a>.</p>")],
   'ip-checker.html': [
     ('<a href="password-generator">password generator</a>, learn about our <a href="services#seo">SEO services</a>',
-     '<a href="password-generator">password generator</a> or <a href="speed-test">internet speed test</a>, learn about our <a href="services#cat-seo">SEO services</a>')],
+     '<a href="password-generator">password generator</a> or <a href="speed-test">internet speed test</a>, learn about our <a href="services#cat-seo">SEO services</a>'),
+    ("so websites see the VPN server's IP address instead of yours. Detection", f"so websites see the VPN server's IP address instead of yours. To hide your own address on an Android phone or TV, you can use {HV('a VPN such as HTShieldVPN')}. Detection")],
   'email-checker.html': [('<a href="services#custom-email-address">custom email address service</a>', '<a href="pay/professional-email-setup">professional email setup</a>')],
-  'password-generator.html': [('<a href="ip-checker">IP address checker</a>.</p>', '<a href="ip-checker">IP address checker</a>. You can also run an <a href="speed-test">internet speed test</a>.</p>')],
+  'password-generator.html': [('<a href="ip-checker">IP address checker</a>.</p>', '<a href="ip-checker">IP address checker</a>. You can also run an <a href="speed-test">internet speed test</a>.</p>'),
+    ('and save it in your manager.</p>', f'and save it in your manager.</p>\n<p>On public Wi-Fi, {HV("an Android VPN like HTShieldVPN")} also encrypts your connection, but it does not replace strong, unique passwords.</p>')],
   'image-compressor.html': [('<p>Change a file to another format with the <a href="file-converter">file converter</a>.',
      '<p>Shrink PDFs, Office files, video and audio with the <a href="file-compressor">file compressor</a>, or change a file to another format with the <a href="file-converter">file converter</a>.')],
   'qr-code-generator.html': [('<a href="ip-checker">IP address checker</a>.</p>', '<a href="ip-checker">IP address checker</a>. Shorten a long link first with the <a href="url-shortener">URL shortener</a>. To make a file smaller, use the <a href="file-compressor">file compressor</a>.</p>')],
