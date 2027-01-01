@@ -63,6 +63,8 @@ page('domain-age-checker', 'Domain Age Checker', 'Domain Age Checker & Domain Av
   <noscript><p>This tool needs JavaScript turned on.</p></noscript>''',
   '''  <h2>What the check shows</h2>
   <ul><li><strong>Age:</strong> the time since the registry created the current registration, counting live.</li><li><strong>Availability:</strong> whether the registry has the name on record. If it does not, you can normally register it.</li><li><strong>Expiry date, registrar and status:</strong> when the registration ends, where it is registered and whether it is locked.</li><li><strong>SSL certificate:</strong> whether the website opens securely and how long its certificate lasts.</li></ul>
+  <h2>Check if a domain name is available</h2>
+  <p>Type the name you want, such as yourbusiness.com or yourbusiness.co.ke. If it is available, we link to registrars where you can buy it. If it is taken, choose Check other endings to see which versions of the name are still free.</p>
   <h2>Where the data comes from</h2>
   <p>We ask the official registry of each domain ending, such as Verisign for .com or KeNIC for .ke, through its public lookup services (RDAP and WHOIS). If a registry limits our server, your browser asks that registry directly. We keep answers for a short time so that we do not ask twice, and we never show owner names or contact details.</p>
   <h2>Before you buy an old domain</h2>
@@ -77,9 +79,9 @@ page('domain-age-checker', 'Domain Age Checker', 'Domain Age Checker & Domain Av
   dict(h1='Domain Age Checker', more='Check a certificate in detail with the <a href="ssl-checker">SSL certificate checker</a>, get one with the <a href="ssl-certificate-generator">free SSL certificate generator</a>, or see if a site is up with the <a href="website-status-checker">website status checker</a>. Need a website for your new domain? See our <a href="services#cat-websites-email">website packages</a>.'))
 
 KEYSEL = lambda i: f'<div><label for="{i}">Key type</label><select id="{i}"><option value="rsa2048">RSA 2048-bit (works everywhere)</option><option value="ec256">ECDSA P-256 (faster, modern)</option><option value="rsa4096">RSA 4096-bit</option></select></div>'
-page('ssl-certificate-generator', 'SSL Certificate Generator', 'Free SSL Certificate Generator (Trusted)',
-  'Free SSL certificate generator: get a trusted Let’s Encrypt certificate for your website in minutes, or make a CSR, private key or self-signed certificate.',
-  'Get a real SSL certificate that browsers trust, free from Let’s Encrypt. Your private key is made on your device and never leaves it.',
+page('ssl-certificate-generator', 'SSL Certificate Generator', 'Free SSL Certificate Generator & Download',
+  'Get a free SSL certificate for your website: generate it online, download the files and install them on cPanel, Nginx or Apache. Trusted by major browsers.',
+  'Generate a free SSL certificate that browsers trust, download it and install it on your website. It comes from Let’s Encrypt, and your private key is made on your device and never leaves it.',
   ['Trusted certificates from Let’s Encrypt', 'Several names and wildcards in one certificate', 'CSR and private key generator', 'Self-signed certificates for testing', 'Private key never leaves your device'],
   f'''  <div class="ct-tabs" role="tablist" aria-label="What to make">
     <button type="button" role="tab" id="ct-t1" data-k="free" aria-controls="ct-p1" aria-selected="true">Free trusted SSL</button>
@@ -127,7 +129,8 @@ page('ssl-certificate-generator', 'SSL Certificate Generator', 'Free SSL Certifi
   <noscript><p>This tool needs JavaScript turned on.</p></noscript>''',
   '''  <h2>How to get a free SSL certificate</h2>
   <ol><li>Type your domain and choose how to prove that it is yours.</li><li>Upload the small file to your website, or add the DNS record we show you.</li><li>Choose Check and get my certificate, then download the files.</li><li>Install them on your hosting and open your site with https://.</li></ol>
-  <h2>How to install the certificate</h2>
+  <h2>How to download and install your SSL certificate</h2>
+  <p>When the certificate is ready, choose Download all files (ZIP). Then follow the steps for your hosting.</p>
   <h3>cPanel and similar hosting panels</h3>
   <p>Open SSL/TLS, then Manage SSL sites. Choose your domain and paste certificate.crt into Certificate (CRT), private.key into Private Key (KEY) and ca_bundle.crt into Certificate Authority Bundle. In other panels, look for “Import SSL” or “Custom SSL”. If your hosting already offers a free SSL button, use that: it renews by itself.</p>
   <h3>Nginx</h3>
@@ -140,6 +143,7 @@ SSLCertificateKeyFile /etc/ssl/example/private.key</code></pre>
   <h2>Your private key stays with you</h2>
   <p>Your browser makes the private key and we never receive it. Your browser talks to Let’s Encrypt directly. Our server only looks at whether your proof file or DNS record is visible, and it does not save that. Let’s Encrypt lists every certificate it issues in public logs, so the domain names in it can be seen by anyone.</p>''',
   [('Is the certificate really free and trusted?', 'Yes. It is issued by Let’s Encrypt, a non-profit certificate authority trusted by all major browsers. Neither they nor we charge for it.'),
+   ('Can I download the SSL certificate and install it myself?', 'Yes. You download a ZIP with the certificate, the private key and the CA bundle, and install them in your hosting panel or on your server. Your hosting must allow custom SSL. Website builders such as Wix and Shopify usually add SSL for you instead.'),
    ('How long is the certificate valid?', 'Let’s Encrypt certificates are short-lived, up to about three months. We show the exact end date when yours is issued. It does not renew by itself, so add the reminder and make a new one before that date.'),
    ('What is the difference between a trusted and a self-signed certificate?', 'A trusted certificate is checked and signed by a certificate authority, so browsers open your site without a warning. A self-signed one encrypts the connection too, but browsers warn visitors. Use it only for testing.'),
    ('What is a CSR?', 'A certificate signing request is a small text file with your domain names and public key. You send it to a company when you buy a certificate. Keep the private key that is made with it.'),

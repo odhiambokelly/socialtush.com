@@ -151,7 +151,7 @@ TOOLS = {
   'favicon-checker.html': ('favicon checker', 'Favicon Checker: Google, Apple & Manifest Icons | SocialTush', 'Free favicon checker: see the icons Google, Apple devices and web app manifests use for your site, and what is missing or the wrong size.'),
   'file-compressor.html': ('file compressor', None, 'Free file compressor for PDF, Word, Excel, PowerPoint, photos, video, audio and ZIP. Many files get 80% smaller. Works in your browser, no upload.'),
   'domain-age-checker.html': ('domain age checker', None, 'Free domain age checker: see how old a domain is in years, months, days and seconds, when it expires, and whether it is taken or still available to register.'),
-  'ssl-certificate-generator.html': ('free ssl certificate generator', None, 'Free SSL certificate generator: get a trusted Let’s Encrypt certificate for your website in minutes, or make a CSR, private key or self-signed certificate.'),
+  'ssl-certificate-generator.html': ('free ssl certificate generator', None, 'Get a free SSL certificate for your website: generate it online, download the files and install them on cPanel, Nginx or Apache. Trusted by major browsers.'),
   'url-shortener.html': ('url shortener', None, 'Free URL shortener: turn long links into short, professional ones like socialtush.com/go/your-name. Custom names, QR codes and click counts. No sign-up.'),
   'file-converter.html': ('file converter', None, 'Free online file converter for 72 formats: images, documents, audio, video and archives, converted in your browser with no upload.'),
   'heading-structure-analyzer.html': ('heading checker', None, 'Free H1–H6 heading checker and outline analyzer: see every heading on a page, skipped levels, missing H1s and duplicates.'),
