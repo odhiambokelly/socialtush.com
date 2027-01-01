@@ -97,7 +97,7 @@ function table(cols, { sort, dir = -1, caption, rowClass, limit = 200 } = {}) {
   return { el: h('div', {}, h('div', { class: 'sx-scroll', tabindex: 0, role: 'region', 'aria-label': caption }, h('table', {}, h('caption', { class: 'sx-vh', text: caption }), h('thead', {}, h('tr', {}, ths)), body)), more), set(r) { rows = r; draw(); }, draw, sorted };
 }
 const serpOk = () => STATUS && STATUS.serp;
-const costNote = () => STATUS.serp.left === null ? '' : `${fmt(STATUS.serp.left)} free Google searches left this month, shared by all visitors. A result saved in the last 7 days costs nothing.`;
+const costNote = () => STATUS.serp.left === null ? '' : !STATUS.serp.available ? 'This month’s free Google searches are used up. They renew every month; results saved in the last 7 days still open.' : `${fmt(STATUS.serp.left)} free Google searches left this month, shared by all visitors. A result saved in the last 7 days costs nothing.`;
 
 /* ---------- 1. keyword research ---------- */
 function keywords(root) {
