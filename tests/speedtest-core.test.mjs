@@ -180,3 +180,13 @@ test('backup server: its ping is never used for ratings or advice', () => {
   assert.doesNotMatch(C.stability(far()).messages.map((m) => m.text).join(' '), /315|558/);
   assert.equal(C.grades(near).latency, 'poor', 'a normal test still counts its ping');
 });
+
+test('slotRates: parallel uploads that finish together are not counted twice', () => {
+  const T = [];                                   // 4 streams at 7 Mbps each = 28 Mbps, 2 MB per transfer
+  const ms = 2e6 * 8 / 7e6 * 1000 / 1;
+  for (let s = 0; s < 4; s++) for (let k = 0; k < 3; k++) T.push({ start: k * ms, end: (k + 1) * ms, bytes: 2e6 });
+  const r = C.slotRates(T, 1500, 6000, 500);
+  assert.equal(r.length, 9);
+  for (const p of r) assert.ok(Math.abs(p.bps / 1e6 - 28) < 0.01, String(p.bps));
+  assert.deepEqual(C.slotRates([], 1500, 1700, 500), []);
+});

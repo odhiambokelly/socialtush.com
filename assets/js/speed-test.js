@@ -370,6 +370,7 @@
   var BACKUP = SB && !(LOCAL && QS.get('sp_server')) ? { id: 'socialtush', name: 'SocialTush backup server', backup: true,
     download_url: SB.replace(/\/$/, '') + '/functions/v1/speedtest-server/__down', upload_url: SB.replace(/\/$/, '') + '/functions/v1/speedtest-server/__up',
     meta_url: null, locations_url: null } : null;
+  if (LOCAL && QS.get('sp_backup')) BACKUP = { id: 'socialtush', name: 'SocialTush backup server', backup: true, download_url: QS.get('sp_backup') + '/__down', upload_url: QS.get('sp_backup') + '/__up', meta_url: null, locations_url: null };   // local validation only
   function selectServer() {
     return Promise.all(servers.map(probe)).then(function (res) {
       if (res.some(function (r) { return r.ok; }) || !BACKUP) return res;
@@ -526,19 +527,22 @@
       return Promise.all([Promise.all(ps), loadedPings(LD, end)]).then(function () { clearInterval(tick); }, function (e) { clearInterval(tick); throw e; });
     }
     function uploadPhase() {
-      phase = 'upload'; var start = now(), end = start + UP_S * 1000, warm = start + 1500, SIZE = 2000000;
+      phase = 'upload'; var start = now(), end = start + UP_S * 1000, warm = start + 1500;
+      // about 2.3 s per transfer on this line, so slow lines still get results and fast ones are not limited by round trips
+      var SIZE = o.upMbps ? Math.round(Math.min(2e6, Math.max(1e5, o.upMbps * 1e6 / 8 / STREAMS * 2.3))) : 5e5;
       var body = new Uint8Array(SIZE); for (var k = 0; k < SIZE; k += 65536) crypto.getRandomValues(body.subarray(k, Math.min(SIZE, k + 65536)));
-      var done = [];
+      var done = [], open = [];
+      function measure() {       // only time slots that every running transfer has already passed
+        var upTo = Math.min(end, open.length ? Math.min.apply(null, open) : now());
+        var n = U.length; C.slotRates(done, warm, upTo, 500).slice(n).forEach(function (p) { if (p.bps > 0) U.push(p); });
+        if (U.length > n) emit('upload');
+      }
       function stream() {
         if (stopped || now() > end) return Promise.resolve();
-        var c = new AbortController(); ctrls.push(c);
+        var c = new AbortController(), s0 = now(); ctrls.push(c); open.push(s0);
         return fetch(o.uploadApiUrl, { method: 'POST', body: body, signal: c.signal }).then(function (r) {
           if (!r.ok) throw new Error('HTTP ' + r.status);
-          var t = now(); bytesU += SIZE; done.push({ t: t, b: SIZE });
-          if (t > warm) {
-            var win = done.filter(function (d) { return d.t > t - 2500; }), b = win.reduce(function (a, d) { return a + d.b; }, 0);
-            var span = Math.min(2500, t - start); if (span > 0) { U.push({ bps: b * 8 / (span / 1000), bytes: b, duration: span }); emit('upload'); }
-          }
+          bytesU += SIZE; done.push({ start: s0, end: now(), bytes: SIZE }); open.splice(open.indexOf(s0), 1); measure();
         }).then(stream);
       }
       var ps = []; for (var i = 0; i < STREAMS; i++) ps.push(stream());
@@ -568,6 +572,30 @@
     this.pause = function () { stopped = true; ctrls.forEach(function (c) { try { c.abort(); } catch (e) { /* ignore */ } }); };
   }
 
+  /** The main server answered at first but then refused requests: start again on the backup server. Nothing measured so
+   *  far is mixed into the new result. Calls giveUp() when there is no backup to use or it does not answer either. */
+  function switchToBackup(T, giveUp) {
+    if (!BACKUP || (T.server && T.server.server.backup) || navigator.onLine === false) { giveUp(); return; }
+    var old = T.engine, r = old && old.results; T.engine = null;      // callbacks of the old engine are ignored from here on
+    try { if (old) old.pause(); } catch (e) { /* ignore */ }
+    T.usedDown = bytesOf(safeArr(function () { return r.getDownloadBandwidthPoints(); })); T.usedUp = bytesOf(safeArr(function () { return r.getUploadBandwidthPoints(); }));
+    T.switched = true; T.phase = 'server'; T.counts = { d: 0, u: 0, l: 0, ld: 0, lu: 0 }; T.lastProgressAt = Date.now();
+    resetTiles(); resetStages(); chart.reset(); setGauge('idle', null, 'Connecting'); $('#sp-big').textContent = '…';
+    stage('server', 'active', 0.2, 'switching');
+    msg('info', 'The main test server stopped answering, so the test is starting again on the backup server.');
+    say('The main test server stopped answering. Starting again on the backup server.');
+    probe(BACKUP).then(function (b) {
+      if (T.over) return;
+      if (!b.ok) { giveUp(); return; }
+      T.server = { id: BACKUP.id, base: BACKUP.name, colo: null, name: BACKUP.name, city: null, country: null, lat: null, lon: null, rtt: b.rtt, checks: b.checks,
+        method: 'The main test server (speed.cloudflare.com) stopped answering during the test, so the test was run again on the SocialTush backup server. It is far away, so its ping is not your normal ping.',
+        server: BACKUP, skipped: servers.map(function (s) { return s.name; }), distance: null };
+      showServerChip(T.server, true); stage('server', 'done', 1, Math.round(b.rtt) + ' ms');
+      T.t0 = performance.now(); T.lastProgressAt = Date.now();
+      runEngine(T, T.server, null);
+    });
+  }
+
   function runEngine(T, srv, creds) {
     var p = plan(T.saver || !!(srv.server && srv.server.backup), !!creds, T.estimate);
     T.plan = p; T.packetLoss = !!creds;
@@ -575,26 +603,29 @@
       logAimApiUrl: null, logMeasurementApiUrl: null, measureDownloadLoadedLatency: true, measureUploadLoadedLatency: true };
     if (creds) { opts.turnServerUser = creds.username; opts.turnServerPass = creds.credential; opts.turnServerUri = 'turn.cloudflare.com:3478'; }
     var engine;
-    try { engine = srv.server.backup ? new ParallelEngine(opts) : new window.CFSpeedTest(opts); if (srv.server.backup) { T.plan.downCount = 11; T.plan.upCount = 8; } } catch (e) { fail(T, 'engine_error', 'The speed test engine could not start in this browser.'); return; }
+    try { engine = srv.server.backup ? new ParallelEngine(Object.assign({ upMbps: T.estimate && T.estimate.up }, opts)) : new window.CFSpeedTest(opts); if (srv.server.backup) { T.plan.downCount = 11; T.plan.upCount = 8; } } catch (e) { fail(T, 'engine_error', 'The speed test engine could not start in this browser.'); return; }
     T.engine = engine;
     stage('ping', 'active', 0, 'measuring'); setGauge('pg', null); say('Measuring ping.');
-    engine.onResultsChange = function (ev) { if (!T.over) progress(T, ev && ev.type); };
+    engine.onResultsChange = function (ev) { if (!T.over && T.engine === engine) progress(T, ev && ev.type); };
     T.connErrors = 0; T.aborts = 0;
     engine.onFinish = function (results) {
-      if (T.over) return;
+      if (T.over || T.engine !== engine) return;
       var fatal = results && results.raw && results.raw.error;
-      if (fatal) { fail(T, 'measurement_error', 'The measurement could not be completed (' + String(fatal).slice(0, 140) + '). No results are shown because the test did not finish.'); return; }
+      if (fatal) { switchToBackup(T, function () { fail(T, 'measurement_error', 'The measurement could not be completed (' + String(fatal).slice(0, 140) + '). No results are shown because the test did not finish.'); }); return; }
+      if (T.connErrors && (safe(function () { return results.getDownloadBandwidth(); }) == null || safe(function () { return results.getUploadBandwidth(); }) == null)) {   // refused part of the test
+        switchToBackup(T, function () { T.engine = engine; T.switched = false; T.usedDown = T.usedUp = 0; msg(); complete(T, results); }); return;
+      }
       complete(T, results);
     };
     // The engine reports two kinds of errors here: requests it skips (and continues), and fatal ones (then onFinish
     // follows with results.raw.error). A size class stopped by the 3.5 s limit is expected on slow links and is not
     // an error. Repeated real connection failures mean the numbers would not be trustworthy, so the test is failed.
     engine.onError = function (e) {
-      if (T.over) return;
+      if (T.over || T.engine !== engine) return;
       var m = String(e && e.message ? e.message : e || '');
       if (/aborted\. Request exceeded abortRequestDuration/.test(m)) { T.aborts++; return; }
       if (/packet loss/i.test(m)) { T.packetLoss = false; return; }
-      if (++T.connErrors >= 3) fail(T, 'connection_errors', 'The connection to the test server failed repeatedly during the measurement (' + m.slice(0, 120) + '). No results are shown because they would not be reliable. Please try again.');
+      if (++T.connErrors >= 3) switchToBackup(T, function () { fail(T, 'connection_errors', 'The connection to the test server failed repeatedly during the measurement (' + m.slice(0, 120) + '). No results are shown because they would not be reliable. Please try again.'); });
     };
     engine.play();
   }
@@ -657,7 +688,7 @@
       loaded_up_ms: safe(function () { return results.getUpLoadedLatency(); }),
       packet_loss: T.packetLoss ? safe(function () { return results.getPacketLoss(); }) : null,
       fluctuation_down: C.fluctuation(dPts, 250), fluctuation_up: C.fluctuation(uPts, 250),
-      bytes_down: bytesOf(dPts), bytes_up: bytesOf(uPts),
+      bytes_down: bytesOf(dPts) + (T.usedDown || 0), bytes_up: bytesOf(uPts) + (T.usedUp || 0),
       duration_ms: safe(function () { return results.getTotalDurationMs(); }) || Math.round(performance.now() - T.t0),
       started_at: T.startedAt.toISOString(), finished_at: new Date().toISOString(), data_saver: T.saver,
       server: T.server, net: net ? Object.assign({}, net) : null, browser: browserName(), device: deviceType(),
@@ -675,7 +706,7 @@
     tile('t-loss', C.formatLoss(R.packet_loss), null, R.packet_loss == null ? 'Not measurable in this test' : '');
     setGauge('dl', R.download_bps, 'Download');
     stage('final', 'done', 1, o.label);
-    if (far) msg('info', 'The main test server could not be reached, so a distant backup server was used. Your speeds are real, but the ping shown is to that server, not your normal ping, and does not count in your rating. To see your real ping, wait a few minutes and test again. If it keeps happening, pause any ad blocker or VPN for this page.');
+    if (far) msg('info', 'The main test server ' + (T.switched ? 'stopped answering during the test' : 'could not be reached') + ', so a distant backup server was used. Your speeds are real, but the ping shown is to that server, not your normal ping, and does not count in your rating. To see your real ping, wait a few minutes and test again. If it keeps happening, pause any ad blocker or VPN for this page.');
     say('Test complete. Download ' + C.formatSpeed(R.download_bps).text + ', upload ' + C.formatSpeed(R.upload_bps).text + ', ' + pingName(R, 'ping') + ' ' + C.formatMs(R.latency_ms) + '. Connection quality: ' + o.label + '.');
     lastResult = R;
     var after = function () {

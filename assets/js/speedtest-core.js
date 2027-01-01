@@ -298,6 +298,18 @@
     return { cv: sd / mean, samples: xs.length, min: Math.min.apply(null, xs), max: Math.max.apply(null, xs) };
   }
 
+  /** Throughput from whole parallel transfers: each one's bytes are spread evenly over its own time, then summed per time slot.
+   *  (Counting bytes at the moment a transfer ends double-counts when transfers finish in groups.) Times in ms. */
+  function slotRates(transfers, from, to, slotMs) {
+    var out = [];
+    for (var a = from; a + slotMs <= to + 0.5; a += slotMs) {
+      var b = a + slotMs, bytes = 0;
+      transfers.forEach(function (x) { var over = Math.min(b, x.end) - Math.max(a, x.start); if (over > 0 && x.end > x.start) bytes += x.bytes * over / (x.end - x.start); });
+      out.push({ bps: bytes * 8 / (slotMs / 1000), bytes: bytes, duration: slotMs });
+    }
+    return out;
+  }
+
   function stability(r, cfg) {
     cfg = cfg || DEFAULTS; var far = remotePing(r);
     var g = grades(r, cfg), msgs = [], L = num(r.latency_ms);
@@ -399,7 +411,7 @@
   return {
     DEFAULTS: DEFAULTS, config: config, mbps: mbps, formatSpeed: formatSpeed, formatMs: formatMs, formatLoss: formatLoss,
     formatBytes: formatBytes, formatDuration: formatDuration, transferSeconds: transferSeconds,
-    classify: classify, remotePing: remotePing, grades: grades, overall: overall, useCases: useCases, devices: devices,
+    classify: classify, remotePing: remotePing, slotRates: slotRates, grades: grades, overall: overall, useCases: useCases, devices: devices,
     ladder: ladder, ladderSentence: ladderSentence, fluctuation: fluctuation, stability: stability, diagnostics: diagnostics, distanceKm: distanceKm,
     flagEmoji: flagEmoji, gaugePos: gaugePos, GAUGE_TICKS: GAUGE_TICKS, maskIp: maskIp, median: median, clamp: clamp
   };
