@@ -1,4 +1,6 @@
 // Run: node tests/seo-keywords.test.mjs   (pure functions only; no network)
+import test from 'node:test';
+import { research } from '../assets/js/seo-keywords.js';
 import assert from 'node:assert/strict';
 import { intentOf, isQuestion, placeOf, cluster, pagesFor, tokens, topicWords, compareTopics } from '../assets/js/seo-keywords.js';
 import { parseRobots, robotsAllowed } from '../assets/js/seo-audit.js';
@@ -68,3 +70,14 @@ t('long competitor titles still match a shorter page of yours', () => {
   assert.deepEqual(r.gaps.map((x) => x.url), ['https://tinypng.com/bg']);
 });
 console.log('ok', n, 'tests');
+test('research gives up quickly when the server is gone, and keeps what it already has', async () => {
+  const real = globalThis.fetch; let n = 0;
+  try {
+    globalThis.fetch = async () => { n++; throw new TypeError('down'); };
+    await assert.rejects(research('seo agency'), /not answering/); assert.ok(n < 9, 'asked ' + n);
+    n = 0; globalThis.fetch = async () => { if (n++ < 10) return new Response(JSON.stringify({ suggestions: ['seo agency ' + n] })); throw new TypeError('down'); };
+    const r = await research('seo agency'); assert.equal(r.rows.length, 10); assert.equal(r.failed, r.queries - 10); assert.ok(n < 24, 'asked ' + n);
+    globalThis.fetch = async () => new Response(JSON.stringify({ suggestions: ['seo agency kenya'] }));
+    assert.equal((await research('seo agency')).failed, 0);
+  } finally { globalThis.fetch = real; }
+});

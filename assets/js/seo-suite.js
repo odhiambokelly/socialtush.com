@@ -1,7 +1,7 @@
 /* SocialTush /seo: keyword research, SERP analysis, rank tracking, backlink checker, site explorer.
    Every number comes from a named free source; nothing is estimated or invented. What a source cannot tell is left out.
    This page never uses the paid data service. Projects and favourites stay in this browser. */
-import { research } from './seo-keywords.js?v=9';
+import { research, fetchJson } from './seo-keywords.js?v=10';
 import { ENDPOINT, toCsv } from './seo-audit.js?v=9';
 import { parseGsc, unzip, movement, scoreBand, difficulty, findLinks, cleanHost } from './seo-suite-core.js?v=1';
 
@@ -26,11 +26,10 @@ function h(tag, a, ...kids) {
 }
 const S = (tag, a, ...kids) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in a) e.setAttribute(k, a[k]); e.append(...kids); return e; };
 const msg = (t, err) => h('p', { class: 'sx-msg' + (err ? ' err' : ''), role: err ? 'alert' : 'status', text: t });
+const LIMIT = { status: 10, links: 25, scores: 25, archive: 95 }; /* seconds to wait for an answer; 45 for the rest */
 async function get(base, q, signal) {
-  let r;
-  try { r = await fetch(base + '?' + new URLSearchParams(q), { signal, cache: 'no-store' }); } catch (e) { if (e.name === 'AbortError') throw e; throw new Error('The data service could not be reached. Check your connection and try again.'); }
-  const d = await r.json().catch(() => null);
-  if (!d) throw new Error('The data service gave an unreadable answer (HTTP ' + r.status + ').');
+  const { status, data: d } = await fetchJson(base + '?' + new URLSearchParams(q), signal, LIMIT[q.mode] || 45);
+  if (!d) throw new Error('The data service gave an unreadable answer (HTTP ' + status + ').');
   if (d.error) { const e = new Error(d.message || 'Not available right now.'); e.code = d.error; throw e; }
   return d;
 }
@@ -96,8 +95,9 @@ function table(cols, { sort, dir = -1, caption, rowClass, limit = 200 } = {}) {
   }
   return { el: h('div', {}, h('div', { class: 'sx-scroll', tabindex: 0, role: 'region', 'aria-label': caption }, h('table', {}, h('caption', { class: 'sx-vh', text: caption }), h('thead', {}, h('tr', {}, ths)), body)), more), set(r) { rows = r; draw(); }, draw, sorted };
 }
-const serpOk = () => STATUS && STATUS.serp;
-const costNote = () => STATUS.serp.left === null ? '' : !STATUS.serp.available ? 'This month’s free Google searches are used up. They renew every month; results saved in the last 7 days still open.' : `${fmt(STATUS.serp.left)} free Google searches left this month, shared by all visitors. A result saved in the last 7 days costs nothing.`;
+/* until the server has answered, Google checks count as available: the page must never wait for the server */
+const serpOk = () => !STATUS || !!STATUS.serp;
+const costNote = () => !STATUS || !STATUS.serp || STATUS.serp.left === null ? '' : !STATUS.serp.available ? 'This month’s free Google searches are used up. They renew every month; results saved in the last 7 days still open.' : `${fmt(STATUS.serp.left)} free Google searches left this month, shared by all visitors. A result saved in the last 7 days costs nothing.`;
 
 /* ---------- 1. keyword research ---------- */
 function keywords(root) {
@@ -163,7 +163,7 @@ function keywords(root) {
     }
     function serpMini(kw, g, l) {
       const box = h('div', { class: 'sx-box' }, h('h3', { text: 'Who ranks on Google' })), go = h('button', { type: 'button', class: 'btn btn-primary btn-s', text: 'Analyse Google results', onclick: () => { show('serp'); document.dispatchEvent(new CustomEvent('sx-serp', { detail: { q: kw, gl: g, hl: l } })); } });
-      box.append(h('p', { text: costNote() }), go);
+      box.append(h('p', { class: 'sx-cost', text: costNote() }), go);
       get(DATA, { mode: 'serp', q: kw, gl: g, hl: l, peek: 1 }).then((d) => { const k = difficulty(d.organic); go.before(h('p', {}, 'Link difficulty: ', scoreEl(k.score), ' ' + k.label), h('ul', { class: 'sx-list' }, d.organic.slice(0, 5).map((o) => h('li', {}, h('span', { text: o.pos + '. ' + o.host }), scoreEl(o.score))))); }).catch(() => {});
       return box;
     }
@@ -178,13 +178,13 @@ function keywords(root) {
 /* ---------- 2. SERP analysis ---------- */
 function serp(root) {
   const out = h('div'), q = h('input', { type: 'text', maxlength: 100, required: true, placeholder: 'e.g. tacos recipe', autocomplete: 'off' }), gl = h('select', {}, options(COUNTRY, 'us')), hl = h('select', {}, options(LANG, 'en')), dev = h('select', {}, h('option', { value: 'desktop', text: 'Desktop' }), h('option', { value: 'mobile', text: 'Mobile' }));
-  const form = h('form', { class: 'sx-card' }, h('div', { class: 'sx-bar' }, h('label', { class: 'grow' }, 'Keyword', q), h('label', {}, 'Country', gl), h('label', {}, 'Language', hl), h('label', {}, 'Device', dev), h('button', { class: 'btn btn-primary', type: 'submit', text: 'Analyse results' })), h('p', { class: 'sx-note', text: costNote() }));
+  const form = h('form', { class: 'sx-card' }, h('div', { class: 'sx-bar' }, h('label', { class: 'grow' }, 'Keyword', q), h('label', {}, 'Country', gl), h('label', {}, 'Language', hl), h('label', {}, 'Device', dev), h('button', { class: 'btn btn-primary', type: 'submit', text: 'Analyse results' })), h('p', { class: 'sx-note sx-cost', text: costNote() }));
   root.append(form, out);
   document.addEventListener('sx-serp', (e) => { q.value = e.detail.q; gl.value = e.detail.gl; hl.value = e.detail.hl; form.requestSubmit(); });
   runner(form, out, async (signal) => {
     out.replaceChildren(msg('Getting live Google results…'));
     const d = await get(DATA, { mode: 'serp', q: q.value, gl: gl.value, hl: hl.value, device: dev.value }, signal);
-    if (!d.cached) refreshStatus().then(() => { form.querySelector('.sx-note').textContent = costNote(); });
+    if (!d.cached) refreshStatus();
     if (!d.organic.length) return out.replaceChildren(msg('Google returned no normal results for this keyword.'));
     const k = difficulty(d.organic), weak = d.organic.filter((o) => typeof o.score === 'number').sort((x, y) => x.score - y.score)[0], mine = h('input', { type: 'text', placeholder: 'yourwebsite.com', 'aria-label': 'Your website' }), cmp = h('div');
     const t = table([{ k: 'pos', t: '#', num: true, asc: true, v: (r) => r.pos }, { k: 'title', t: 'Page', v: (r) => r.title, cell: (r) => h('div', {}, ext(r.link, r.title || r.link), h('div', { class: 'sx-url', text: r.link })) }, { k: 'score', t: 'Link score', num: true, v: (r) => r.score, cell: (r) => scoreEl(r.score) }, { k: 'in', t: 'Linking websites', num: true, v: (r) => r.in, cell: (r) => fmt(r.in) }, { k: 'x', t: '', opt: true, cell: (r) => h('button', { type: 'button', class: 'btn btn-ghost btn-s', text: 'Backlinks', 'aria-label': 'Backlinks of ' + r.host, onclick: () => { show('backlinks'); document.dispatchEvent(new CustomEvent('sx-links', { detail: r.host })); } }) }], { sort: 'pos', dir: 1, caption: 'Google results for ' + d.q });
@@ -224,7 +224,7 @@ function ranks(root) {
       file.value = '';
     });
     async function check(btn) {
-      const due = rows.filter((r) => r.live !== new Date().toISOString().slice(0, 10)).slice(0, STATUS.serp.perVisitor); if (!due.length) return note.replaceChildren(msg('Every keyword was already checked today.'));
+      const due = rows.filter((r) => r.live !== new Date().toISOString().slice(0, 10)).slice(0, STATUS && STATUS.serp ? STATUS.serp.perVisitor : 10); if (!due.length) return note.replaceChildren(msg('Every keyword was already checked today.'));
       busy(btn, true); let n = 0;
       try { for (const r of due) { btn.textContent = `Checking ${++n} of ${due.length}…`; const d = await get(DATA, { mode: 'serp', q: r.kw, gl: p.gl, hl: 'en', device: p.dev }); const at = d.organic.find((o) => o.host === p.domain || (o.host || '').endsWith('.' + p.domain)), dd = d.fetchedAt.slice(0, 10), l = p.kw[r.kw]; if (!l.some((x) => x.d === dd && x.s === 'live')) l.push({ d: dd, p: at ? at.pos : null, n: 10, s: 'live', u: at ? at.link : undefined }); keep(); } await refreshStatus(); open(id); } catch (e) { await refreshStatus(); open(id); out.prepend(msg(e.message, true)); }
     }
@@ -233,7 +233,7 @@ function ranks(root) {
     t.set(rows);
     out.replaceChildren(h('div', { class: 'sx-card', style: 'margin-top:16px' }, h('div', { class: 'sx-head' }, h('div', {}, h('h3', { text: p.domain }), h('p', { text: p.gl ? COUNTRY[p.gl] + ' · ' + p.dev : 'Google Search Console data' })), h('div', { class: 'push' }, h('button', { type: 'button', class: 'btn btn-primary btn-s', text: 'Import from Search Console', onclick: () => file.click() }), serpOk() && rows.length ? h('button', { type: 'button', class: 'btn btn-ghost btn-s', text: 'Check ranks now', onclick: (e) => check(e.target) }) : null, h('button', { type: 'button', class: 'btn btn-ghost btn-s', text: 'Delete tracking', onclick: () => { if (confirm('Delete the tracking for ' + p.domain + ' from this browser?')) { delete P[id]; keep(); home(); } } }), file)),
         h('details', { open: !rows.length }, h('summary', { text: 'How to get your real Google positions, free and without limits' }), h('ol', {}, h('li', {}, 'Open ', ext('https://search.google.com/search-console/performance/search-analytics', 'Google Search Console, Performance'), ' for your website and tick “Average position”.'), h('li', { text: 'Press Export at the top right and choose “Download CSV”.' }), h('li', { text: 'Press “Import from Search Console” here and pick the downloaded ZIP. Import again next week to see what moved.' })), h('p', { text: 'The file is read on your device and is not uploaded.' })),
-        serpOk() ? h('details', { open: !rows.length }, h('summary', { text: 'Or add keywords and check Google directly' }), h('div', { class: 'sx-bar', style: 'padding:8px 0' }, h('div', { class: 'grow' }, add), h('button', { type: 'button', class: 'btn btn-ghost', text: 'Add keywords', onclick: () => { add.value.split('\n').map((x) => x.trim().toLowerCase().replace(/\s+/g, ' ')).filter((x) => x && x.length <= 100).slice(0, 100).forEach((k) => { p.kw[k] ||= []; }); keep(); open(id); } })), h('p', { text: 'Each check looks at the first page of results. ' + costNote() })) : null), note,
+        serpOk() ? h('details', { open: !rows.length }, h('summary', { text: 'Or add keywords and check Google directly' }), h('div', { class: 'sx-bar', style: 'padding:8px 0' }, h('div', { class: 'grow' }, add), h('button', { type: 'button', class: 'btn btn-ghost', text: 'Add keywords', onclick: () => { add.value.split('\n').map((x) => x.trim().toLowerCase().replace(/\s+/g, ' ')).filter((x) => x && x.length <= 100).slice(0, 100).forEach((k) => { p.kw[k] ||= []; }); keep(); open(id); } })), h('p', {}, 'Each check looks at the first page of results. ', h('span', { class: 'sx-cost', text: costNote() }))) : null), note,
       rows.length ? h('div', {}, h('div', { class: 'sx-tiles' }, tile(fmt(rows.length), 'Keywords'), tile(fmt(ranked.filter((r) => r.pos <= 3).length), 'In the top 3'), tile(fmt(ranked.filter((r) => r.pos <= 10.5).length), 'On the first page'), p.daily.length ? tile(fmt(clicks), 'Visits from Google', `${day(p.daily[0].d)} to ${day(p.daily[p.daily.length - 1].d)}`) : null),
         h('div', { class: 'sx-grid two' }, h('div', { class: 'sx-card' }, h('div', { class: 'sx-tools' }, find, h('div', { class: 'push' }, h('button', { type: 'button', class: 'btn btn-ghost btn-s', text: 'Export CSV', onclick: () => save('ranks-' + p.domain + '.csv', toCsv([['Keyword', 'Date', 'Position', 'Visits', 'Times shown', 'Source'], ...Object.entries(p.kw).flatMap(([k, l]) => l.map((x) => [k, x.d, x.p ?? 'not in top ' + x.n, x.c ?? '', x.i ?? '', x.s === 'gsc' ? 'Search Console' : 'Google check']))])) }))), t.el, h('p', { class: 'sx-src', text: 'Search Console positions are averages over the exported period. Changes compare the last two checks from the same source.' })),
           h('div', { class: 'sx-grid', style: 'margin-top:0' }, p.daily.length > 1 ? h('div', { class: 'sx-card sx-box' }, h('h3', { text: 'Visits from Google per day' }), line(p.daily.map((x) => ({ label: day(x.d), v: x.c })), { name: 'Visits from Google', min: 0 })) : null, moves('Top gainers', up, 'Nothing moved up yet. This needs at least two checks.'), moves('Top losers', dn, 'Nothing moved down.')))) : '');
@@ -316,15 +316,22 @@ const TOOLS = { keywords, serp, ranks, backlinks, explorer }, started = new Set(
 function show(id, focus) {
   const btn = $('tab-' + id); if (!btn || btn.hidden) id = 'keywords';
   for (const k in TOOLS) { const on = k === id, b = $('tab-' + k); b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; $('panel-' + k).hidden = !on; if (on && focus) b.focus(); if (on) b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
-  if (!started.has(id)) { started.add(id); TOOLS[id]($('app-' + id)); }
+  if (!started.has(id)) { started.add(id); const app = $('app-' + id); app.replaceChildren(); TOOLS[id](app); }
   if (location.hash.slice(1) !== id) history.replaceState(null, '', location.pathname + location.search + '#' + id);
 }
-async function refreshStatus() { try { STATUS = await get(DATA, { mode: 'status' }); } catch (e) { STATUS ||= {}; } }
-(async () => {
-  await refreshStatus();
-  $('tab-serp').hidden = !serpOk();
+async function refreshStatus() {
+  let down = false; try { STATUS = await get(DATA, { mode: 'status' }); } catch (e) { down = !!e.down; }
+  $('sx-down').hidden = !down;
+  document.querySelectorAll('.sx-cost').forEach((e) => { e.textContent = costNote(); });
+  if (!serpOk() && !$('tab-serp').hidden) { const on = !$('panel-serp').hidden; $('tab-serp').hidden = true; if (on) show('keywords'); }
+  return !down;
+}
+{
   const tabs = [...document.querySelectorAll('.sx-tabs button')];
   tabs.forEach((b) => { b.addEventListener('click', () => show(b.id.slice(4))); b.addEventListener('keydown', (e) => { const l = tabs.filter((x) => !x.hidden), i = l.indexOf(b), n = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: l.length - 1 }[e.key]; if (n !== undefined) { e.preventDefault(); show(l[(n + l.length) % l.length].id.slice(4), true); } }); });
   window.addEventListener('hashchange', () => { const t = location.hash.slice(1); if (TOOLS[t]) show(t); });
   show(TOOLS[location.hash.slice(1)] ? location.hash.slice(1) : 'keywords');
-})();
+  /* the forms are on the page now; ask the server afterwards and keep asking while it does not answer */
+  const ask = async (again) => { if ((again && document.hidden) || !await refreshStatus()) setTimeout(ask, 30000, true); };
+  ask();
+}

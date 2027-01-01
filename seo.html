@@ -88,16 +88,17 @@
 <section class="sx" aria-label="SEO tools"><div class="wrap">
   <div class="sx-tabs" role="tablist" aria-label="SEO tools">
     <button type="button" role="tab" id="tab-keywords" aria-controls="panel-keywords" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>Keyword research</button>
-    <button type="button" role="tab" id="tab-serp" aria-controls="panel-serp" aria-selected="false" hidden tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h13"/></svg>SERP analysis</button>
+    <button type="button" role="tab" id="tab-serp" aria-controls="panel-serp" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h13"/></svg>SERP analysis</button>
     <button type="button" role="tab" id="tab-ranks" aria-controls="panel-ranks" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-9"/><path d="M15 6h6v6"/></svg>Rank tracking</button>
     <button type="button" role="tab" id="tab-backlinks" aria-controls="panel-backlinks" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1"/><path d="M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/></svg>Backlink checker</button>
     <button type="button" role="tab" id="tab-explorer" aria-controls="panel-explorer" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>Site explorer</button>
   </div>
+  <p class="sx-msg err" id="sx-down" role="status" hidden>Our data server is not answering right now, so lookups may fail. This page keeps checking and this message disappears when it is back.</p>
   <noscript><p class="sx-msg err">These tools need JavaScript. Please turn it on in your browser.</p></noscript>
   <div class="sx-panel" role="tabpanel" id="panel-keywords" aria-labelledby="tab-keywords">
     <h2>Keyword research</h2>
     <p class="sx-sub">Find what people really search for, with questions, intent and Google Trends interest by country.</p>
-    <div id="app-keywords"></div>
+    <div id="app-keywords"><p class="sx-msg">Loading the tool&hellip;</p></div>
   </div>
   <div class="sx-panel" role="tabpanel" id="panel-serp" aria-labelledby="tab-serp" hidden>
     <h2>SERP analysis</h2>
@@ -194,7 +195,7 @@
 })();
 </script>
 <script src="assets/js/auth-config.js?v=2"></script>
-<script type="module" src="assets/js/seo-suite.js?v=1"></script>
+<script type="module" src="assets/js/seo-suite.js?v=2" onerror="document.querySelectorAll('[id^=app-]').forEach(function(e){e.textContent='The tool could not load. Please refresh the page.'})"></script>
 <script src="assets/js/auth-nav.js?v=8"></script>
 <script src="/assets/js/falling-stars.js?v=2" defer></script>
 <script src="/assets/js/status-dot.js?v=1" defer></script>

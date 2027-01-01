@@ -62,11 +62,26 @@ export function pagesFor(kw, pages) {
 }
 
 export const ENGINES = { google: 'Google', ddg: 'DuckDuckGo', youtube: 'YouTube' };
+/** fetch + JSON with a time limit that also covers the body, so a server that never answers cannot hang a page.
+    A failed or late connection throws an error with down = true; the caller's own cancel stays an AbortError. */
+export async function fetchJson(url, signal, seconds) {
+  const c = new AbortController(), stop = () => c.abort(); let late = false;
+  if (signal) { if (signal.aborted) stop(); else signal.addEventListener('abort', stop); }
+  const timer = setTimeout(() => { late = true; stop(); }, seconds * 1000);
+  try {
+    const r = await fetch(url, { signal: c.signal, cache: 'no-store' }), text = await r.text(); let data = null;
+    try { data = JSON.parse(text); } catch (e) { /* not JSON */ }
+    return { status: r.status, data };
+  } catch (e) {
+    if (e.name === 'AbortError' && !late) throw e;
+    throw Object.assign(new Error('Our data server is not answering right now. Please try again in a few minutes.'), { down: true });
+  } finally { clearTimeout(timer); if (signal) signal.removeEventListener('abort', stop); }
+}
 async function suggest(q, hl, gl, signal, engine = 'google') {
   const u = ENDPOINT + '?mode=suggest&engine=' + engine + '&q=' + encodeURIComponent(q) + '&hl=' + encodeURIComponent(hl) + '&gl=' + encodeURIComponent(gl);
-  const r = await fetch(u, { signal, cache: 'no-store' });
-  if (r.status === 429) throw new Error('Too many keyword lookups in the last hour. Please try again later.');
-  const d = await r.json();
+  const { status, data: d } = await fetchJson(u, signal, 20);
+  if (status === 429) throw new Error('Too many keyword lookups in the last hour. Please try again later.');
+  if (!d) throw new Error('The data server gave an unreadable answer (HTTP ' + status + ').');
   if (d.error) throw new Error(d.message || 'Suggestions are not available right now.');
   return d.suggestions || [];
 }
@@ -82,30 +97,33 @@ export async function research(seed, { hl = 'en', gl = '' } = {}, onProgress, si
   // DuckDuckGo does not localise reliably by country (tested: 'ke-en' = worldwide, 'us-en' returned Indian localities), so it is used only for worldwide searches
   const queries = [...gq.map((q) => ['google', q]), ...(gl ? [] : short.map((q) => ['ddg', q])), ...short.map((q) => ['youtube', q])];
   const found = new Map(); // keyword -> {from, engines:Set}
-  let done = 0, failed = 0, lastErr = null, i = 0;
+  let done = 0, lastErr = null, i = 0, answered = 0, downs = 0;
+  const all = new AbortController(), cancel = () => all.abort(); if (signal) signal.addEventListener('abort', cancel);
   async function worker() {
     while (i < queries.length) {
       if (signal && signal.aborted) return;
       const [engine, q] = queries[i++];
       try {
-        for (const s of await suggest(q, hl, gl, signal, engine)) {
+        const list = await suggest(q, hl, gl, all.signal, engine); answered++; downs = 0;
+        for (const s of list) {
           const k = norm(s); if (!k) continue;
           if (!found.has(k)) found.set(k, { from: q, engines: new Set() });
           found.get(k).engines.add(engine);
         }
       }
-      catch (e) { if (e.name === 'AbortError') return; failed++; lastErr = e; if (/Too many/.test(e.message)) throw e; }
+      catch (e) { if (e.name === 'AbortError') return; lastErr = e; if (/Too many/.test(e.message)) throw e;
+        if (!e.down) downs = 0; else if (++downs >= (answered ? 8 : 4)) { i = queries.length; cancel(); return; } /* the server is gone: do not wait for every query */ }
       done++;
       if (onProgress) onProgress({ done, total: queries.length, found: found.size });
     }
   }
-  await Promise.all([worker(), worker(), worker(), worker()]);
+  try { await Promise.all([worker(), worker(), worker(), worker()]); } finally { if (signal) signal.removeEventListener('abort', cancel); }
   if (!found.size && lastErr) throw lastErr;
   const keywords = Array.from(found.keys());
   const rows = keywords.map((k) => ({ keyword: k, intent: intentOf(k), question: isQuestion(k), place: placeOf(k), words: tokens(k).length,
     from: found.get(k).from, engines: Array.from(found.get(k).engines) }));
   rows.sort((a, b) => b.engines.length - a.engines.length);
-  return { seed, hl, gl, queries: queries.length, failed, rows, clusters: cluster(keywords, seed), fetchedAt: new Date().toISOString() };
+  return { seed, hl, gl, queries: queries.length, failed: queries.length - answered, rows, clusters: cluster(keywords, seed), fetchedAt: new Date().toISOString() };
 }
 
 /* ---------- free competitor comparison (page topics from two crawls) ---------- */
