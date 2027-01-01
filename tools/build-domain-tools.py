@@ -21,6 +21,7 @@ def page(slug, name, title, desc, lead, feats, app, prose, faqs, script, steps):
     s = re.sub(r'<link rel="stylesheet" href="assets/css/tools\.css[^>]*>', '<link rel="stylesheet" href="assets/css/domain-tools.css?v=1">', s, count=1)
     s = re.sub(r'<style>.*?</style>\n?', '', s, flags=re.S)
     s = s.replace('<a href="url-shortener" aria-current="page">', '<a href="url-shortener">')
+    s = re.sub(rf'(<li><a href="{slug}")>(?=(Domain Age &amp; Availability|Free SSL Certificate Generator)</a></li>)', r'\1 aria-current="page">', s, count=1)   # the no-JS menu entry
     faq = '\n'.join(f'<details><summary>{E(q)}</summary><p>{E(a)}</p></details>' for q, a in faqs)
     main = f'''<main id="main">
 <section class="page-hero"><div class="wrap">
@@ -144,5 +145,5 @@ SSLCertificateKeyFile /etc/ssl/example/private.key</code></pre>
    ('What is a CSR?', 'A certificate signing request is a small text file with your domain names and public key. You send it to a company when you buy a certificate. Keep the private key that is made with it.'),
    ('I lost my private key. Can you send it to me?', 'No. It is made on your device and we never have a copy. Make a new certificate and save both files.'),
    ('Can I get a wildcard certificate?', 'Yes. Type *.example.com, and example.com too if you want to cover both, then choose the DNS method.')],
-  'cert-page.js?v=1',
+  'cert-page.js?v=2',
   dict(h1='Free SSL Certificate Generator', more='After installing, test your site with the <a href="ssl-checker">SSL certificate checker</a>. See when a domain was registered with the <a href="domain-age-checker">domain age checker</a>, or make a strong password with the <a href="password-generator">password generator</a>. Would you like us to set it up for you? See our <a href="services#cat-websites-email">website services</a>.'))

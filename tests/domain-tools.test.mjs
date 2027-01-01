@@ -93,4 +93,24 @@ await ok('acme refused', async () => {
   const ca = fakeCa({ failProof: true }), a = new C.Acme({ directory: 'https://ca.test/dir', fetchFn: ca.fetchFn, wait: async () => {} });
   await a.register(); const p = await a.proofs(await a.order(['example.com']), 'http-01'); await assert.rejects(a.confirm(p[0]), /could not confirm the proof.*wrong text/);
 });
-console.log(n + ' of 8 groups passed');
+await ok('dropped connections', async () => {
+  // before: the request never arrived; after: it arrived but the answer was lost
+  // one request in ten is lost at random (fixed seed), 200 orders
+  let seed = 7; const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647; let drops = 0;
+  for (let run = 0; run < 200; run++) {
+    const ca = fakeCa(), fetchFn = async (...x) => { const d = rnd() < 0.1 ? (drops++, rnd() < 0.5 ? 1 : 2) : 0; if (d === 1) throw new TypeError('Failed to fetch'); const r = await ca.fetchFn(...x); if (d === 2) throw new TypeError('Failed to fetch'); return r; };
+    const a = new C.Acme({ directory: 'https://ca.test/dir', fetchFn, wait: async () => {} }); await a.register();
+    const o = await a.order(['example.com', '*.example.com']); for (const x of await a.proofs(o, 'dns-01')) await a.confirm(x);
+    assert.equal(C.splitChain(await a.finish(o, await C.makeCsr(await C.makeKey('ec256'), ['example.com', '*.example.com']))).length, 2);
+  }
+  assert(drops > 250, 'drops ' + drops);
+  // the finalize answer itself is lost: it must be sent once only (the stand-in refuses a second one)
+  for (const how of ['before', 'after']) {
+    const ca = fakeCa(); let lost = 0, sent = 0; const fetchFn = async (u, x) => { if (!u.endsWith('/fin')) return ca.fetchFn(u, x); if (how === 'before' && !lost++) throw new TypeError('x'); sent++; const r = await ca.fetchFn(u, x); if (how === 'after' && !lost++) throw new TypeError('x'); return r; };
+    const a = new C.Acme({ directory: 'https://ca.test/dir', fetchFn, wait: async () => {} }); await a.register(); const o = await a.order(['example.com']); for (const x of await a.proofs(o, 'dns-01')) await a.confirm(x);
+    await a.finish(o, await C.makeCsr(await C.makeKey('ec256'), ['example.com'])); assert.equal(sent, 1); assert.equal(lost > 0, true);
+  }
+  const dead = new C.Acme({ directory: 'https://ca.test/dir', fetchFn: async () => { throw new TypeError('offline'); }, wait: async () => {} }); await assert.rejects(dead.register(), TypeError);
+  for (const t of ['ec256', 'rsa2048']) { const k = await C.makeKey(t), other = await C.makeKey(t), der = await C.selfSigned(k, ['a.test'], 10); assert.equal(await C.certFits(k, der), true); assert.equal(await C.certFits(other, der), false); }
+});
+console.log(n + ' of 9 groups passed');

@@ -1,7 +1,7 @@
 /* SocialTush SSL certificate generator page (ssl-certificate-generator.html). The cryptography and the Let's Encrypt client are in cert-core.js. */
 import { serverFetch, ENDPOINT } from './seo-audit.js?v=10';
 import { h } from './seo-dom.js?v=1';
-import * as C from './cert-core.js?v=1';
+import * as C from './cert-core.js?v=2';
 
 const $ = (id) => document.getElementById(id), live = $('ct-live');
 const TEST = new URLSearchParams(location.search).get('practice') === '1', STORE = 'st-cert-order' + (TEST ? '-test' : '');
@@ -50,7 +50,7 @@ function guard(form, run) {
   const err = form.querySelector('.dm-err'), go = form.querySelector('[type=submit]');
   form.addEventListener('submit', async (e) => { e.preventDefault(); err.hidden = true; go.disabled = true; try { await run(); } catch (x) { err.textContent = explain(x); err.hidden = false; live.textContent = ''; } finally { go.disabled = false; } });
 }
-const explain = (x) => x instanceof TypeError ? 'Let’s Encrypt or our server could not be reached. Check your connection and try again.' : x.message;
+const explain = (x) => x instanceof TypeError || x instanceof SyntaxError ? 'Let’s Encrypt or our server could not be reached. Check your connection and try again.' : x.message;
 
 /* ---------- 1. trusted certificate ---------- */
 const f1 = $('ct-free'), steps = $('ct-steps'), practice = $('ct-practice');
@@ -88,21 +88,23 @@ async function proofStep() {
     h('p', { class: 'dm-note', text: 'You can close this page and come back within 7 days on this browser: your order is kept here.' })].filter(Boolean));
   steps.querySelector('h2').focus({ preventScroll: true }); steps.scrollIntoView({ block: 'start', behavior: 'smooth' });
   back.addEventListener('click', () => { job = null; store.set({ account: acme.account }); steps.hidden = true; steps.replaceChildren(); f1.hidden = false; $('ct-names').focus(); });
+  let key = null;   // one key for this order, also when a later step has to be tried again
   const run = async (force) => {
     go.disabled = back.disabled = true; state.className = 'ct-state is-busy'; let skip = null;
     try {
       if (!force) for (const p of proofs) {   // look first: failed tries at Let's Encrypt are limited
         state.textContent = 'Checking ' + p.domain + '…';
-        const r = await (await serverFetch(ENDPOINT + '?' + new URLSearchParams({ mode: 'acme', kind: job.method, domain: p.domain, value: job.method === 'dns' ? p.dns : p.text, token: p.token }), { cache: 'no-store' })).json();
+        const r = await C.steady(async () => (await serverFetch(ENDPOINT + '?' + new URLSearchParams({ mode: 'acme', kind: job.method, domain: p.domain, value: job.method === 'dns' ? p.dns : p.text, token: p.token }), { cache: 'no-store' })).json());
         if (r.found) continue;
         skip = h('button', { type: 'button', class: 'ct-copy', text: 'Ask Let’s Encrypt anyway' }); skip.addEventListener('click', () => run(true));
         throw new Error(p.domain + ': ' + (r.error ? r.message : job.method === 'dns' ? (r.partly ? 'the record is visible in some places but not everywhere yet. Wait a few minutes and try again.' : r.seen && r.seen.length ? 'a record is there, but with a different value. Copy the value again.' : 'the record is not visible yet. New records can take from a minute to an hour.') : 'the file was not found. ' + (r.why || '')));
       }
       for (const p of proofs) { state.textContent = 'Let’s Encrypt is confirming ' + p.domain + '…'; await acme.confirm(p); }
       state.textContent = 'Making your private key on this device…';
-      const key = await C.makeKey(job.key), csr = await C.makeCsr(key, job.names);
+      key = key || await C.makeKey(job.key); const csr = await C.makeCsr(key, job.names);
       state.textContent = 'Let’s Encrypt is issuing your certificate…';
       const chain = await acme.finish(job.order, csr);
+      if (!await C.certFits(key, C.unpem(C.splitChain(chain)[0]))) { store.set({ account: acme.account }); throw new Error('This order was already finished in an earlier visit, and its private key is gone. Choose Start over to get a new certificate. Your proof is still accepted, so it is quick.'); }
       await done(key, chain);
     } catch (x) {
       if (['unauthorized', 'connection', 'dns', 'caa'].includes(x.kind)) { state.className = 'ct-state is-bad'; state.replaceChildren(explain(x), ' This order is closed now. Correct the problem, then choose Start over.'); back.disabled = false; store.set({ account: acme.account }); return; }

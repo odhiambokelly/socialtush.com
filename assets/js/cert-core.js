@@ -95,25 +95,35 @@ export function acmeError(p, fallback) {
   const k = String((p && p.type) || '').split(':').pop(), subs = ((p && p.subproblems) || []).map((x) => (x.identifier ? x.identifier.value + ': ' : '') + x.detail).join(' ');
   const e = new Error((SAY[k] || '') + (subs || (p && p.detail) || fallback || 'Let’s Encrypt did not accept the request.')); e.kind = k; return e;
 }
+/** Runs fn again after a dropped connection (fetch reports those as TypeError). Other errors are passed on at once. */
+export async function steady(fn, wait = (ms) => new Promise((r) => setTimeout(r, ms)), tries = 5) {
+  for (let i = 1; ; i++) { try { return await fn(); } catch (e) { if (!(e instanceof TypeError) || i >= tries) throw e; await wait(Math.min(8000, 1000 * 2 ** (i - 1))); } }
+}
+/** True when this certificate (DER) was made for this key. */
+export async function certFits(key, der) {
+  const k = await spki(key); outer: for (let i = 0; i + k.length <= der.length; i++) { for (let j = 0; j < k.length; j++) if (der[i + j] !== k[j]) continue outer; return true; } return false;
+}
 export class Acme {
   constructor({ directory = DIRECTORY.live, account = null, fetchFn = (...a) => fetch(...a), wait = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) { Object.assign(this, { directory, account, fetchFn, wait, nonce: null, dir: null }); }
-  async links() { return this.dir || (this.dir = await (await this.fetchFn(this.directory)).json()); }
+  async links() { return this.dir || (this.dir = await steady(async () => (await this.fetchFn(this.directory)).json(), this.wait)); }
   async terms() { return ((await this.links()).meta || {}).termsOfService; }
   async key() {
     if (!this.account) { const k = await subtle.generateKey(KEYS.ec256.gen, true, ['sign', 'verify']); this.account = { jwk: await subtle.exportKey('jwk', k.privateKey), kid: null }; }
     this.priv = this.priv || await subtle.importKey('jwk', this.account.jwk, KEYS.ec256.gen, false, ['sign']);
     const { crv, kty, x, y } = this.account.jwk; return { crv, kty, x, y };   // alphabetical order matters for the thumbprint
   }
-  async post(url, payload, retry = 3) {
+  /** once: do not repeat after a dropped connection, because the request may have arrived. */
+  async post(url, payload, { once = false } = {}) { return steady(() => this.send(url, payload), this.wait, once ? 1 : 5); }
+  async send(url, payload, retry = 3) {
     const jwk = await this.key();
-    if (!this.nonce) this.nonce = (await this.fetchFn((await this.links()).newNonce, { method: 'HEAD', cache: 'no-store' })).headers.get('replay-nonce');
+    if (!this.nonce) { const at = (await this.links()).newNonce; this.nonce = (await steady(() => this.fetchFn(at, { method: 'HEAD', cache: 'no-store' }), this.wait)).headers.get('replay-nonce'); }
     const head = b64u(JSON.stringify({ alg: 'ES256', nonce: this.nonce, url, ...(this.account.kid ? { kid: this.account.kid } : { jwk }) })), body = payload === null ? '' : b64u(JSON.stringify(payload));
     const signature = b64u(new Uint8Array(await subtle.sign(KEYS.ec256.sign, this.priv, utf8(head + '.' + body))));
     this.nonce = null;
     const r = await this.fetchFn(url, { method: 'POST', headers: { 'Content-Type': 'application/jose+json' }, body: JSON.stringify({ protected: head, payload: body, signature }), cache: 'no-store' });
     this.nonce = r.headers.get('replay-nonce');
     const text = await r.text(); let data = text; if (/json/.test(r.headers.get('content-type') || '')) data = JSON.parse(text);
-    if (!r.ok) { if (data && /badNonce$/.test(data.type || '') && retry > 0) return this.post(url, payload, retry - 1); throw acmeError(data, 'Let’s Encrypt answered HTTP ' + r.status + '.'); }
+    if (!r.ok) { if (data && /badNonce$/.test(data.type || '') && retry > 0) return this.send(url, payload, retry - 1); throw acmeError(data, 'Let’s Encrypt answered HTTP ' + r.status + '.'); }
     return { data, location: r.headers.get('location'), after: Math.min(20, Math.max(2, +r.headers.get('retry-after') || 2)) };
   }
   async register() { if (!this.account || !this.account.kid) { const r = await this.post((await this.links()).newAccount, { termsOfServiceAgreed: true }); this.account.kid = r.location; } }
@@ -148,7 +158,10 @@ export class Acme {
       const o = r.data;
       if (o.status === 'valid') return (await this.post(o.certificate, null)).data;
       if (o.status === 'invalid') throw acmeError(o.error, 'Let’s Encrypt closed this order. Please start again.');
-      if (o.status === 'ready' && csr) { r = await this.post(o.finalize, { csr: b64u(csr) }); csr = null; if (r.data.status === 'valid') continue; }
+      if (o.status === 'ready' && csr) {
+        try { r = await this.post(o.finalize, { csr: b64u(csr) }, { once: true }); csr = null; if (r.data.status === 'valid') continue; }
+        catch (e) { if (!(e instanceof TypeError)) throw e; }   // did it arrive? The order's status below tells: still "ready" means send it again
+      }
       await this.wait(r.after * 1000); r = await this.post(order.url, null);
     }
     throw new Error('Let’s Encrypt is taking too long. Please try again in a few minutes.');
