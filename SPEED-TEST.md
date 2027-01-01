@@ -39,8 +39,8 @@ engine is therefore the only option that is accurate for Kenyan users and adds n
   chooses file sizes and is never displayed. Then latency (1 + 20 requests), all downloads, all uploads, packet loss if
   available, and a final latency set. Latency is also measured during download and upload. Larger files stop as soon as
   one request takes longer than 1 s.
-  * **Data saver:** caps files at 10 MB, about 50 MB per test. (At the owner's request the page shows no data-usage
-    warning under GO; data use is explained in the FAQ and the Data saver tooltip.)
+  * Visitors have no Data saver switch (removed at the owner's request); data use is explained in the FAQ. Lab tests can
+    ask for the smaller plan on localhost with `window.spSmall = true`.
   * **Full test:** usually 50–200 MB; more than 1 GB on gigabit lines.
 * **Results:** bandwidth is the 90th percentile of samples (engine default); latency is the median.
 

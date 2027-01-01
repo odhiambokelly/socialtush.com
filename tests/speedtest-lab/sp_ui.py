@@ -140,7 +140,7 @@ with sync_playwright() as p:
     # ---------------------------------------------------------------- F11 failover to a healthy server
     lab_ok(); lab_ok(LAB2); ctl(LAB2, mode='down')
     ctx = new_ctx(br); pg = page(ctx, '/speed-test.html?sp_server=%s&sp_server2=%s' % (LAB2, LAB))
-    pg.check('#sp-saver'); st = S.run_test(pg)
+    pg.evaluate('window.spSmall = true'); st = S.run_test(pg)
     srv = (st['last'] or {}).get('server') or {}
     check('F11 unavailable server skipped, healthy server used automatically', st['last'] and srv.get('id') == 'local2' and 'Local test server 1' in (srv.get('method') or ''), srv.get('method'))
     ctx.close(); lab_ok(LAB2)
@@ -176,7 +176,7 @@ with sync_playwright() as p:
     # ---------------------------------------------------------------- F16 history for registered clients
     ctx = new_ctx(br); pg = page(ctx, '/speed-test.html?sp_server=' + LAB, user=B_ID)
     check('F16 logged-in client sees "Save to history"', pg.is_checked('#sp-save-hist'))
-    pg.check('#sp-saver'); S.run_test(pg); pg.wait_for_selector('#sp-history:not([hidden]) table', timeout=10000)
+    pg.evaluate('window.spSmall = true'); S.run_test(pg); pg.wait_for_selector('#sp-history:not([hidden]) table', timeout=10000)
     S.run_test(pg); pg.wait_for_function("document.querySelectorAll('#sp-history tbody tr').length === 2", timeout=10000)
     check('F16 history lists both tests with averages and comparison', pg.locator('#sp-history tbody tr').count() == 2 and 'average download' in pg.inner_text('#sp-history').lower())
     pg.click('#sp-history tbody tr >> nth=0 >> button'); pg.click('#sp-history tbody tr >> nth=0 >> button'); pg.wait_for_timeout(1200)
@@ -190,7 +190,7 @@ with sync_playwright() as p:
 
     # ---------------------------------------------------------------- F17 rate limit: test still works, saving refused politely
     db("insert into speedtest_results (ref, edit_key_hash, ip_hash, status) select 'RL-'||g, repeat('a',64), '%s', 'completed' from generate_series(1,20) g" % sp_bridge.sha('day|198.51.100.7')[:40])
-    ctx = new_ctx(br); pg = page(ctx, '/speed-test.html?sp_server=' + LAB); pg.check('#sp-saver'); st = S.run_test(pg); pg.wait_for_timeout(800)
+    ctx = new_ctx(br); pg = page(ctx, '/speed-test.html?sp_server=' + LAB); pg.evaluate('window.spSmall = true'); st = S.run_test(pg); pg.wait_for_timeout(800)
     check('F17 rate-limited network: results still shown, clearly not saved, no share', st['last'] is not None and 'could not be saved' in pg.inner_text('.sp-results') and pg.locator('#sp-share button:has-text("Create share link")').count() == 0)
     db("delete from speedtest_results where ref like 'RL-%'"); ctx.close()
 
@@ -199,34 +199,34 @@ with sync_playwright() as p:
     ctx.route('**/functions/v1/ip-check', lambda r: r.fulfill(status=503, body='{}', headers={'Access-Control-Allow-Origin': '*'}))
     pg = page(ctx, '/speed-test.html?sp_server=' + LAB); pg.wait_for_timeout(1500)
     check('F18 provider lookup unavailable -> "Provider unavailable" (never invented)', pg.inner_text('#sp-isp') == 'Provider unavailable', pg.inner_text('#sp-isp'))
-    pg.check('#sp-saver'); S.run_test(pg)
+    pg.evaluate('window.spSmall = true'); S.run_test(pg)
     check('F18 results show "Provider unavailable" when no source identified it', 'Provider unavailable' in pg.inner_text('.sp-results'))
     ctx.close()
     vpn = json.loads(json.dumps(S.IPCHECK_FIXTURE)); vpn['verdict'] = {'status': 'vpn', 'color': 'red', 'label': 'VPN / PROXY DETECTED'}
     ctx = br.new_context(viewport={'width': 1400, 'height': 1000}); S.routes(ctx, ipcheck=False)
     ctx.route('**/functions/v1/ip-check', lambda r: r.fulfill(status=200, body=json.dumps(vpn), headers={'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json'}))
-    pg = page(ctx, '/speed-test.html?sp_server=' + LAB); pg.check('#sp-saver'); S.run_test(pg)
+    pg = page(ctx, '/speed-test.html?sp_server=' + LAB); pg.evaluate('window.spSmall = true'); S.run_test(pg)
     t = pg.inner_text('.sp-results')
     check('F19 VPN detection shown and reflected in recommendations', 'VPN / PROXY DETECTED' in t and 'VPN or proxy detected' in t)
     ctx.close()
 
     # ---------------------------------------------------------------- F20-F21 jitter and high latency drive the assessment
     lab_ok(); ctl(rate_down_mbps=60, rate_up_mbps=20, delay_ms=20, jitter_ms=80)
-    ctx = new_ctx(br); pg = page(ctx, '/speed-test.html?sp_server=' + LAB); pg.check('#sp-saver'); st = S.run_test(pg); L = st['last']
+    ctx = new_ctx(br); pg = page(ctx, '/speed-test.html?sp_server=' + LAB); pg.evaluate('window.spSmall = true'); st = S.run_test(pg); L = st['last']
     t = pg.inner_text('.sp-results')
     check('F20 jittery path measured as high jitter (>15 ms)', L['jitter_ms'] > 15, L['jitter_ms'])
     check('F20 stability section explains the measured jitter; gaming not green', ('high jitter' in t if L['jitter_ms'] > 30 else 'Jitter is moderate' in t) and 'green' not in pg.locator('[data-card="gaming"]').get_attribute('class'), (L['jitter_ms'], t[:200]))
     lab_ok(); ctl(rate_down_mbps=80, rate_up_mbps=20, delay_ms=300)
-    pg.reload(); pg.wait_for_function('window.STSpeedTestPage.state().configLoaded'); pg.check('#sp-saver'); st = S.run_test(pg); L = st['last']
+    pg.reload(); pg.wait_for_function('window.STSpeedTestPage.state().configLoaded'); pg.evaluate('window.spSmall = true'); st = S.run_test(pg); L = st['last']
     check('F21 300 ms path: ping measured ~300 ms', 290 < L['latency_ms'] < 330, L['latency_ms'])
     check('F21 fast but laggy connection is not "Excellent" and gaming is red', pg.inner_text('.sp-res-head .sp-badge') != 'Excellent' and 'red' in pg.locator('[data-card="gaming"]').get_attribute('class'))
     ctx.close(); lab_ok()
 
     # ---------------------------------------------------------------- F22-F23 data saver, very fast connection, IPv6
-    ctx = new_ctx(br); pg = page(ctx, '/speed-test.html?sp_server=' + LAB); pg.check('#sp-saver'); st = S.run_test(pg); L = st['last']
+    ctx = new_ctx(br); pg = page(ctx, '/speed-test.html?sp_server=' + LAB); pg.evaluate('window.spSmall = true'); st = S.run_test(pg); L = st['last']
     used = (L['bytes_down'] + L['bytes_up']) / 1e6
     check('F22 data saver keeps the test to about 50 MB even on an unlimited link', used <= 55, used)
-    pg.uncheck('#sp-saver'); st = S.run_test(pg); L = st['last']; settle(pg)
+    pg.evaluate('window.spSmall = false'); st = S.run_test(pg); L = st['last']; settle(pg)
     f = pg.evaluate('STSpeedCore.formatSpeed(%r)' % L['download_bps'])
     check('F23 very fast (unshaped loopback) test completes; unit and digits consistent (%s)' % f['text'], pg.inner_text('#sp-big') == f['digits'] and pg.inner_text('#sp-unit') == f['unit'], (pg.inner_text('#sp-big'), f))
     ctx.close()
@@ -235,7 +235,7 @@ with sync_playwright() as p:
     # ---------------------------------------------------------------- F24-F25 screen sizes, theme
     lab_ok(); ctl(rate_down_mbps=30, rate_up_mbps=10)
     for w, hgt in [(360, 740), (414, 896), (768, 1024), (1024, 768), (1440, 900)]:
-        ctx = new_ctx(br, viewport={'width': w, 'height': hgt}); pg = page(ctx, '/speed-test.html?sp_server=' + LAB); pg.check('#sp-saver'); S.run_test(pg)
+        ctx = new_ctx(br, viewport={'width': w, 'height': hgt}); pg = page(ctx, '/speed-test.html?sp_server=' + LAB); pg.evaluate('window.spSmall = true'); S.run_test(pg)
         sw = pg.evaluate('document.documentElement.scrollWidth')
         check('F24 %dx%d: test completes, no sideways scrolling' % (w, hgt), sw <= w + 1 and pg.is_visible('#sp-results'), sw)
         if w == 360: pg.screenshot(path='/home/claude/uitest/sp-mobile.png', full_page=False); pg.locator('#sp-results').screenshot(path='/home/claude/uitest/sp-mobile-results.png')
@@ -279,7 +279,7 @@ with sync_playwright() as p:
     ap.fill('form input >> nth=0', '60'); ap.click('form button[type=submit]'); ap.wait_for_timeout(1200)
     check('F27 admin: invalid thresholds refused (FAST must be above MEDIUM)', json.loads(db("select value::text from platform_settings where key='speedtest_config'"))['thresholds']['medium_from_mbps'] == 10)
     ap.screenshot(path='/home/claude/uitest/sp-admin-settings.png', full_page=True)
-    ctx = new_ctx(br); pg = page(ctx, '/speed-test.html?sp_server=' + LAB); pg.check('#sp-saver'); ctl(rate_down_mbps=30, rate_up_mbps=10); st = S.run_test(pg)
+    ctx = new_ctx(br); pg = page(ctx, '/speed-test.html?sp_server=' + LAB); pg.evaluate('window.spSmall = true'); ctl(rate_down_mbps=30, rate_up_mbps=10); st = S.run_test(pg)
     check('F27 new thresholds used by the page (30 Mbps is now Medium)', pg.inner_text('.sp-res-head [data-cls]').startswith('Medium'), pg.inner_text('.sp-res-head [data-cls]'))
     check('F27 saved category also follows the new thresholds', last_ref().split('|')[3] == 'medium', last_ref())
     db("update platform_settings set value = value || '{\"thresholds\":{\"medium_from_mbps\":5,\"fast_from_mbps\":25}}' where key='speedtest_config'")

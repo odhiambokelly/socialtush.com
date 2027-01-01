@@ -119,7 +119,6 @@
           mid: inp({ type: 'number', min: '0.1', step: '0.1', value: c.thresholds.medium_from_mbps }), fast: inp({ type: 'number', min: '0.2', step: '0.1', value: c.thresholds.fast_from_mbps }),
           head: inp({ type: 'number', min: '20', max: '100', value: c.headroom_pct }), ret: inp({ type: 'number', min: '7', max: '3650', value: c.retention_days }),
           rh: inp({ type: 'number', min: '1', max: '1000', value: raw.rate_hour || 20 }), rd: inp({ type: 'number', min: '1', max: '1000', value: raw.rate_day || 60 }),
-          saver: h('input', { type: 'checkbox', checked: c.data_saver_default }),
           servers: U.area({ value: JSON.stringify(raw.servers || [], null, 2), style: 'min-height:180px;font-family:ui-monospace,monospace;font-size:.82rem' })
         };
         var streams = {};
@@ -133,7 +132,7 @@
             ['p480', 'p720', 'p1080', 'p1440', 'p4k', 'p8k'].map(function (k) { return h('div', { class: 'row2' }, field(c.streams[k].label + ' minimum', streams[k].min), field(c.streams[k].label + ' recommended', streams[k].rec)); }),
             field('Share of download counted for simultaneous streams (%)', f.head))),
           U.panel('Privacy, limits and data', h('div', null,
-            h('div', { class: 'row2' }, field('Keep results for (days)', f.ret), h('label', { class: 'sp-switchrow' }, f.saver, ' Data saver on by default')),
+            h('div', { class: 'row2' }, field('Keep results for (days)', f.ret)),
             h('div', { class: 'row2' }, field('Tests per network per hour', f.rh), field('Tests per network per day', f.rd)))),
           U.panel('Test servers (advanced)', h('div', null,
             h('p', { class: 'muted', style: 'margin-top:0', text: 'JSON list (1 to 5). Each server needs id, name and HTTPS download_url / upload_url using the Cloudflare speed test API (GET ?bytes=N, POST). meta_url and locations_url are optional. The page picks the healthy server with the lowest response time and skips unavailable ones.' }),
@@ -143,7 +142,7 @@
           e.preventDefault();
           var servers; try { servers = JSON.parse(f.servers.value); } catch (er) { return toast('The server list is not valid JSON.', true); }
           var v = { thresholds: { medium_from_mbps: Number(f.mid.value), fast_from_mbps: Number(f.fast.value) }, headroom_pct: Number(f.head.value), retention_days: Number(f.ret.value),
-            rate_hour: Number(f.rh.value), rate_day: Number(f.rd.value), data_saver_default: f.saver.checked, streams: {}, servers: servers };
+            rate_hour: Number(f.rh.value), rate_day: Number(f.rd.value), data_saver_default: false, streams: {}, servers: servers };
           for (var k in streams) { var mn = Number(streams[k].min.value), rc = Number(streams[k].rec.value); if (!(mn > 0 && rc >= mn)) return toast(c.streams[k].label + ': recommended must be at least the minimum.', true); v.streams[k] = { min: mn, rec: rc }; }
           if (!(v.thresholds.fast_from_mbps > v.thresholds.medium_from_mbps && v.thresholds.medium_from_mbps > 0)) return toast('The FAST threshold must be higher than the MEDIUM threshold.', true);
           api('admin.settings.set', { value: v }).then(function () { toast('Speed test settings saved. New tests use them immediately.'); run(); }, function (er) { toast(er.message, true); });

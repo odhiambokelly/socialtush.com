@@ -122,7 +122,7 @@
     });
   }
 
-  // ------------------------------------------------------------------ theme + data saver
+  // ------------------------------------------------------------------ theme
   var app = $('#sp-app');
   function setTheme(t) {
     app.setAttribute('data-theme', t);
@@ -133,8 +133,11 @@
   }
   var savedTheme = null; try { savedTheme = localStorage.getItem('st-sp-theme'); } catch (e) { /* ignore */ }
   $('#sp-theme').addEventListener('click', function () { setTheme(app.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'); });
-  var saver = $('#sp-saver');
-  saver.addEventListener('change', function () { try { localStorage.setItem('st-sp-saver', saver.checked ? '1' : '0'); } catch (e) { /* ignore */ } });
+  (function () {       // the test is sized to fit the screen below the site header
+    var hd = document.querySelector('.site-header'); if (!hd) return;
+    function fit() { app.style.setProperty('--sp-hd', hd.offsetHeight + 'px'); }
+    fit(); window.addEventListener('resize', fit);
+  })();
 
   // ------------------------------------------------------------------ gauge
   var G = { cx: 200, cy: 200, r: 150, a0: 150, sweep: 240 };
@@ -216,9 +219,18 @@
     var f = C.formatSpeed(bps); tile(id, f.value == null ? '–' : f.digits, f.unit, sub, live);
     var bar = $('#' + id + ' .bar'); if (bar) bar.style.width = (bps == null ? 0 : C.gaugePos(C.mbps(bps)) * 100) + '%';
   }
-  var FAR = 'to distant backup server';
+  var FAR = 'backup server';
   function farNote(R, v) { return !C.remotePing(R) ? null : v == null ? 'no nearby server' : FAR; }
   function pingName(R, t) { return C.remotePing(R) ? t + ' (backup server)' : t; }
+  /** One-line answer inside the test itself, so nobody has to scroll to read the result. Takes the place of the stages. */
+  function verdict(R) {
+    var v = clear($('#sp-verdict')); v.hidden = !R; $('#sp-stages').hidden = !!R; $('#sp-chartbox').hidden = !R || !R.samples; if (!R) return;
+    var o = R.overall || C.overall(R, cfg), ok = C.ladder(R, cfg).filter(function (q) { return q.status === 'green'; });
+    v.appendChild(h('span', { class: 'sp-badge ' + o.color, text: o.label }));
+    v.appendChild(h('span', { class: 't', text: ok.length ? 'Streams up to ' + ok[ok.length - 1].label : 'Too slow for steady video' }));
+    v.appendChild(h('button', { type: 'button', class: 'sp-iconbtn', onclick: function () { $('#sp-results').scrollIntoView({ behavior: 'smooth' }); } }, 'Details'));
+    chart.draw();
+  }
   function msTile(id, ms, sub, live) { tile(id, ms == null ? '–' : C.formatMs(ms).replace(' ms', ''), null, sub, live); }
   function resetTiles() {
     ['t-down', 't-up'].forEach(function (id) { speedTile(id, null, '\u00a0'); });
@@ -440,9 +452,9 @@
     var done; var finished = new Promise(function (res) { done = res; });
     var hb = setInterval(function () { try { localStorage.setItem('st-sp-running', String(Date.now())); } catch (e) { /* ignore */ } }, 2000);
     var T = test = { key: randKey(), id: null, ref: null, saveError: null, startedAt: new Date(), t0: performance.now(), cancelled: false, over: false,
-      phase: 'server', counts: { d: 0, u: 0, l: 0, ld: 0, lu: 0 }, lastProgressAt: Date.now(), saver: saver.checked, done: done };
+      phase: 'server', counts: { d: 0, u: 0, l: 0, ld: 0, lu: 0 }, lastProgressAt: Date.now(), saver: LOCAL && !!window.spSmall, done: done };
     msg(); resetTiles(); resetStages(); chart.reset(); $('#sp-results').hidden = true;
-    $('#sp-start').hidden = true; $('#sp-cancel').hidden = false; saver.disabled = true;
+    $('#sp-start').hidden = true; $('#sp-cancel').hidden = false; verdict(null);
     setGauge('idle', null, 'Connecting'); $('#sp-big').textContent = '…';
     stage('server', 'active', 0.2, 'checking'); say('Speed test started. Finding the best available test server.');
     window.addEventListener('offline', onOffline);
@@ -584,7 +596,6 @@
     T.switched = true; T.phase = 'server'; T.counts = { d: 0, u: 0, l: 0, ld: 0, lu: 0 }; T.lastProgressAt = Date.now();
     resetTiles(); resetStages(); chart.reset(); setGauge('idle', null, 'Connecting'); $('#sp-big').textContent = '…';
     stage('server', 'active', 0.2, 'switching');
-    msg('info', 'The main test server stopped answering, so the test is starting again on the backup server.');
     say('The main test server stopped answering. Starting again on the backup server.');
     probe(BACKUP).then(function (b) {
       if (T.over) return;
@@ -711,9 +722,8 @@
     tile('t-loss', C.formatLoss(R.packet_loss), null, R.packet_loss == null ? 'Not measurable in this test' : '');
     setGauge('dl', R.download_bps, 'Download');
     stage('final', 'done', 1, o.label);
-    if (far) msg('info', 'The main test server ' + (T.switched ? 'stopped answering during the test' : 'could not be reached') + ', so a distant backup server was used. Your speeds are real, but the ping shown is to that server, not your normal ping, and does not count in your rating. To see your real ping, wait a few minutes and test again. If it keeps happening, pause any ad blocker or VPN for this page.');
     say('Test complete. Download ' + C.formatSpeed(R.download_bps).text + ', upload ' + C.formatSpeed(R.upload_bps).text + ', ' + pingName(R, 'ping') + ' ' + C.formatMs(R.latency_ms) + '. Connection quality: ' + o.label + '.');
-    lastResult = R;
+    lastResult = R; verdict(R);
     var after = function () {
       R.ref = T.ref; R.id = T.id; R.key = T.key; R.saveError = T.saveError; R.savedToHistory = T.savedToHistory;
       renderResults(R, false);
@@ -735,7 +745,7 @@
   }
   function finishUi(T) {
     T.over = true; running = false; clearInterval(T.watchdog); window.removeEventListener('offline', onOffline);
-    $('#sp-start').hidden = false; $('#sp-cancel').hidden = true; saver.disabled = false;
+    $('#sp-start').hidden = false; $('#sp-cancel').hidden = true;
     $('#sp-start').setAttribute('aria-label', 'Test again');
   }
   function fail(T, code, text) {
@@ -1058,7 +1068,7 @@
       setGauge('dl', R.download_bps, 'Download (shared)');
       speedTile('t-down', R.download_bps, 'shared result'); speedTile('t-up', R.upload_bps, '\u00a0'); msTile('t-ping', R.latency_ms, farNote(R, R.latency_ms) || '\u00a0'); msTile('t-jit', R.jitter_ms, farNote(R, R.jitter_ms) || '\u00a0');
       msTile('t-ld', R.loaded_down_ms, '\u00a0'); msTile('t-lu', R.loaded_up_ms, '\u00a0'); tile('t-loss', C.formatLoss(R.packet_loss), null, R.packet_loss == null ? 'Not measured' : '');
-      renderResults(R, true);
+      renderResults(R, true); verdict(R);
       document.title = 'Shared speed test ' + r.ref + ' | SocialTush';
     }, function (e) { msg('err', e.status === 404 ? 'This shared result was not found. It may have been deleted or the link is incomplete.' : 'The shared result could not be loaded: ' + e.message); });
   }
@@ -1068,16 +1078,14 @@
   resetTiles(); resetStages(); drawGauge(); chart.draw();
   net = { source: 'pending' }; showProvider();
   if (session()) {
-    var hb = h('label', { class: 'sp-switch', title: 'Save this test to your private history' }, h('input', { type: 'checkbox', id: 'sp-save-hist', checked: true }), 'Save to history');
+    var hb = h('label', { class: 'sp-switch', title: 'Save this test to your private history' }, h('input', { type: 'checkbox', id: 'sp-save-hist', checked: true }), h('span', null, 'Save to history'));
     $('.sp-tools').insertBefore(hb, $('.sp-tools').firstChild);
   }
   var cfgP = api('config').then(function (c) {
     cfg = C.config(c); configLoaded = true; packetLossAvailable = !!c.packet_loss;
     if (!(LOCAL && QS.get('sp_server')) && Array.isArray(c.servers) && c.servers.length) servers = c.servers;
-    var ss = null; try { ss = localStorage.getItem('st-sp-saver'); } catch (e) { /* ignore */ }
-    saver.checked = ss == null ? !!c.data_saver_default : ss === '1';
     drawGauge();
-  }, function () { var ss = null; try { ss = localStorage.getItem('st-sp-saver'); } catch (e) { /* ignore */ } saver.checked = ss === '1'; });
+  }, function () { /* the built-in settings are used */ });
   loadNetwork();
   var shareTok = QS.get('r');
   if (shareTok && /^[A-Za-z0-9]{12}$/.test(shareTok)) cfgP.then(function () { showShared(shareTok); });
