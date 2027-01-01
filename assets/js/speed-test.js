@@ -594,7 +594,10 @@
         server: BACKUP, skipped: servers.map(function (s) { return s.name; }), distance: null };
       showServerChip(T.server, true); stage('server', 'done', 1, Math.round(b.rtt) + ' ms');
       T.t0 = performance.now(); T.lastProgressAt = Date.now();
-      runEngine(T, T.server, null);
+      // refused while the line was being sized: size it on the backup, or its uploads would start too small and read low
+      if (T.estimate && T.estimate.up != null) { runEngine(T, T.server, null); return; }
+      stage('ping', 'active', 0, 'sizing');
+      sizeProbe(BACKUP).then(function (x) { T.estimate = x; if (!T.over) runEngine(T, T.server, null); });
     });
   }
 
