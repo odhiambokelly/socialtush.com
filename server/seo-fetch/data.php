@@ -62,7 +62,8 @@ function count_up(string $name, int $limit, int $add = 1): bool
     return $ok;
 }
 if (random_int(1, 200) === 1) foreach (glob(store('count') . '/*') ?: [] as $f) if (filemtime($f) < time() - 3 * 86400) @unlink($f);
-$visitor = hash('sha256', (string) ($_SERVER['REMOTE_ADDR'] ?? '') . '|' . trim(explode(',', (string) ($_SERVER['HTTP_X_FORWARDED_FOR'] ?? ''))[0]));
+require_once __DIR__ . '/visitor.php';
+$visitor = hash('sha256', st_visitor($_SERVER));
 
 /* ---------- link index (Common Crawl domain graph) ---------- */
 function u32(string $s, int $i): int { return unpack('V', $s, $i * 4)[1]; }

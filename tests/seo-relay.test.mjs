@@ -1,0 +1,31 @@
+// The relay Worker, and how the SEO tools switch to it. No network.
+import test from 'node:test'; import assert from 'node:assert/strict'; import { readFile } from 'node:fs/promises';
+const worker = (await import('data:text/javascript;base64,' + Buffer.from(await readFile(new URL('../server/seo-relay/worker.js', import.meta.url))).toString('base64'))).default;
+const D = 'https://wputilityhub.net/st-seo/', R = 'https://socialtush.com/st-data/', real = globalThis.fetch;
+const json = (o, status = 200, h = {}) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json', ...h } });
+const ask = (path, headers = { 'sec-fetch-site': 'same-origin' }, method = 'GET') => worker.fetch(new Request('https://socialtush.com/st-data/' + path, { method, headers: { 'cf-connecting-ip': '203.0.113.9', cookie: 'a=b', ...headers } }));
+const withFetch = async (f, job) => { globalThis.fetch = f; try { return await job(); } finally { globalThis.fetch = real; } };
+
+test('relay passes a lookup with the visitor address and nothing private', () => withFetch(async (u, o) => { const h = new Headers(o.headers); assert.equal(u, D + 'data.php?mode=links&domain=a.com'); assert.equal(h.get('x-st-visitor'), '203.0.113.9'); assert.equal(h.get('origin'), 'https://socialtush.com'); assert.equal(h.get('cookie'), null); return json({ ok: 1 }, 429, { 'Retry-After': '600', 'Set-Cookie': 'x=1' }); },
+  async () => { const r = await ask('data.php?mode=links&domain=a.com'); assert.equal(r.status, 429); assert.equal(r.headers.get('retry-after'), '600'); assert.equal(r.headers.get('set-cookie'), null); assert.deepEqual(await r.json(), { ok: 1 }); }));
+test('relay refuses everything else', () => withFetch(async () => { throw new Error('must not be asked'); }, async () => {
+  for (const h of [{ 'sec-fetch-site': 'cross-site' }, { 'sec-fetch-site': 'none' }, { origin: 'https://evil.com' }, { origin: 'https://evil.com', 'sec-fetch-site': 'same-origin' }, {}, { referer: 'https://socialtush.com.evil.com/' }]) assert.equal((await ask('data.php?mode=status', h)).status, 403, JSON.stringify(h));
+  for (const p of ['dfs.php', 'config.php', '../st-seo/config.php', 'data.php/x', '%64fs.php', '']) assert.equal((await ask(p)).status, 404, p);
+  assert.equal((await ask('data.php', undefined, 'POST')).status, 405);
+}));
+test('relay hides broken answers', async () => {
+  for (const f of [async () => { throw new TypeError('x'); }, async () => new Response('<html>', { status: 503, headers: { 'Content-Type': 'text/html' } }), async () => new Response(null, { status: 302, headers: { Location: 'https://x.com' } })]) await withFetch(f, async () => assert.equal((await ask('fetch.php?url=x')).status, 502));
+  await withFetch(async () => json({}), async () => { assert.equal((await ask('data.php', { referer: 'https://socialtush.com/seo' })).status, 200); const r = await ask('data.php', { origin: 'http://localhost:8771' }); assert.equal(r.headers.get('access-control-allow-origin'), 'http://localhost:8771'); });
+});
+
+/* ---------- switching ---------- */
+let n = 0; const fresh = async () => { const m = new Map(); globalThis.sessionStorage = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; return import('../assets/js/seo-audit.js?t=' + ++n); };
+const net = (direct, relay, log) => (u, o = {}) => { log.push(u); const f = u.startsWith(D) ? direct : u.startsWith(R) ? relay : null; return new Promise((ok, no) => { if (o.signal) { if (o.signal.aborted) no(new DOMException('x', 'AbortError')); o.signal.addEventListener('abort', () => no(new DOMException('x', 'AbortError'))); } if (f === 'hang') return; if (f === 'down') return no(new TypeError('down')); ok(typeof f === 'function' ? f() : json({ from: f })); }); };
+const used = (log) => log.filter((u) => !/mode=ping/.test(u)).map((u) => u.startsWith(R) ? 'relay' : 'direct');
+test('direct when it answers: the relay is never touched', async () => { const { serverFetch } = await fresh(), log = []; await withFetch(net('a', 'b', log), async () => { await Promise.all([1, 2, 3].map((i) => serverFetch(D + 'data.php?i=' + i))); await new Promise((r) => setTimeout(r, 2700)); }); assert.deepEqual(used(log), ['direct', 'direct', 'direct']); assert.ok(!log.some((u) => u.startsWith(R))); assert.equal(log.length, 4); });
+test('relay when direct hangs, within 3 seconds, and it is remembered', async () => { const { serverFetch } = await fresh(), log = [], t = Date.now(); await withFetch(net('hang', 'b', log), async () => { const r = await serverFetch(D + 'fetch.php?url=x&mode=page'); assert.equal((await r.json()).from, 'b'); assert.ok(Date.now() - t < 3000); const at = log.length; await serverFetch(D + 'data.php?q'); assert.equal(log.length, at + 1); }); assert.ok(log.includes(R + 'fetch.php?url=x&mode=page')); assert.ok(sessionStorage.getItem('st-seo-relay')); });
+test('relay at once when direct is refused', async () => { const { serverFetch } = await fresh(), t = Date.now(), log = []; await withFetch(net('down', 'b', log), () => serverFetch(D + 'data.php?q')); assert.ok(Date.now() - t < 500); assert.deepEqual(used(log), ['relay']); });
+test('a website 404 page in place of the relay does not count', async () => { const { serverFetch } = await fresh(), log = []; await withFetch(net('down', () => new Response('<html>', { status: 404 }), log), () => assert.rejects(serverFetch(D + 'data.php?q'), TypeError)); });
+test('a way that stops working is given up, and cancelling works while choosing', async () => { const { serverFetch } = await fresh(), log = []; await withFetch(net('a', 'b', log), () => serverFetch(D + 'x')); await withFetch(net('down', 'b', log), async () => { await assert.rejects(serverFetch(D + 'x')); assert.equal((await (await serverFetch(D + 'x')).json()).from, 'b'); });
+  const m = await fresh(), c = new AbortController(); await withFetch(net('hang', 'hang', []), async () => { const p = m.serverFetch(D + 'x', { signal: c.signal }); c.abort(); await assert.rejects(p, { name: 'AbortError' }); }); });
+test('other addresses are left alone', async () => { const { serverFetch } = await fresh(), log = []; await withFetch(async (u) => { log.push(u); return json({}); }, () => serverFetch('http://127.0.0.1:9/data.php')); assert.deepEqual(log, ['http://127.0.0.1:9/data.php']); });

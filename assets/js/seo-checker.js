@@ -1,8 +1,8 @@
 /* SocialTush SEO checker: page UI. All text from crawled sites is inserted with textContent, never as HTML. */
-import { crawl, DEFAULTS, SEV, linkState, kindLabel, pagesCsv, linksCsv, issuesCsv, issuesPerUrl, normalizeStart, toCsv, ENDPOINT, isBusyStatus } from './seo-audit.js?v=9';
-import { research, pagesFor, compareTopics, ENGINES } from './seo-keywords.js?v=10';
+import { crawl, DEFAULTS, SEV, linkState, kindLabel, pagesCsv, linksCsv, issuesCsv, issuesPerUrl, normalizeStart, toCsv, ENDPOINT, serverFetch, isBusyStatus } from './seo-audit.js?v=10';
+import { research, pagesFor, compareTopics, ENGINES } from './seo-keywords.js?v=11';
 import { dfs, parseVolume, parseRanked, parseGap, parseSerp, parseBacklinks, trendOf, fmtN, fmtUsd, COUNTRY_NAMES } from './seo-dfs.js?v=1';
-import { psiResult, psiError, psiLoading, rankGuide, runPsi } from './seo-perf.js?v=2';
+import { psiResult, psiError, psiLoading, rankGuide, runPsi } from './seo-perf.js?v=3';
 import { openReport } from './seo-report.js?v=1';
 import { fixListMarkdown, fixListJson, auditSummary } from './seo-fixlist.js?v=1';
 
@@ -475,7 +475,7 @@ function kwView(d) {
 const trendsCache = new Map();
 function trends(params) {
   const k = new URLSearchParams(params).toString();
-  if (!trendsCache.has(k)) trendsCache.set(k, fetch(ENDPOINT + '?' + k, { cache: 'no-store' }).then((r) => r.json()).catch(() => ({ error: 'network', message: 'Google Trends could not be reached.' })));
+  if (!trendsCache.has(k)) trendsCache.set(k, serverFetch(ENDPOINT + '?' + k, { cache: 'no-store' }).then((r) => r.json()).catch(() => ({ error: 'network', message: 'Google Trends could not be reached.' })));
   return trendsCache.get(k);
 }
 const placeName = (geo) => geo ? (($('kw-gl') && $('kw-gl').selectedOptions[0] && $('kw-gl').value.toUpperCase() === geo) ? $('kw-gl').selectedOptions[0].textContent : geo) : 'worldwide';
@@ -654,7 +654,7 @@ if (proForm) {
 const trancoCache = new Map();
 function tranco(domain) {
   domain = cleanDomain(domain);
-  if (!trancoCache.has(domain)) trancoCache.set(domain, fetch(ENDPOINT + '?mode=tranco&domain=' + encodeURIComponent(domain), { cache: 'no-store' }).then((r) => r.json()).catch(() => ({ error: 'network' })));
+  if (!trancoCache.has(domain)) trancoCache.set(domain, serverFetch(ENDPOINT + '?mode=tranco&domain=' + encodeURIComponent(domain), { cache: 'no-store' }).then((r) => r.json()).catch(() => ({ error: 'network' })));
   return trancoCache.get(domain);
 }
 const trancoText = (t) => !t || t.error ? 'unavailable' : t.listed ? '#' + t.rank.toLocaleString('en') : 'not in top 1M';
@@ -665,7 +665,7 @@ function brandOf(host) {
   return l.length > 2 && l[l.length - 2].length <= 3 && l[l.length - 1].length === 2 ? l[l.length - 3] : l[l.length - 2];
 }
 async function suggestList(q) {
-  try { const r = await (await fetch(ENDPOINT + '?mode=suggest&engine=google&hl=en&gl=us&q=' + encodeURIComponent(q), { cache: 'no-store' })).json(); return r.suggestions || []; } catch (e) { return []; }
+  try { const r = await (await serverFetch(ENDPOINT + '?mode=suggest&engine=google&hl=en&gl=us&q=' + encodeURIComponent(q), { cache: 'no-store' })).json(); return r.suggestions || []; } catch (e) { return []; }
 }
 function competitorsFrom(brand, list) {
   const stop = /\b(reddit|fees?|review|reviews|which is better|better|cheaper|comparison|price|app|wallet|2\d{3})\b.*$/;
@@ -698,7 +698,7 @@ function domainPanel(host) {
       h('p', { class: 'seo-muted', text: 'Tranco research ranking of ' + t.date + ', built from several traffic and DNS lists (lower is more popular).' }));
   });
 
-  fetch(ENDPOINT + '?mode=radar&domain=' + encodeURIComponent(domain), { cache: 'no-store' }).then((r) => r.json()).catch(() => ({ error: 'network' })).then((d) => {
+  serverFetch(ENDPOINT + '?mode=radar&domain=' + encodeURIComponent(domain), { cache: 'no-store' }).then((r) => r.json()).catch(() => ({ error: 'network' })).then((d) => {
     if (d.error === 'not_configured') return setBody(radarBox, h('p', { class: 'seo-muted', text: 'Not available yet: this needs Cloudflare Radar to be connected to the checker.' }));
     if (d.error) return setBody(radarBox, h('p', { class: 'seo-muted', text: d.message || 'Cloudflare Radar is not available right now.' }));
     if (!d.listed) return setBody(radarBox, h('p', { class: 'seo-muted', text: 'Cloudflare Radar does not rank this domain yet (it ranks the most visited domains seen by its 1.1.1.1 resolver).' }),

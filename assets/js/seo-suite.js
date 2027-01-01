@@ -1,8 +1,8 @@
 /* SocialTush /seo: keyword research, SERP analysis, rank tracking, backlink checker, site explorer.
    Every number comes from a named free source; nothing is estimated or invented. What a source cannot tell is left out.
    This page never uses the paid data service. Projects and favourites stay in this browser. */
-import { research, fetchJson } from './seo-keywords.js?v=10';
-import { ENDPOINT, toCsv } from './seo-audit.js?v=9';
+import { research, fetchJson } from './seo-keywords.js?v=11';
+import { ENDPOINT, toCsv } from './seo-audit.js?v=10';
 import { parseGsc, unzip, movement, scoreBand, difficulty, findLinks, cleanHost } from './seo-suite-core.js?v=1';
 
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.search).get('data');

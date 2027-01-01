@@ -4,6 +4,41 @@
 
 export const ENDPOINT = 'https://wputilityhub.net/st-seo/fetch.php';
 
+/* Two ways to the same data server: straight to it, or through our relay on socialtush.com (server/seo-relay) for networks
+   that cannot reach it, such as some VPNs. The relay has a daily limit, so it is used only when the direct way does not answer. */
+const DIRECT = ENDPOINT.replace('fetch.php', ''), KEY = 'st-seo-relay';
+const lab = (() => { try { return location.hostname === 'localhost' && JSON.parse(localStorage.getItem('st-lab-ways')); } catch (e) { return null; } })();
+const [WAY1, WAY2] = lab || [DIRECT, 'https://socialtush.com/st-data/'];
+let way = null;
+const saved = { get() { try { return Date.now() - sessionStorage.getItem(KEY) < 9e5; } catch (e) { return false; } }, set(on) { try { on ? sessionStorage.setItem(KEY, Date.now()) : sessionStorage.removeItem(KEY); } catch (e) { /* private mode */ } } };
+/** forget the chosen way, so the next request looks for one that works */
+export function forgetWay() { way = null; saved.set(false); }
+async function answers(base) {
+  const c = new AbortController(), timer = setTimeout(() => c.abort(), 12000);
+  try { const r = await fetch(base + 'data.php?mode=ping', { signal: c.signal, cache: 'no-store', credentials: 'omit' }); if (r.status >= 500) throw new TypeError('down'); await r.json(); return base; } finally { clearTimeout(timer); }
+}
+function findWay() {
+  if (saved.get()) return Promise.resolve(WAY2);
+  return new Promise((ok, no) => {
+    let failed = 0, second = false, timer = 0;
+    const lost = () => { if (++failed === 2) no(new TypeError('The data server cannot be reached.')); };
+    const relay = () => { if (second) return; second = true; clearTimeout(timer); answers(WAY2).then((b) => { ok(b); }, lost); };
+    timer = setTimeout(relay, 2500);
+    answers(WAY1).then((b) => { clearTimeout(timer); ok(b); }, () => { relay(); lost(); });
+  }).then((b) => { saved.set(b === WAY2); return b; });
+}
+/** a search that found nothing is never remembered, even when nobody waits for it any more */
+function look() { const p = findWay(); p.catch(() => { if (way === p) way = null; }); return p; }
+/** fetch for the data server; any other address is fetched as usual */
+export async function serverFetch(url, opts = {}) {
+  if (!url.startsWith(DIRECT)) return fetch(url, opts);
+  const mine = way ||= look(), signal = opts.signal, gone = () => { if (way === mine) forgetWay(); };
+  let stop; const cancelled = new Promise((_, no) => { stop = () => no(new DOMException('Cancelled', 'AbortError')); if (signal) signal.aborted ? stop() : signal.addEventListener('abort', stop); });
+  cancelled.catch(() => {});
+  let base; try { base = await Promise.race([mine, cancelled]); } finally { if (signal) signal.removeEventListener('abort', stop); }
+  try { return await fetch(base + url.slice(DIRECT.length), opts); } catch (e) { if (e.name !== 'AbortError') gone(); throw e; }
+}
+
 export const DEFAULTS = {
   maxPages: 100, maxDepth: 5, concurrency: 4,
   checkExternal: true, maxExternal: 300, checkResources: true, maxResources: 400,
@@ -30,7 +65,7 @@ export async function remote(url, mode, signal, busyRetries = 3) {
     const wait = pace.get(host) || 0;
     if (wait) await sleep(wait);
     let r;
-    try { r = await fetch(q, { signal, cache: 'no-store', credentials: 'omit' }); }
+    try { r = await serverFetch(q, { signal, cache: 'no-store', credentials: 'omit' }); }
     catch (e) {
       if (signal && signal.aborted) throw e;
       if (attempt < 2) { await sleep(800 * (attempt + 1)); continue; }

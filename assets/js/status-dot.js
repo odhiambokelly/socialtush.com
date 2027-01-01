@@ -3,7 +3,8 @@
    Green = online (any answer below HTTP 500), red = offline (error, timeout or 5xx), grey = could not check. */
 (function () {
   var KEY = 'st-site-status-v1', TTL = 5 * 60 * 1000;
-  var ENDPOINT = 'https://wputilityhub.net/st-seo/fetch.php?mode=status&url=' + encodeURIComponent('https://socialtush.com/');
+  /* straight to the checker server; through our relay (server/seo-relay) when this network cannot reach it */
+  var WAYS = ['https://wputilityhub.net/st-seo/', 'https://socialtush.com/st-data/'], QUERY = 'fetch.php?mode=status&url=' + encodeURIComponent('https://socialtush.com/');
   var els = document.querySelectorAll('[data-st-status]');
   if (!els.length) return;
   var st = document.createElement('style');
@@ -32,10 +33,14 @@
   try { cached = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { cached = null; }
   if (cached && cached.t && Date.now() - cached.t < TTL) { apply(cached); return; }
   if (cached && cached.t) apply(cached);
-  var ctl = typeof AbortController === 'function' ? new AbortController() : null;
-  var timer = setTimeout(function () { if (ctl) ctl.abort(); }, 12000);
-  fetch(ENDPOINT, { credentials: 'omit', cache: 'no-store', signal: ctl ? ctl.signal : undefined })
-    .then(function (r) { return r.json(); })
+  function ask(base, ms) {
+    var ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctl) ctl.abort(); }, ms);
+    return fetch(base + QUERY, { credentials: 'omit', cache: 'no-store', signal: ctl ? ctl.signal : undefined })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { clearTimeout(timer); return j; }, function (e) { clearTimeout(timer); throw e; });
+  }
+  ask(WAYS[0], 6000).catch(function () { return ask(WAYS[1], 12000); })
     .then(function (j) {
       var s = { t: Date.now() };
       if (j && typeof j.status === 'number') { s.state = j.status < 500 ? 'up' : 'down'; s.code = j.status; s.ms = j.ms || null; }
@@ -44,6 +49,5 @@
       if (s.state !== 'unknown') { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* private mode */ } }
       apply(s);
     })
-    .catch(function () { if (!cached) apply({ state: 'unknown', t: Date.now() }); })
-    .then(function () { clearTimeout(timer); });
+    .catch(function () { if (!cached) apply({ state: 'unknown', t: Date.now() }); });
 })();

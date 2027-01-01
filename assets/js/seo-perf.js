@@ -1,5 +1,5 @@
 /* PageSpeed Insights display, shared by the SEO checker and the standalone speed and mobile tools. */
-import { ENDPOINT } from './seo-audit.js?v=9';
+import { ENDPOINT, serverFetch } from './seo-audit.js?v=10';
 import { h, svgEl } from './seo-dom.js?v=1';
 
 export const psiCache = new Map();
@@ -137,7 +137,7 @@ export function rankGuide(d) {
 export async function runPsi(url, strategy) {
   const key = strategy + '|' + url;
   if (psiCache.has(key)) return psiCache.get(key);
-  const r = await fetch(ENDPOINT + '?mode=psi&strategy=' + strategy + '&url=' + encodeURIComponent(url), { cache: 'no-store' });
+  const r = await serverFetch(ENDPOINT + '?mode=psi&strategy=' + strategy + '&url=' + encodeURIComponent(url), { cache: 'no-store' });
   const d = await r.json();
   if (!d.error) psiCache.set(key, d);
   return d;

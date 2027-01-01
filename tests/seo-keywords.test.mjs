@@ -75,7 +75,8 @@ test('research gives up quickly when the server is gone, and keeps what it alrea
   try {
     globalThis.fetch = async () => { n++; throw new TypeError('down'); };
     await assert.rejects(research('seo agency'), /not answering/); assert.ok(n < 9, 'asked ' + n);
-    n = 0; globalThis.fetch = async () => { if (n++ < 10) return new Response(JSON.stringify({ suggestions: ['seo agency ' + n] })); throw new TypeError('down'); };
+    await new Promise((r) => setTimeout(r, 50)); // lets the last look for a working way finish
+    n = 0; globalThis.fetch = async (u) => { if (/mode=ping/.test(u)) return new Response('{}'); if (n++ < 10) return new Response(JSON.stringify({ suggestions: ['seo agency ' + n] })); throw new TypeError('down'); };
     const r = await research('seo agency'); assert.equal(r.rows.length, 10); assert.equal(r.failed, r.queries - 10); assert.ok(n < 24, 'asked ' + n);
     globalThis.fetch = async () => new Response(JSON.stringify({ suggestions: ['seo agency kenya'] }));
     assert.equal((await research('seo agency')).failed, 0);

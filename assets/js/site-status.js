@@ -7,7 +7,7 @@
  * The verdict: ONLINE if every location got an answer below HTTP 500, OFFLINE if none did, otherwise partly down.
  */
 import { createGlobe } from './globe.js?v=2';
-import { ENDPOINT } from './seo-audit.js?v=9';
+import { ENDPOINT, serverFetch } from './seo-audit.js?v=10';
 
 const GP = 'https://api.globalping.io/v1/measurements';
 const LOCATIONS = [{ continent: 'NA', limit: 3 }, { continent: 'SA', limit: 2 }, { continent: 'EU', limit: 3 }, { continent: 'AS', limit: 3 }, { continent: 'AF', limit: 2 }, { continent: 'OC', limit: 2 }];
@@ -122,7 +122,7 @@ export function mount(root, ui) {
       const row = { key: 'st', label: 'Mumbai, IN (SocialTush checker)', network: 'Hostinger', ok: null, lat: 19.08, lon: 72.88 };
       rows.push(row); draw();
       try {
-        const r = await fetch(ENDPOINT + '?mode=status&url=' + encodeURIComponent(u.href), { credentials: 'omit', cache: 'no-store' });
+        const r = await serverFetch(ENDPOINT + '?mode=status&url=' + encodeURIComponent(u.href), { credentials: 'omit', cache: 'no-store' });
         const j = await r.json();
         if (j.error && ['blocked', 'invalid', 'rate_limited', 'busy'].includes(j.error)) { rows.splice(rows.indexOf(row), 1); draw(); return; }
         if (j.error && j.status === undefined) Object.assign(row, { ok: false, text: ({ dns: 'DNS failed', connect: 'refused', timeout: 'timed out', ssl: 'TLS error', redirect_loop: 'redirect loop' })[j.error] || j.error, code: 0 });

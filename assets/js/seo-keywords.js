@@ -1,7 +1,7 @@
 /* SocialTush SEO checker: keyword research from real Google autocomplete suggestions.
    No search volume, difficulty or CPC is shown: those need a paid data provider and are never estimated here.
    Intent and clusters are rule-based labels (deterministic), not measured data. */
-import { ENDPOINT } from './seo-audit.js?v=9';
+import { ENDPOINT, serverFetch, forgetWay } from './seo-audit.js?v=10';
 
 export const QUESTION_WORDS = ['how', 'what', 'why', 'where', 'which', 'who', 'when', 'can', 'is', 'are', 'does', 'do', 'should'];
 const PREFIXES = ['how', 'what', 'why', 'where', 'which', 'who', 'when', 'can', 'is', 'best', 'top', 'cheap', 'free'];
@@ -69,11 +69,12 @@ export async function fetchJson(url, signal, seconds) {
   if (signal) { if (signal.aborted) stop(); else signal.addEventListener('abort', stop); }
   const timer = setTimeout(() => { late = true; stop(); }, seconds * 1000);
   try {
-    const r = await fetch(url, { signal: c.signal, cache: 'no-store' }), text = await r.text(); let data = null;
+    const r = await serverFetch(url, { signal: c.signal, cache: 'no-store' }), text = await r.text(); let data = null;
     try { data = JSON.parse(text); } catch (e) { /* not JSON */ }
     return { status: r.status, data };
   } catch (e) {
     if (e.name === 'AbortError' && !late) throw e;
+    forgetWay();
     throw Object.assign(new Error('Our data server is not answering right now. Please try again in a few minutes.'), { down: true });
   } finally { clearTimeout(timer); if (signal) signal.removeEventListener('abort', stop); }
 }

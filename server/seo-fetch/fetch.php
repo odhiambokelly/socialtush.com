@@ -74,7 +74,8 @@ function bump(string $key, int $limit): bool
     fclose($fh);
     return $d['n'] <= $limit;
 }
-$visitor = (string) ($_SERVER['REMOTE_ADDR'] ?? '') . '|' . trim(explode(',', (string) ($_SERVER['HTTP_X_FORWARDED_FOR'] ?? ''))[0]);
+require_once __DIR__ . '/visitor.php';
+$visitor = st_visitor($_SERVER);
 if (!bump('ip|' . $visitor, LIMIT_PER_IP) || !bump('total', LIMIT_TOTAL)) {
     header('Retry-After: 600');
     reply(429, ['error' => 'rate_limited', 'message' => 'Too many checks in the last hour. Please try again later.']);

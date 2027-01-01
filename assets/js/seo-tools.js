@@ -1,9 +1,9 @@
 /* SocialTush free SEO tools: one module renders whichever tool the page names in <div id="tool-root" data-tool="…">.
    Pages are downloaded through the SocialTush fetcher (public addresses only, rate-limited); text tools run in the browser. */
 import * as C from './seo-tools-core.js?v=3';
-import { remote, crawl, normalizeStart, ENDPOINT } from './seo-audit.js?v=9';
+import { remote, crawl, normalizeStart, ENDPOINT, serverFetch } from './seo-audit.js?v=10';
 import { h } from './seo-dom.js?v=1';
-import { psiResult, psiError, psiLoading, rankGuide, runPsi } from './seo-perf.js?v=2';
+import { psiResult, psiError, psiLoading, rankGuide, runPsi } from './seo-perf.js?v=3';
 
 const root = document.getElementById('tool-root');
 const TOOL = root && root.dataset.tool;
@@ -1071,7 +1071,7 @@ TOOLS['url-link-extract'] = () => {
       if (!arch.checked) return;
       st[src].state = 'Searching the archive…';
       try {
-        const r = await fetch(ENDPOINT + '?mode=archive&source=' + src + '&domain=' + encodeURIComponent(host), { cache: 'no-store', credentials: 'omit' });
+        const r = await serverFetch(ENDPOINT + '?mode=archive&source=' + src + '&domain=' + encodeURIComponent(host), { cache: 'no-store', credentials: 'omit' });
         const j = await r.json().catch(() => null);
         if (!j || j.error) { st[src].state = 'Unavailable: ' + ((j && j.message) || 'HTTP ' + r.status); return; }
         j.urls.forEach(([x, s, m, t]) => add(x, src, { archived: { status: s, date: t }, mime: m }));
@@ -1139,7 +1139,7 @@ function renderUle(all, { host, st, blockedBy, prog }) {
 TOOLS['site-status'] = () => {
   const holder = h('div');
   root.append(holder, out);
-  import('./site-status.js?v=3').then((m) => m.mount(holder, { h, urlForm, out, card, table, stats, stat, statusBadge, limitNote, actions, btn }))
+  import('./site-status.js?v=4').then((m) => m.mount(holder, { h, urlForm, out, card, table, stats, stat, statusBadge, limitNote, actions, btn }))
     .catch(() => { holder.textContent = 'The status checker could not load. Please reload the page.'; });
 };
 
