@@ -475,7 +475,7 @@
   // (results getters, onResultsChange, onFinish, onError, play, pause), so the page needs no other changes. The
   // backup server is limited per connection, so download and upload use 4 parallel streams to fill the line.
   function ParallelEngine(o) {
-    var self = this, STREAMS = 4, DOWN_S = 7, UP_S = 6, PINGS = 15, stopped = false, t0 = 0, ctrls = [];
+    var self = this, STREAMS = 4, DOWN_S = 7, UP_S = 8, PINGS = 15, stopped = false, t0 = 0, ctrls = [];
     var L = [], LD = [], LU = [], D = [], U = [], bytesD = 0, bytesU = 0, phase = 'latency';
     function now() { return performance.now(); }
     function pct(a, q) { if (!a.length) return null; var b = a.slice().sort(function (x, y) { return x - y; }); return b[Math.min(b.length - 1, Math.floor(q * (b.length - 1) + 0.5))]; }
@@ -528,24 +528,26 @@
     }
     function uploadPhase() {
       phase = 'upload'; var start = now(), end = start + UP_S * 1000, warm = start + 1500;
-      // about 2.3 s per transfer on this line, so slow lines still get results and fast ones are not limited by round trips
-      var SIZE = o.upMbps ? Math.round(Math.min(2e6, Math.max(1e5, o.upMbps * 1e6 / 8 / STREAMS * 2.3))) : 5e5;
-      var body = new Uint8Array(SIZE); for (var k = 0; k < SIZE; k += 65536) crypto.getRandomValues(body.subarray(k, Math.min(SIZE, k + 65536)));
+      // The server needs about half a second per upload whatever its size, so small uploads read far too low. Each stream
+      // grows its uploads until one takes about 3 s; slow lines start small so they still get a result.
+      var MIN = 1e5, MAX = 4e6, first = !o.upMbps ? 3e5 : o.upMbps <= 1 ? MIN : o.upMbps < 2.5 ? 5e5 : 1.5e6;   // the 1 MB sizing upload itself reads low here
+      var body = new Uint8Array(MAX); for (var k = 0; k < MAX; k += 65536) crypto.getRandomValues(body.subarray(k, Math.min(MAX, k + 65536)));
       var done = [], open = [];
       function measure() {       // only time slots that every running transfer has already passed
         var upTo = Math.min(end, open.length ? Math.min.apply(null, open) : now());
         var n = U.length; C.slotRates(done, warm, upTo, 500).slice(n).forEach(function (p) { if (p.bps > 0) U.push(p); });
         if (U.length > n) emit('upload');
       }
-      function stream() {
+      function stream(size) {
         if (stopped || now() > end) return Promise.resolve();
-        var c = new AbortController(), s0 = now(); ctrls.push(c); open.push(s0);
-        return fetch(o.uploadApiUrl, { method: 'POST', body: body, signal: c.signal }).then(function (r) {
+        size = Math.round(size); var c = new AbortController(), s0 = now(); ctrls.push(c); open.push(s0);
+        return fetch(o.uploadApiUrl, { method: 'POST', body: body.subarray(0, size), signal: c.signal }).then(function (r) {
           if (!r.ok) throw new Error('HTTP ' + r.status);
-          bytesU += SIZE; done.push({ start: s0, end: now(), bytes: SIZE }); open.splice(open.indexOf(s0), 1); measure();
-        }).then(stream);
+          var t = now(); bytesU += size; done.push({ start: s0, end: t, bytes: size }); open.splice(open.indexOf(s0), 1); measure();
+          return stream(Math.min(MAX, Math.max(MIN, size * Math.min(4, 3000 / Math.max(1, t - s0)))));
+        });
       }
-      var ps = []; for (var i = 0; i < STREAMS; i++) ps.push(stream());
+      var ps = []; for (var i = 0; i < STREAMS; i++) ps.push(stream(first));
       return Promise.all([Promise.all(ps), loadedPings(LU, end)]);
     }
     var bw = function (arr) { return pct(arr.map(function (p) { return p.bps; }), 0.9); };
@@ -554,7 +556,7 @@
       getDownloadBandwidthPoints: function () { return D.slice(); }, getUploadBandwidthPoints: function () { return U.slice(); },
       getUnloadedLatency: function () { return med(L); }, getUnloadedJitter: function () { return jitter(L); },
       getDownLoadedLatency: function () { return med(LD); }, getUpLoadedLatency: function () { return med(LU); },
-      getDownloadBandwidth: function () { return bw(D); }, getUploadBandwidth: function () { return bw(U); },
+      getDownloadBandwidth: function () { return bw(D); }, getUploadBandwidth: function () { return C.bestAverage(U, 6); },
       getPacketLoss: function () { return null; }, getTotalDurationMs: function () { return t0 ? Math.round(now() - t0) : null; },
       raw: {}
     };
@@ -687,7 +689,7 @@
       loaded_down_ms: safe(function () { return results.getDownLoadedLatency(); }),
       loaded_up_ms: safe(function () { return results.getUpLoadedLatency(); }),
       packet_loss: T.packetLoss ? safe(function () { return results.getPacketLoss(); }) : null,
-      fluctuation_down: C.fluctuation(dPts, 250), fluctuation_up: C.fluctuation(uPts, 250),
+      fluctuation_down: C.fluctuation(dPts, 250), fluctuation_up: C.remotePing(T) ? null : C.fluctuation(uPts, 250),
       bytes_down: bytesOf(dPts) + (T.usedDown || 0), bytes_up: bytesOf(uPts) + (T.usedUp || 0),
       duration_ms: safe(function () { return results.getTotalDurationMs(); }) || Math.round(performance.now() - T.t0),
       started_at: T.startedAt.toISOString(), finished_at: new Date().toISOString(), data_saver: T.saver,
@@ -698,7 +700,7 @@
     if (R.download_bps == null) { fail(T, 'no_download', 'The download measurement did not produce a valid result, so no results are shown. Please try again.'); return; }
     var o = C.overall(R, cfg); R.overall = o; R.classification = C.classify(R.download_bps, cfg);
     finishUi(T);
-    speedTile('t-down', R.download_bps, '90th percentile'); speedTile('t-up', R.upload_bps, R.upload_bps == null ? 'not measured' : '90th percentile');
+    speedTile('t-down', R.download_bps, '90th percentile'); speedTile('t-up', R.upload_bps, R.upload_bps == null ? 'not measured' : C.remotePing(R) ? 'best 3 seconds' : '90th percentile');
     var far = C.remotePing(R);
     msTile('t-ping', R.latency_ms, far ? FAR : 'median'); msTile('t-jit', R.jitter_ms, R.jitter_ms == null ? 'not measured' : far ? FAR : '\u00a0');
     msTile('t-ld', R.loaded_down_ms, R.loaded_down_ms == null ? 'not measured' : far ? FAR : '+' + C.formatMs(Math.max(0, R.loaded_down_ms - (R.latency_ms || 0))) + ' vs idle');

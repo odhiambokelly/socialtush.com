@@ -190,3 +190,8 @@ test('slotRates: parallel uploads that finish together are not counted twice', (
   for (const p of r) assert.ok(Math.abs(p.bps / 1e6 - 28) < 0.01, String(p.bps));
   assert.deepEqual(C.slotRates([], 1500, 1700, 500), []);
 });
+
+test('bestAverage: uneven slots do not overstate the speed', () => {
+  const s = [10, 60, 0, 60, 0, 30].map((m) => ({ bps: m * M }));
+  assert.equal(C.bestAverage(s, 4), 32.5 * M); assert.equal(C.bestAverage(s.slice(0, 2), 6), 35 * M); assert.equal(C.bestAverage([], 6), null);
+});

@@ -310,6 +310,15 @@
     return out;
   }
 
+  /** Best average over n slots in a row (all slots when there are fewer). Single slots are noisy when a server handles
+   *  parallel uploads unevenly, so the fastest slot alone would overstate the speed. */
+  function bestAverage(slots, n) {
+    if (!slots.length) return null;
+    n = Math.min(n, slots.length); var best = 0;
+    for (var i = 0; i + n <= slots.length; i++) { var sum = 0; for (var j = 0; j < n; j++) sum += slots[i + j].bps; best = Math.max(best, sum / n); }
+    return best;
+  }
+
   function stability(r, cfg) {
     cfg = cfg || DEFAULTS; var far = remotePing(r);
     var g = grades(r, cfg), msgs = [], L = num(r.latency_ms);
@@ -411,7 +420,7 @@
   return {
     DEFAULTS: DEFAULTS, config: config, mbps: mbps, formatSpeed: formatSpeed, formatMs: formatMs, formatLoss: formatLoss,
     formatBytes: formatBytes, formatDuration: formatDuration, transferSeconds: transferSeconds,
-    classify: classify, remotePing: remotePing, slotRates: slotRates, grades: grades, overall: overall, useCases: useCases, devices: devices,
+    classify: classify, remotePing: remotePing, slotRates: slotRates, bestAverage: bestAverage, grades: grades, overall: overall, useCases: useCases, devices: devices,
     ladder: ladder, ladderSentence: ladderSentence, fluctuation: fluctuation, stability: stability, diagnostics: diagnostics, distanceKm: distanceKm,
     flagEmoji: flagEmoji, gaugePos: gaugePos, GAUGE_TICKS: GAUGE_TICKS, maskIp: maskIp, median: median, clamp: clamp
   };
