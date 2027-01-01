@@ -153,7 +153,7 @@
     <li><strong>Upload:</strong> the same process in the other direction.</li>
     <li><strong>Stability:</strong> ping is measured again <em>while</em> the download and upload run (latency under load), together with jitter and how much the speed varied.</li>
   </ol>
-  <p>The measurement engine is Cloudflare's open-source <a href="https://github.com/cloudflare/speedtest" rel="noopener" target="_blank">speedtest</a> library (MIT licence), running inside this page with SocialTush analysis on top. Your traffic never passes through SocialTush servers.</p>
+  <p>The measurement engine is Cloudflare's open-source <a href="https://github.com/cloudflare/speedtest" rel="noopener" target="_blank">speedtest</a> library (MIT licence), running inside this page with SocialTush analysis on top. If that network does not accept a test from your browser, the page uses SocialTush's own test server instead. It stores none of the test data, and its ping is shown but not rated.</p>
 
   <h2>What download speed means</h2>
   <p>Download speed is how fast data reaches you: web pages, videos, app updates and files. It is measured in megabits per second (<strong>Mbps</strong>); 1,000 Mbps is 1 <strong>Gbps</strong>. Note that file sizes use bytes: 1 megabyte (MB) is 8 megabits, so a 100 Mbps connection downloads at most about 12.5 MB per second.</p>
@@ -267,7 +267,7 @@
 <script src="assets/js/auth-config.js?v=2"></script>
 <script src="assets/js/speedtest-core.js?v=5"></script>
 <script src="assets/js/speedtest-engine.js?v=1" defer></script>
-<script src="assets/js/speed-test.js?v=9" defer></script>
+<script src="assets/js/speed-test.js?v=10" defer></script>
 <script src="assets/js/auth-nav.js?v=8"></script>
 <script src="/assets/js/falling-stars.js?v=2" defer></script>
 <script src="/assets/js/status-dot.js?v=1" defer></script>

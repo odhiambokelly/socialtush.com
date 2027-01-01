@@ -345,7 +345,7 @@
   // Reachability check. Retries with growing pauses so a short network blip or a brief rate limit does not fail the
   // whole test, and records why each try failed (blocked, timeout, HTTP status) so the error message can say what to do.
   function probe(srv) {
-    var rtts = [], fails = 0, kinds = [], i = 0, MAX = 6, WAIT = [0, 400, 800, 1500, 2500, 3500];
+    var rtts = [], fails = 0, kinds = [], i = 0, MAX = BACKUPS.length ? 4 : 6, WAIT = [0, 400, 800, 1500, 2500, 3500];
     function one() {
       var u = srv.download_url + (srv.download_url.indexOf('?') >= 0 ? '&' : '?') + 'bytes=0&r=' + Math.random().toString(36).slice(2);
       var t0 = performance.now();
@@ -356,7 +356,7 @@
         });
     }
     function loop() {
-      if (rtts.length >= 3 || i >= MAX || (i >= 3 && rtts.length >= 1)) return Promise.resolve();
+      if (rtts.length >= 3 || i >= MAX || kinds.indexOf('http_404') >= 0 || (i >= 3 && rtts.length >= 1)) return Promise.resolve();
       var w = rtts.length ? 0 : WAIT[i]; i++;
       return new Promise(function (r) { setTimeout(r, w); }).then(one).then(loop);
     }
@@ -377,16 +377,25 @@
   }
   function fetchJson(u, ms) { return u ? withTimeout(fetch(u, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error(); return r.json(); }), ms || 5000).catch(function () { return null; }) : Promise.resolve(null); }
   var locationsCache = {};
-  // Backup server on SocialTush's own backend, used only when none of the main servers can be reached (for example
-  // when an ad blocker, private DNS or VPN blocks speed.cloudflare.com). It runs the smaller data-saver plan.
-  var BACKUP = SB && !(LOCAL && QS.get('sp_server')) ? { id: 'socialtush', name: 'SocialTush backup server', backup: true,
-    download_url: SB.replace(/\/$/, '') + '/functions/v1/speedtest-server/__down', upload_url: SB.replace(/\/$/, '') + '/functions/v1/speedtest-server/__up',
-    meta_url: null, locations_url: null } : null;
-  if (LOCAL && QS.get('sp_backup')) BACKUP = { id: 'socialtush', name: 'SocialTush backup server', backup: true, download_url: QS.get('sp_backup') + '/__down', upload_url: QS.get('sp_backup') + '/__up', meta_url: null, locations_url: null };   // local validation only
+  // SocialTush's own servers, tried in this order when the main one refuses (an ad blocker, private DNS or VPN blocks it, or
+  // Cloudflare pauses tests from the browser): first the Worker on this website (server/speed-server), then the one on the
+  // site's backend. Their names contain "backup server", which keeps their ping out of every rating (see remotePing).
+  function backupServer(name, base) { return { id: 'socialtush', name: name, backup: true, download_url: base + '/__down', upload_url: base + '/__up', meta_url: null, locations_url: null }; }
+  var BACKUPS = LOCAL && QS.get('sp_server') ? (QS.get('sp_backup') || '').split(',').filter(Boolean).map(function (u, i) { return backupServer('SocialTush backup server' + (i ? ' ' + (i + 1) : ''), u); })   // local validation only
+    : [backupServer('SocialTush backup server (website)', 'https://socialtush.com/st-speed')].concat(SB ? [backupServer('SocialTush backup server', SB.replace(/\/$/, '') + '/functions/v1/speedtest-server')] : []);
+  /** The first backup that answers, leaving out those already used. Resolves to all probes; the last one is ok or all failed. */
+  function probeBackups(used) {
+    var list = BACKUPS.filter(function (b) { return used.indexOf(b.download_url) < 0; }), out = [];
+    function next() {
+      var b = list.shift(); if (!b) return Promise.resolve(out);
+      return probe(b).then(function (x) { out.push(x); return x.ok ? out : next(); });
+    }
+    return next();
+  }
   function selectServer() {
     return Promise.all(servers.map(probe)).then(function (res) {
-      if (res.some(function (r) { return r.ok; }) || !BACKUP) return res;
-      return probe(BACKUP).then(function (b) { return b.ok ? res.concat([b]) : res.concat([b]); });
+      if (res.some(function (r) { return r.ok; })) return res;
+      return probeBackups([]).then(function (b) { return res.concat(b); });
     }).then(function (res) {
       var healthy = res.filter(function (r) { return r.ok; }).sort(function (a, b) { return a.rtt - b.rtt; });
       if (!healthy.length) { var e = new Error('No test server could be reached.'); e.code = 'server_unreachable'; e.probes = res; throw e; }
@@ -589,17 +598,19 @@
   /** The main server answered at first but then refused requests: start again on the backup server. Nothing measured so
    *  far is mixed into the new result. Calls giveUp() when there is no backup to use or it does not answer either. */
   function switchToBackup(T, giveUp) {
-    if (!BACKUP || (T.server && T.server.server.backup) || navigator.onLine === false) { giveUp(); return; }
+    T.used = T.used || []; if (T.server && T.server.server.backup) T.used.push(T.server.server.download_url);
+    if (navigator.onLine === false || !BACKUPS.some(function (b) { return T.used.indexOf(b.download_url) < 0; })) { giveUp(); return; }
     var old = T.engine, r = old && old.results; T.engine = null;      // callbacks of the old engine are ignored from here on
     try { if (old) old.pause(); } catch (e) { /* ignore */ }
-    T.usedDown = bytesOf(safeArr(function () { return r.getDownloadBandwidthPoints(); })); T.usedUp = bytesOf(safeArr(function () { return r.getUploadBandwidthPoints(); }));
+    T.usedDown = (T.usedDown || 0) + bytesOf(safeArr(function () { return r.getDownloadBandwidthPoints(); })); T.usedUp = (T.usedUp || 0) + bytesOf(safeArr(function () { return r.getUploadBandwidthPoints(); }));
     T.switched = true; T.phase = 'server'; T.counts = { d: 0, u: 0, l: 0, ld: 0, lu: 0 }; T.lastProgressAt = Date.now();
     resetTiles(); resetStages(); chart.reset(); setGauge('idle', null, 'Connecting'); $('#sp-big').textContent = '…';
     stage('server', 'active', 0.2, 'switching');
     say('The main test server stopped answering. Starting again on the backup server.');
-    probe(BACKUP).then(function (b) {
+    probeBackups(T.used).then(function (all) {
       if (T.over) return;
-      if (!b.ok) { giveUp(); return; }
+      var b = all[all.length - 1], BACKUP = b && b.server;
+      if (!b || !b.ok) { giveUp(); return; }
       T.server = { id: BACKUP.id, base: BACKUP.name, colo: null, name: BACKUP.name, city: null, country: null, lat: null, lon: null, rtt: b.rtt, checks: b.checks,
         method: 'The main test server (speed.cloudflare.com) stopped answering during the test, so the test was run again on the SocialTush backup server. It is far away, so its ping is not your normal ping.',
         server: BACKUP, skipped: servers.map(function (s) { return s.name; }), distance: null };

@@ -195,3 +195,10 @@ test('bestAverage: uneven slots do not overstate the speed', () => {
   const s = [10, 60, 0, 60, 0, 30].map((m) => ({ bps: m * M }));
   assert.equal(C.bestAverage(s, 4), 32.5 * M); assert.equal(C.bestAverage(s.slice(0, 2), 6), 35 * M); assert.equal(C.bestAverage([], 6), null);
 });
+
+test('every SocialTush server name keeps its ping out of ratings', async () => {
+  const { readFileSync } = await import('node:fs');
+  const js = readFileSync(new URL('../assets/js/speed-test.js', import.meta.url), 'utf8');
+  const names = [...js.matchAll(/backupServer\('([^']+)'/g)].map((m) => m[1]);
+  assert.ok(names.length >= 3); names.forEach((n) => assert.equal(C.remotePing({ server: { name: n } }), true, n));
+});
