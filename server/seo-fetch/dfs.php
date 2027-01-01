@@ -129,7 +129,8 @@ if (is_file($cacheFile) && filemtime($cacheFile) > time() - $ttl) {
 }
 
 /* ---------- budget (estimate before, real cost after) ---------- */
-$visitor = hash('sha256', 'st-dfs|' . ($_SERVER['REMOTE_ADDR'] ?? '') . '|' . trim(explode(',', (string) ($_SERVER['HTTP_X_FORWARDED_FOR'] ?? ''))[0]));
+require_once __DIR__ . '/visitor.php';
+$visitor = hash('sha256', 'st-dfs|' . st_visitor($_SERVER));
 $spendFile = $dir . '/spend-' . gmdate('Ymd') . '.json';
 function spend(string $file, string $visitor, float $add, float $estimate, float $day, float $per): bool
 {
