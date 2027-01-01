@@ -33,6 +33,7 @@ TOOLS = [
   ('Internet &amp; security', [('speed-test', 'Internet speed test'), ('ip-checker', 'IP address checker'), ('email-checker', 'Email checker'),
                            ('password-generator', 'Password generator')]),
 ]
+SEO = [('keywords', 'Keyword research'), ('serp', 'SERP analysis'), ('ranks', 'Rank tracking'), ('backlinks', 'Backlink checker'), ('explorer', 'Site explorer')]   # tabs of /seo
 ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">%s</svg>'
 MAIL = ICON % '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>'
 TEL = ICON % '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/>'
@@ -43,6 +44,7 @@ def ul(items, pre): return '<ul>' + ''.join(f'<li><a href="{pre}{h}">{t}</a></li
 def footer(pre):
     cols = '\n'.join(f'      <nav class="ft-col" aria-label="{t}"><h3>{t}</h3>{ul(i, pre)}</nav>' for t, i in COLS)
     tools = '\n'.join(f'        <div class="ft-col"><h4>{t}</h4>{ul(i, pre)}</div>' for t, i in TOOLS)
+    seo = ''.join(f'<li><a href="{pre}seo#{h}">{t}</a></li>' for h, t in SEO)
     return f'''<footer class="site-footer">
   <div class="wrap">
     <div class="ft-top">
@@ -57,6 +59,10 @@ def footer(pre):
       </div>
 {cols}
     </div>
+    <nav class="ft-tools ft-seo" aria-label="SEO">
+      <h3><a href="{pre}seo">SEO</a></h3>
+      <ul>{seo}</ul>
+    </nav>
     <nav class="ft-tools" aria-label="Free tools">
       <div class="ft-tools-head"><h3>Free tools</h3><a href="{pre}seo-tools">See all SEO tools</a></div>
       <div class="ft-tools-grid">
@@ -131,10 +137,16 @@ for name, v in pages.items():
     if m:
         pre = re.search(r'href="([^"]*?)about-us"', m.group(0)).group(1)
         s = s.replace(m.group(0), footer(pre), 1)
-        s = re.sub(r'home\.css\?v=19\b', 'home.css?v=20', s).replace('auth-nav.js?v=6', 'auth-nav.js?v=7')
+        s = re.sub(r'home\.css\?v=(19|20)\b', 'home.css?v=21', s).replace('auth-nav.js?v=6', 'auth-nav.js?v=8').replace('auth-nav.js?v=7', 'auth-nav.js?v=8')
         if '>URL Shortener</a></li>' not in s.split('<main')[0]:   # menu without JavaScript; auth-nav.js builds the grouped panel
             cur = ' aria-current="page"' if name == 'url-shortener.html' else ''
             s = re.sub(r'(<li><a href="([^"]*?)url-link-extract"[^>]*>URL Link Extract</a></li>)', lambda k: f'<li><a href="{k[2]}url-shortener"{cur}>URL Shortener</a></li>{k[1]}', s, count=1)
+        # the SEO page stands on its own in the header, next to Blog: never inside the Free tools list
+        s = re.sub(r'<li><a href="[^"]*"[^>]*>SEO Suite</a></li>', '', s)
+        if 'class="nav-seo"' not in s.split('<main')[0]:
+            cur = ' aria-current="page"' if name == 'seo.html' else ''
+            s, n = re.subn(r'(\n *)(<li class="has-sub[^>]*>)', lambda k: f'{k[1]}<li><a class="nav-seo" href="{pre}seo"{cur}>SEO</a></li>{k[1]}{k[2]}', s, count=1)
+            if not n: errors.append(f'{name}: no place for the SEO link in the header')
     for a, b in EDITS.get(name, []):
         if b in s: continue
         if a not in s: errors.append(f'{name}: text not found: {a[:70]}'); continue

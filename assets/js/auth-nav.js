@@ -125,7 +125,7 @@
     // keep the desktop panel inside the window
     function place() {
       ul.style.setProperty('--tl-shift', '0px');
-      if (window.innerWidth <= 1100) return;
+      if (window.innerWidth <= 1220) return;
       var r = ul.getBoundingClientRect(), s = 0;
       if (r.left < 12) s = 12 - r.left; else if (r.right > window.innerWidth - 12) s = window.innerWidth - 12 - r.right;
       if (s) ul.style.setProperty('--tl-shift', s + 'px');
@@ -137,7 +137,7 @@
       setTimeout(function () {
         if (!li.classList.contains('open')) return;
         place();
-        if (window.innerWidth > 1100) q.focus({ preventScroll: true });
+        if (window.innerWidth > 1220) q.focus({ preventScroll: true });
       }, 0);
     });
   }
