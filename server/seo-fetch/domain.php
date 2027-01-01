@@ -3,12 +3,13 @@
  * SocialTush domain lookup, used by fetch.php?mode=domain, mode=firstseen and mode=acme (it prints nothing by itself).
  *
  * Asks the official registry of the domain's ending: RDAP first, then WHOIS (port 43). The servers come only from IANA's
- * lists and the short ZA list below, never from a registrar's or visitor's text. Three honest answers:
+ * lists and the short lists of official servers below, never from a registrar's or visitor's text. Three honest answers:
  *   registered | available | unknown   (a timeout, a limit or a text we do not understand is always "unknown")
  */
 declare(strict_types=1);
 
-const ST_WHOIS_EXTRA = ['co.za' => 'whois.registry.net.za', 'net.za' => 'whois.registry.net.za', 'org.za' => 'whois.registry.net.za', 'web.za' => 'whois.registry.net.za'];
+const ST_RDAP_EXTRA = ['ch' => 'https://rdap.nic.ch/', 'li' => 'https://rdap.nic.li/'];   // official, but not on IANA's list
+const ST_WHOIS_EXTRA = ['uk' => 'whois.nic.uk', 'co.uk' => 'whois.nic.uk', 'org.uk' => 'whois.nic.uk', 'me.uk' => 'whois.nic.uk', 'co.za' => 'whois.registry.net.za', 'net.za' => 'whois.registry.net.za', 'org.za' => 'whois.registry.net.za', 'web.za' => 'whois.registry.net.za'];
 const ST_WHOIS_QUERY = ['whois.denic.de' => '-T dn,ace %s', 'whois.jprs.jp' => '%s/e', 'whois.verisign-grs.com' => 'domain %s', 'whois.punktum.dk' => '--show-handles %s'];
 
 /** "https://www.Shop.co.ke/x" -> "www.shop.co.ke" (ASCII form), or null. */
@@ -47,7 +48,7 @@ function st_split(string $host, string $psl): array
 /** Registry date text -> ['t' => ISO 8601 UTC, 'exact' => time of day known], or null when it cannot be read for sure. */
 function st_date(string $v): ?array
 {
-    $v = trim(preg_replace(['~\s*\(.*$~', '~\s+#.*$~', '~^before\s+~i'], '', $v));
+    $v = trim(preg_replace(['~\s*\(.*$~', '~\s+#.*$~'], '', $v));
     $u = new DateTimeZone('UTC');
     if (preg_match('~^(\d{4})(\d{2})(\d{2})$~', $v, $m) || preg_match('~^(\d{4})[-./]\s?(\d{1,2})[-./]\s?(\d{1,2})\.?$~', $v, $m)) [$y, $mo, $d] = [(int) $m[1], (int) $m[2], (int) $m[3]];
     elseif (preg_match('~^(\d{4})[-./](\d{2})[-./](\d{2})[T ]+(\d{2}:\d{2}(?::\d{2})?)(?:\.\d+)?\s*(Z|UTC|GMT|[+-]\d{2}:?\d{2})?$~i', $v, $m)) {
@@ -57,6 +58,8 @@ function st_date(string $v): ?array
     } elseif (preg_match('~^(?:[a-z]{3}\s+)?(\d{1,2})[-. ]+([a-z]{3})[a-z]*[-. ,]+(\d{4})$~i', $v, $m) || preg_match('~^()([a-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(\d{4})$~i', $v, $q)) {
         if (!empty($q)) $m = [0, $q[3], $q[2], $q[4]];
         $mo = array_search(strtolower($m[2]), ['', 'jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'], true); $y = (int) $m[3]; $d = (int) $m[1];
+    } elseif (preg_match('~^(\d{4})-([a-z]{3})-(\d{1,2})\.?$~i', $v, $m)) {
+        $y = (int) $m[1]; $d = (int) $m[3]; $mo = array_search(strtolower($m[2]), ['', 'jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'], true);
     } elseif (preg_match('~^(\d{1,2})\.(\d{1,2})\.(\d{4})(?:\s+\d{2}:\d{2}(:\d{2})?)?$~', $v, $m)) [$d, $mo, $y] = [(int) $m[1], (int) $m[2], (int) $m[3]];   // dotted dates are day first
     else return null;                                                                                                          // 03/04/2010 could be March or April: do not guess
     if (!$mo || !checkdate((int) $mo, $d, $y) || $y < 1983) return null;
@@ -66,7 +69,8 @@ function st_date(string $v): ?array
 /** Reads a WHOIS answer about $domain. */
 function st_whois_parse(string $raw, string $domain): array
 {
-    $t = preg_replace('~^[ \t]*[%#\[].*$~m', '', str_replace("\r", '', $raw));
+    $t = preg_replace('~^(?:[a-z]\. ?)?\[([A-Z][A-Za-z ]+)\][ \t]+(\S.*)$~m', '$1: $2', str_replace("\r", '', $raw));   // Japan writes [Registered Date]  2019/09/27
+    $t = preg_replace('~^[ \t]*[%#\[].*$~m', '', $t);
     if (preg_match('~(quota|limit|too many|rate|try again|access denied|blacklist|not authori[sz]ed|temporarily)[^\n]{0,60}(exceed|reached|later|queries|requests|denied|limit|unavailable|$)~i', substr($raw, 0, 600)) && !preg_match('~creation date|created|registrar:~i', $t)) return ['state' => 'unknown', 'why' => 'limit'];
     $field = function (string $names) use ($t): ?string {
         return preg_match('~^[ \t]*(?:' . $names . ')[ \t]*\.*[ \t]*:[ \t]*(?:\n[ \t]+)?(\S[^\n]*)~im', $t, $m) ? trim($m[1]) : null;
@@ -78,6 +82,7 @@ function st_whois_parse(string $raw, string $domain): array
     if (!$ns[1] && preg_match('~name ?servers?[^\n]*:\s*\n((?:[ \t]+\S[^\n]*\n?)+)~i', $t, $m)) preg_match_all('~^[ \t]+([a-z0-9-]+(?:\.[a-z0-9-]+)+)~im', $m[1], $ns);
     $registrar = $field('registrar(?: name| organization)?|sponsoring registrar|registrar handle');
     if (!$registrar && preg_match('~^[ \t]*registrar:?[ \t]*\n[ \t]+(?:name|organi[sz]ation)?:?[ \t]*(\S[^\n]*)~im', $t, $m)) $registrar = trim($m[1]);
+    if ($registrar !== null) $registrar = trim(preg_replace('~\s*\[Tag = .*$~', '', $registrar));
     if ($registrar !== null && preg_match('~^(name|url|website|organi[sz]ation):\s*(.*)$~i', $registrar, $m)) $registrar = $m[2] ?: null;
     preg_match_all('~^[ \t]*(?:domain )?(?:status|state|eppstatus)[ \t]*:[ \t]*([^\n]+)~im', $t, $st);
     $status = array_values(array_unique(array_map(fn($s) => trim(preg_replace('~\s*\(?https?://\S*~', '', $s)), $st[1])));
@@ -87,7 +92,7 @@ function st_whois_parse(string $raw, string $domain): array
     $reserved = preg_match('~\b(reserved (?:name|domain|by|word)|is reserved|cannot be registered|not available for registration|prohibited|blocked by)\b~i', substr($t, 0, 700));
     $taken = $created !== null || $ns[1] || $registrar !== null || preg_grep('~^(active|ok|connect|registered|client|server|not available|published)~i', $status);
     if ($taken) {
-        return ['state' => 'registered', 'created' => $created ? st_date($created) : null, 'expires' => $expires ? st_date($expires) : null, 'updated' => $updated ? st_date($updated) : null,
+        return ['state' => 'registered', 'created' => $created ? st_date($created) : null, 'createdText' => $created && !st_date($created) ? mb_substr($created, 0, 40) : null, 'expires' => $expires ? st_date($expires) : null, 'updated' => $updated ? st_date($updated) : null,
             'registrar' => $registrar ? mb_substr($registrar, 0, 120) : null, 'status' => array_slice($status, 0, 12), 'ns' => array_slice(array_values(array_unique(array_map(fn($x) => strtolower(rtrim($x, '.')), $ns[1]))), 0, 12)];
     }
     if ($reserved) return ['state' => 'unknown', 'why' => 'reserved'];
@@ -178,27 +183,31 @@ function st_domain_lookup(string $input): array
     if ($c = st_cache('domain', $domain, 21600)) if ($c['state'] === 'registered' || $c['at'] > time() - 300) return array_merge($c, $base, ['cached' => true]);
 
     $res = ['state' => 'unknown', 'why' => 'no_registry']; $source = null;
-    $rdap = null;
-    foreach ($boot['services'] as [$tlds, $urls]) if (in_array($tld, $tlds, true)) { $rdap = $urls[0]; foreach ($urls as $u) if (str_starts_with($u, 'https://')) { $rdap = $u; break; } break; }
+    $rdap = ST_RDAP_EXTRA[$tld] ?? null;
+    if (!$rdap) foreach ($boot['services'] as [$tlds, $urls]) if (in_array($tld, $tlds, true)) { $rdap = $urls[0]; foreach ($urls as $u) if (str_starts_with($u, 'https://')) { $rdap = $u; break; } break; }
     if ($rdap) {
         [$code, $type, $body] = st_get(rtrim($rdap, '/') . '/domain/' . $domain, 9, 'application/rdap+json, application/json;q=0.9');
+        if (isset(ST_RDAP_EXTRA[$tld]) && $code === 404 && $body === '') $type = 'json';   // Switzerland sends an empty 404 for a free name
         $res = st_rdap_parse($code, $type, $body, $domain);
         $source = ['type' => 'RDAP', 'server' => (string) parse_url($rdap, PHP_URL_HOST)];
     }
+    $limited = ($res['why'] ?? '') === 'limit';
     if ($res['state'] === 'unknown' || ($res['state'] === 'registered' && empty($res['created']))) {
         $srv = st_whois_server($tld, $suffix);
         $raw = $srv ? st_whois($srv, sprintf(ST_WHOIS_QUERY[$srv] ?? '%s', $domain)) : null;
         if ($raw !== null) {
             $w = st_whois_parse($raw, $domain);
             if ($res['state'] === 'unknown') { $res = $w; $source = ['type' => 'WHOIS', 'server' => $srv]; }
-            elseif ($w['state'] === 'registered') foreach (['created', 'expires', 'updated', 'registrar'] as $k) if (empty($res[$k]) && !empty($w[$k])) $res[$k] = $w[$k];
+            elseif ($w['state'] === 'registered') foreach (['created', 'createdText', 'expires', 'updated', 'registrar'] as $k) if (empty($res[$k]) && !empty($w[$k])) $res[$k] = $w[$k];
         } elseif ($srv && $res['state'] === 'unknown') $res['why'] = 'upstream';
     }
     // A name with working name servers is in use, whatever the registry text seemed to say.
-    if ($res['state'] !== 'registered') {
+    if ($res['state'] !== 'registered' || empty($res['ns'])) {
         $ns = array_column(@dns_get_record($domain, DNS_NS) ?: [], 'target');
+        if ($ns && $res['state'] === 'registered') { $res['ns'] = array_slice(array_map('strtolower', $ns), 0, 12); $ns = []; }
         if ($ns) { $res = ['state' => 'registered', 'created' => null, 'expires' => null, 'updated' => null, 'registrar' => null, 'status' => [], 'ns' => array_slice(array_map('strtolower', $ns), 0, 12)]; $source = ['type' => 'DNS', 'server' => 'its live name servers']; }
     }
+    if ($rdap && str_starts_with($rdap, 'https://') && ($limited || ($res['state'] === 'unknown' && $source['type'] === 'RDAP'))) $res['ask'] = rtrim($rdap, '/') . '/domain/' . $domain;
     $out = $res + ['source' => $source, 'at' => time()];
     if ($out['state'] !== 'unknown') st_cache('domain', $domain, 0, $out);
     return array_merge($out, $base);
