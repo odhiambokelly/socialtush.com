@@ -571,13 +571,12 @@
       var ps = []; for (var i = 0; i < STREAMS; i++) ps.push(stream(first));
       return Promise.all([Promise.all(ps), loadedPings(LU, end)]);
     }
-    var bw = function (arr) { return pct(arr.map(function (p) { return p.bps; }), 0.9); };
     this.results = {
       getUnloadedLatencyPoints: function () { return L.slice(); }, getDownLoadedLatencyPoints: function () { return LD.slice(); }, getUpLoadedLatencyPoints: function () { return LU.slice(); },
       getDownloadBandwidthPoints: function () { return D.slice(); }, getUploadBandwidthPoints: function () { return U.slice(); },
       getUnloadedLatency: function () { return med(L); }, getUnloadedJitter: function () { return jitter(L); },
       getDownLoadedLatency: function () { return med(LD); }, getUpLoadedLatency: function () { return med(LU); },
-      getDownloadBandwidth: function () { return bw(D); }, getUploadBandwidth: function () { return C.bestAverage(U, 6); },
+      getDownloadBandwidth: function () { return C.bestAverage(D, 10); }, getUploadBandwidth: function () { return C.bestAverage(U, 6); },
       getPacketLoss: function () { return null; }, getTotalDurationMs: function () { return t0 ? Math.round(now() - t0) : null; },
       raw: {}
     };
@@ -714,7 +713,7 @@
       loaded_down_ms: safe(function () { return results.getDownLoadedLatency(); }),
       loaded_up_ms: safe(function () { return results.getUpLoadedLatency(); }),
       packet_loss: T.packetLoss ? safe(function () { return results.getPacketLoss(); }) : null,
-      fluctuation_down: C.fluctuation(dPts, 250), fluctuation_up: C.remotePing(T) ? null : C.fluctuation(uPts, 250),
+      fluctuation_down: C.remotePing(T) ? null : C.fluctuation(dPts, 250)   /* browsers hand a distant server's data over in bursts */, fluctuation_up: C.remotePing(T) ? null : C.fluctuation(uPts, 250),
       bytes_down: bytesOf(dPts) + (T.usedDown || 0), bytes_up: bytesOf(uPts) + (T.usedUp || 0),
       duration_ms: safe(function () { return results.getTotalDurationMs(); }) || Math.round(performance.now() - T.t0),
       started_at: T.startedAt.toISOString(), finished_at: new Date().toISOString(), data_saver: T.saver,
@@ -725,7 +724,7 @@
     if (R.download_bps == null) { fail(T, 'no_download', 'The download measurement did not produce a valid result, so no results are shown. Please try again.'); return; }
     var o = C.overall(R, cfg); R.overall = o; R.classification = C.classify(R.download_bps, cfg);
     finishUi(T);
-    speedTile('t-down', R.download_bps, '90th percentile'); speedTile('t-up', R.upload_bps, R.upload_bps == null ? 'not measured' : C.remotePing(R) ? 'best 3 seconds' : '90th percentile');
+    speedTile('t-down', R.download_bps, C.remotePing(R) ? 'best 5 seconds' : '90th percentile'); speedTile('t-up', R.upload_bps, R.upload_bps == null ? 'not measured' : C.remotePing(R) ? 'best 3 seconds' : '90th percentile');
     var far = C.remotePing(R);
     msTile('t-ping', R.latency_ms, far ? FAR : 'median'); msTile('t-jit', R.jitter_ms, R.jitter_ms == null ? 'not measured' : far ? FAR : '\u00a0');
     msTile('t-ld', R.loaded_down_ms, R.loaded_down_ms == null ? 'not measured' : far ? FAR : '+' + C.formatMs(Math.max(0, R.loaded_down_ms - (R.latency_ms || 0))) + ' vs idle');

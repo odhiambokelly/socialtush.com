@@ -335,7 +335,7 @@
     if (fd && fd.cv > 0.35) msgs.push({ level: fd.cv > 0.6 ? 'red' : 'yellow', text: 'Download speed fluctuated during the test (between ' + formatSpeed(fd.min).text + ' and ' + formatSpeed(fd.max).text + '), which suggests congestion or a variable wireless signal.' });
     if (fu && fu.cv > 0.35) msgs.push({ level: 'yellow', text: 'Upload speed varied during the test (between ' + formatSpeed(fu.min).text + ' and ' + formatSpeed(fu.max).text + ').' });
     var stable = msgs.every(function (m) { return m.level !== 'red'; }) && msgs.length <= 1 && !msgs.some(function (m) { return m.level === 'yellow' && /fluctuated|jitter/.test(m.text); });
-    if (!msgs.length) msgs.push({ level: 'green', text: g.speed && g.speed.key === 'low' ? 'Your connection is stable, although the download speed is low.' : far ? 'Your speed stayed steady during the test.' : 'Your connection is stable and suitable for everyday streaming.' });
+    if (!msgs.length) msgs.push({ level: 'green', text: g.speed && g.speed.key === 'low' ? 'Your connection is stable, although the download speed is low.' : far ? 'No problems were found with your speed.' : 'Your connection is stable and suitable for everyday streaming.' });
     if (far) msgs.push({ level: 'info', text: 'This test used a distant backup server, so its ping and jitter are not your normal ones and were not used to judge the connection.' });
     if (g.loss == null) msgs.push({ level: 'info', text: 'Packet loss was not measured in this test, so it is shown as unavailable rather than 0%.' });
     return { stable: stable && msgs[0].level !== 'red', messages: msgs, grades: g };
