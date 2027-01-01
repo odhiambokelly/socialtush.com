@@ -30,7 +30,7 @@ TOOLS = [
                 ('ai-background-remover', 'AI background remover'), ('youtube-seo-generator', 'YouTube SEO generator')]),
   ('Text &amp; code', [('word-counter', 'Word counter'), ('json-formatter', 'JSON formatter'), ('base64-encoder-decoder', 'Base64 encoder &amp; decoder'),
                    ('url-encoder-decoder', 'URL encoder &amp; decoder'), ('color-picker', 'Color picker &amp; gradients')]),
-  ('Internet &amp; security', [('speed-test', 'Internet speed test'), ('ip-checker', 'IP address checker'), ('email-checker', 'Email checker'),
+  ('Internet &amp; security', [('domain-age-checker', 'Domain age &amp; availability'), ('ssl-checker', 'SSL certificate checker'), ('ssl-certificate-generator', 'Free SSL certificate'), ('speed-test', 'Internet speed test'), ('ip-checker', 'IP address checker'), ('email-checker', 'Email checker'),
                            ('password-generator', 'Password generator')]),
 ]
 SEO = [('keywords', 'Keyword research'), ('serp', 'SERP analysis'), ('ranks', 'Rank tracking'), ('backlinks', 'Backlink checker'), ('explorer', 'Site explorer')]   # tabs of /seo
@@ -117,7 +117,7 @@ EDITS = {
   'keyword-combination-generator.html': [('seo-checker#keywords', 'seo-checker#kw-title')],
   'seo-checklist.html': [('seo-checker#keywords', 'seo-checker#kw-title')],
 }
-RELATED = {'website-status-checker': [('url-link-extract', 'URL Link Extract'), ('speed-test', 'Internet Speed Test')], 'url-extractor': [('url-link-extract', 'URL Link Extract')],
+RELATED = {'ssl-checker': [('ssl-certificate-generator', 'Free SSL Certificate Generator'), ('domain-age-checker', 'Domain Age Checker')], 'website-status-checker': [('domain-age-checker', 'Domain Age Checker'), ('url-link-extract', 'URL Link Extract'), ('speed-test', 'Internet Speed Test')], 'url-extractor': [('url-link-extract', 'URL Link Extract')],
            'bulk-url-status-checker': [('url-link-extract', 'URL Link Extract')], 'meta-tag-checker': [('seo-checklist', 'SEO Checklist'), ('seo-chrome-extension', 'SEO Chrome Extension')],
            'heading-structure-analyzer': [('seo-checklist', 'SEO Checklist'), ('seo-chrome-extension', 'SEO Chrome Extension')], 'page-speed-test': [('speed-test', 'Internet Speed Test'), ('seo-checklist', 'SEO Checklist')],
            'mobile-seo-test': [('seo-checklist', 'SEO Checklist')], 'utm-builder': [('url-shortener', 'URL Shortener')], 'redirect-checker': [('url-shortener', 'URL Shortener')], 'link-analyzer': [('seo-chrome-extension', 'SEO Chrome Extension')]}
@@ -137,10 +137,13 @@ for name, v in pages.items():
     if m:
         pre = re.search(r'href="([^"]*?)about-us"', m.group(0)).group(1)
         s = s.replace(m.group(0), footer(pre), 1)
-        s = re.sub(r'home\.css\?v=(19|20)\b', 'home.css?v=21', s).replace('auth-nav.js?v=6', 'auth-nav.js?v=8').replace('auth-nav.js?v=7', 'auth-nav.js?v=8')
+        s = re.sub(r'home\.css\?v=(19|20)\b', 'home.css?v=21', s).replace('auth-nav.js?v=6', 'auth-nav.js?v=8').replace('auth-nav.js?v=7', 'auth-nav.js?v=8').replace('auth-nav.js?v=8', 'auth-nav.js?v=9')
         if '>URL Shortener</a></li>' not in s.split('<main')[0]:   # menu without JavaScript; auth-nav.js builds the grouped panel
             cur = ' aria-current="page"' if name == 'url-shortener.html' else ''
             s = re.sub(r'(<li><a href="([^"]*?)url-link-extract"[^>]*>URL Link Extract</a></li>)', lambda k: f'<li><a href="{k[2]}url-shortener"{cur}>URL Shortener</a></li>{k[1]}', s, count=1)
+        if '>Domain Age &amp; Availability</a></li>' not in s.split('<main')[0]:
+            dom = [('domain-age-checker', 'Domain Age &amp; Availability'), ('ssl-checker', 'SSL Certificate Checker'), ('ssl-certificate-generator', 'Free SSL Certificate Generator')]
+            s = re.sub(r'(<li><a href="([^"]*?)url-shortener"[^>]*>URL Shortener</a></li>)', lambda k: k[1] + ''.join(f'<li><a href="{k[2]}{h}"' + (' aria-current="page"' if name == h + '.html' else '') + f'>{t}</a></li>' for h, t in dom), s, count=1)
         # the SEO page stands on its own in the header, next to Blog: never inside the Free tools list
         s = re.sub(r'<li><a href="[^"]*"[^>]*>SEO Suite</a></li>', '', s)
         if 'class="nav-seo"' not in s.split('<main')[0]:
@@ -206,8 +209,9 @@ for sec in re.findall(r'<section class="pc-sec" id="cat-[^"]*".*?</section>', sv
         o = (o[ids.index(i):] + o[:ids.index(i)])[:4]
         name = lambda x: re.search(r'<h1[^>]*>(.*?)</h1>', pages[f'pay/{x}.html'][1], re.S).group(1).strip()
         new = f'<p class="pay-more" data-related><b>More in {html.escape(cat)}:</b> ' + ', '.join(f'<a href="pay/{x}">{name(x)}</a>' for x in o) + '.</p>'
-        s = re.sub(r'\n? *<p class="pay-more" data-related>.*?</p>', '', s)
-        pages[n][1] = re.sub(r'( *)(<p class="pay-more">Need something else\?)', lambda m: f'{m[1]}{new}\n{m[1]}{m[2]}', s, count=1)
+        nl = '\r\n' if '\r\n' in s else '\n'
+        s = re.sub(r'(?:\r*\n)? *<p class="pay-more" data-related>.*?</p>', '', s)
+        pages[n][1] = re.sub(r'( *)(<p class="pay-more">Need something else\?)', lambda m: f'{m[1]}{new}{nl}{m[1]}{m[2]}', s, count=1)
 
 changed = [n for n, (_, s) in pages.items() if s != before[n]]
 if errors: print('\n'.join(errors))

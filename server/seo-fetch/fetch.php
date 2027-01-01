@@ -346,6 +346,16 @@ if (($_GET['mode'] ?? '') === 'tranco') {
 
 /* ---------- input ---------- */
 $url = trim((string) ($_GET['url'] ?? ''));
+/* ---------- domain age, availability and certificate proof (domain.php) ---------- */
+if (in_array($_GET['mode'] ?? '', ['domain', 'firstseen', 'acme'], true)) {
+    require_once __DIR__ . '/domain.php';
+    $d = (string) ($_GET['domain'] ?? '');
+    if (!bump('domain|' . $visitor, 200)) reply(429, ['error' => 'rate_limited', 'message' => 'Too many domain checks in the last hour. Please try again later.']);
+    if ($_GET['mode'] === 'domain') reply(200, st_domain_lookup($d));
+    if ($_GET['mode'] === 'firstseen') { $h = st_host($d); reply(200, $h ? st_first_seen($h) : ['error' => 'invalid']); }
+    reply(200, st_acme_check(($_GET['kind'] ?? '') === 'http' ? 'http' : 'dns', $d, (string) ($_GET['value'] ?? ''), (string) ($_GET['token'] ?? '')));
+}
+
 $psi = ($_GET['mode'] ?? '') === 'psi';
 $mode = ($_GET['mode'] ?? 'page') === 'status' ? 'status' : 'page';
 if ($url === '' || strlen($url) > 2048) reply(400, ['error' => 'invalid', 'message' => 'Enter a web address.']);
@@ -491,16 +501,6 @@ function fetch_once(array $c, string $url, bool $wantBody, bool $skipChainCheck 
 }
 
 /* ---------- Core Web Vitals: Google PageSpeed Insights (key kept in config.php, never sent to browsers) ---------- */
-/* ---------- domain age, availability and certificate proof (domain.php) ---------- */
-if (in_array($_GET['mode'] ?? '', ['domain', 'firstseen', 'acme'], true)) {
-    require_once __DIR__ . '/domain.php';
-    $d = (string) ($_GET['domain'] ?? '');
-    if (!bump('domain|' . $visitor, 200)) reply(429, ['error' => 'rate_limited', 'message' => 'Too many domain checks in the last hour. Please try again later.']);
-    if ($_GET['mode'] === 'domain') reply(200, st_domain_lookup($d));
-    if ($_GET['mode'] === 'firstseen') { $h = st_host($d); reply(200, $h ? st_first_seen($h) : ['error' => 'invalid']); }
-    reply(200, st_acme_check(($_GET['kind'] ?? '') === 'http' ? 'http' : 'dns', $d, (string) ($_GET['value'] ?? ''), (string) ($_GET['token'] ?? '')));
-}
-
 /* ---------- certificate details (SSL checker) ---------- */
 if (($_GET['mode'] ?? '') === 'ssl') {
     $host = strtolower((string) (parse_url(preg_match('~^https?://~i', $url) ? $url : 'https://' . $url, PHP_URL_HOST) ?? ''));

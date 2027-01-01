@@ -28,6 +28,8 @@ EXISTING = [
     dict(slug='seo-checker#broken', cat='links', name='Broken Link Checker', blurb='Find broken internal, external and image links across your whole site (part of the SEO Checker).', href='seo-checker'),
     dict(slug='seo-checklist', cat='audit', name='SEO Checklist', blurb='42 steps for technical, on-page, content, speed, local SEO and launches, each with a free tool to check it.'),
     dict(slug='seo-chrome-extension', cat='audit', name='SEO Chrome Extension', blurb='Check the SEO of any page you visit with one click: tags, headings, indexing, images, links and schema.'),
+    dict(slug='domain-age-checker', cat='technical', name='Domain Age Checker', blurb='See how old a domain is, when it expires and whether the name is taken or still available.'),
+    dict(slug='ssl-certificate-generator', cat='speed', name='Free SSL Certificate Generator', blurb='Get a trusted Let’s Encrypt certificate, or make a CSR, private key or self-signed certificate.'),
     dict(slug='word-counter', cat='keywords', name='Word Counter', blurb='Count words, characters and reading time as you type.'),
 ]
 
