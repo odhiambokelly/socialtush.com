@@ -119,9 +119,14 @@
   }
   function level(v, good, fair) { return v == null ? null : v <= good ? 'good' : v <= fair ? 'fair' : 'poor'; }
 
+  /** True when the test ran on SocialTush's distant backup server. Its ping describes that far-away server, not the
+   *  visitor's connection, so it is shown with a label and never used for ratings or advice. */
+  function remotePing(r) { return !!r && /backup server/i.test((r.server && r.server.name) || r.server_name || ''); }
+  function rated(r) { return remotePing(r) ? Object.assign({}, r, { latency_ms: null, jitter_ms: null, loaded_down_ms: null, loaded_up_ms: null }) : r; }
+
   /** Per-metric grades used by the overall assessment, cards and diagnostics. */
   function grades(r, cfg) {
-    cfg = cfg || DEFAULTS;
+    cfg = cfg || DEFAULTS; r = rated(r);
     var loaded = maxNum(r.loaded_down_ms, r.loaded_up_ms);
     var bloat = loaded != null && num(r.latency_ms) != null ? Math.max(0, loaded - r.latency_ms) : null;
     var lossPct = num(r.packet_loss) == null ? null : r.packet_loss * 100;
@@ -143,7 +148,12 @@
     var resp = [g.latency, g.jitter, g.loss, g.bloat].filter(Boolean);
     var poor = resp.filter(function (x) { return x === 'poor'; }).length, fair = resp.filter(function (x) { return x === 'fair'; }).length;
     var key, text;
-    if (g.speed.key === 'fast' && poor === 0 && fair === 0) { key = 'excellent'; text = 'Fast and responsive: suitable for 4K streaming, video calls and online gaming.'; }
+    if (remotePing(r)) {   // speed only: without a nearby ping nothing can be called responsive
+      key = g.speed.key === 'low' ? 'poor' : 'good';
+      text = (g.speed.key === 'fast' ? 'Fast download speed: suitable for 4K streaming and large downloads.' : g.speed.key === 'medium' ? 'Good for HD streaming and browsing. 4K streaming or several heavy users at once may be limited.'
+        : 'Low download speed. Browsing, music and standard-definition video should work, but HD streaming and large downloads will be slow.') + ' This rating uses speed only, because your ping could not be measured from a nearby server.';
+    }
+    else if (g.speed.key === 'fast' && poor === 0 && fair === 0) { key = 'excellent'; text = 'Fast and responsive: suitable for 4K streaming, video calls and online gaming.'; }
     else if (g.speed.key === 'fast' && poor === 0) { key = 'good'; text = 'Fast download speed with acceptable responsiveness. Some latency-sensitive activities may be affected.'; }
     else if (g.speed.key === 'fast') { key = 'fair'; text = 'Plenty of bandwidth, but the connection is not very responsive (' + poorList(g) + '). Downloads and streaming should work well; gaming and video calls may suffer.'; }
     else if (g.speed.key === 'medium' && poor === 0) { key = 'good'; text = 'Good for HD streaming, browsing and video calls. 4K streaming or several heavy users at once may be limited.'; }
@@ -163,11 +173,11 @@
 
   // ------------------------------------------------------------------ what can you do with this connection
   function card(key, title, rec, status, text) { return { key: key, title: title, recommended: rec, status: status, text: text }; }
-  var STATUS_LABEL = { green: 'Suitable', yellow: 'Borderline', red: 'Not suitable' };
+  var STATUS_LABEL = { green: 'Suitable', yellow: 'Borderline', red: 'Not suitable', info: 'Not checked' };
 
   /** One card per activity. status: green / yellow / red. Never a guarantee for a specific service. */
   function useCases(r, cfg) {
-    cfg = cfg || DEFAULTS;
+    cfg = cfg || DEFAULTS; var far = remotePing(r); r = rated(r);
     var d = mbps(r.download_bps), u = mbps(r.upload_bps), g = grades(r, cfg), L = num(r.latency_ms), J = num(r.jitter_ms);
     var lossKnown = g.loss != null, lossBad = g.loss === 'poor', lossFair = g.loss === 'fair';
     if (d == null) return [];
@@ -219,6 +229,10 @@
       gmGood ? 'Low ping and stable latency: good for competitive online games.'
         : gmOk ? 'Casual games should be fine; fast-paced competitive games may feel slightly delayed (ping ' + formatMs(L) + (J != null ? ', jitter ' + formatMs(J) : '') + ').'
           : 'Online games are likely to lag: ' + (L != null && L > cfg.latency.fair_ms ? 'ping is ' + formatMs(L) : g.jitter === 'poor' ? 'jitter is ' + formatMs(J) : lossBad ? 'packets are being lost' : 'the connection is very slow') + '. Download speed alone does not make a connection good for gaming.'));
+    if (far) out.forEach(function (c) {   // these two depend on ping, which was not measured; a clear lack of speed still counts
+      if (c.key === 'video_calls' && c.status !== 'red') { c.status = 'info'; c.text = 'Your speed is ' + (vcGood ? 'enough for HD video calls' : 'enough for basic video calls') + ', but your ping could not be measured from a nearby server, so call quality was not checked.'; }
+      if (c.key === 'gaming' && c.status !== 'red') { c.status = 'info'; c.text = 'Games depend on ping, which could not be measured from a nearby server, so this was not checked.'; }
+    });
     // large downloads
     var tDl = transferSeconds(10e9, r.download_bps);
     out.push(card('downloads', 'Large file downloads', '25 Mbps or more',
@@ -285,7 +299,7 @@
   }
 
   function stability(r, cfg) {
-    cfg = cfg || DEFAULTS;
+    cfg = cfg || DEFAULTS; var far = remotePing(r);
     var g = grades(r, cfg), msgs = [], L = num(r.latency_ms);
     var fd = r.fluctuation_down || null, fu = r.fluctuation_up || null;
     if (g.bloat === 'poor' || g.bloat === 'fair') {
@@ -300,7 +314,8 @@
     if (fd && fd.cv > 0.35) msgs.push({ level: fd.cv > 0.6 ? 'red' : 'yellow', text: 'Download speed fluctuated during the test (between ' + formatSpeed(fd.min).text + ' and ' + formatSpeed(fd.max).text + '), which suggests congestion or a variable wireless signal.' });
     if (fu && fu.cv > 0.35) msgs.push({ level: 'yellow', text: 'Upload speed varied during the test (between ' + formatSpeed(fu.min).text + ' and ' + formatSpeed(fu.max).text + ').' });
     var stable = msgs.every(function (m) { return m.level !== 'red'; }) && msgs.length <= 1 && !msgs.some(function (m) { return m.level === 'yellow' && /fluctuated|jitter/.test(m.text); });
-    if (!msgs.length) msgs.push({ level: 'green', text: g.speed && g.speed.key === 'low' ? 'Your connection is stable, although the download speed is low.' : 'Your connection is stable and suitable for everyday streaming.' });
+    if (!msgs.length) msgs.push({ level: 'green', text: g.speed && g.speed.key === 'low' ? 'Your connection is stable, although the download speed is low.' : far ? 'Your speed stayed steady during the test.' : 'Your connection is stable and suitable for everyday streaming.' });
+    if (far) msgs.push({ level: 'info', text: 'This test used a distant backup server, so its ping and jitter are not your normal ones and were not used to judge the connection.' });
     if (g.loss == null) msgs.push({ level: 'info', text: 'Packet loss was not measured in this test, so it is shown as unavailable rather than 0%.' });
     return { stable: stable && msgs[0].level !== 'red', messages: msgs, grades: g };
   }
@@ -333,10 +348,14 @@
       'Check that router and modem cables are firmly connected and undamaged.',
       'Investigate Wi-Fi signal quality, or test with a cable to see whether the loss disappears.',
       'Contact your internet provider if the problem continues on a wired connection.'] });
+    if (remotePing(r)) out.push({ title: 'See your real ping', level: 'info', tips: [
+      'The main test server (speed.cloudflare.com) could not be reached, so a distant backup server was used.',
+      'Wait a few minutes and run the test again: the main server sometimes pauses tests from a browser.',
+      'If it keeps happening, pause any ad blocker, privacy extension or VPN for this page.'] });
     if (net.vpn) out.push({ title: 'VPN or proxy detected', level: 'yellow', tips: [
       'VPNs and proxies route your traffic through another server, which usually lowers speed and raises ping.',
       'Turn the VPN off and test again to see your direct connection speed.'] });
-    if (!out.length) out.push({ title: 'No problems found', level: 'green', tips: ['Your measurements look healthy. If a specific website or app is slow, the problem may be on its servers rather than your connection.'] });
+    if (!out.some(function (x) { return x.level !== 'info'; })) out.push({ title: 'No problems found', level: 'green', tips: [(remotePing(r) ? 'Your speed looks healthy.' : 'Your measurements look healthy.') + ' If a specific website or app is slow, the problem may be on its servers rather than your connection.'] });
     out.push({ title: 'Before blaming your provider', level: 'info', tips: [
       'Wi-Fi signal, older devices and network adapters, browser extensions, VPNs and network routing can all lower results.',
       'For the most reliable comparison, test with a cable, close other apps and run the test two or three times.'] });
@@ -380,7 +399,7 @@
   return {
     DEFAULTS: DEFAULTS, config: config, mbps: mbps, formatSpeed: formatSpeed, formatMs: formatMs, formatLoss: formatLoss,
     formatBytes: formatBytes, formatDuration: formatDuration, transferSeconds: transferSeconds,
-    classify: classify, grades: grades, overall: overall, useCases: useCases, devices: devices,
+    classify: classify, remotePing: remotePing, grades: grades, overall: overall, useCases: useCases, devices: devices,
     ladder: ladder, ladderSentence: ladderSentence, fluctuation: fluctuation, stability: stability, diagnostics: diagnostics, distanceKm: distanceKm,
     flagEmoji: flagEmoji, gaugePos: gaugePos, GAUGE_TICKS: GAUGE_TICKS, maskIp: maskIp, median: median, clamp: clamp
   };

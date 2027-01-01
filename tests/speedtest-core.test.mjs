@@ -166,3 +166,17 @@ test('streaming ladder: 480p to 8K follows the cards and reads naturally', () =>
   const d = C.devices(100 * M);
   assert.equal(d.streams.p1440.count, 4); assert.equal(d.streams.p8k.count, 0); assert.equal(C.devices(120 * M).streams.p8k.count, 1);
 });
+
+test('backup server: its ping is never used for ratings or advice', () => {
+  const far = (o) => base(Object.assign({ download_bps: 51.4 * M, upload_bps: 25.6 * M, latency_ms: 315, jitter_ms: 558, loaded_down_ms: 387, loaded_up_ms: 373, server: { name: 'SocialTush backup server' } }, o));
+  const near = far({ server: { name: 'Cloudflare global network' } });
+  assert.equal(C.overall(near).key, 'fair'); assert.equal(C.overall(far()).key, 'good'); assert.match(C.overall(far()).text, /speed only/);
+  assert.equal(C.overall(far({ download_bps: 2 * M })).key, 'poor', 'slow is still slow');
+  assert.equal(C.overall(far({ server: null, server_name: 'SocialTush backup server' })).key, 'good', 'shared results too');
+  const card = (r, k) => C.useCases(r).find((c) => c.key === k);
+  for (const k of ['gaming', 'video_calls']) { assert.equal(card(far(), k).status, 'info'); assert.equal(card(far(), k).status_label, 'Not checked'); assert.doesNotMatch(card(far(), k).text, /315|558/); }
+  assert.equal(card(far({ download_bps: 0.5 * M, upload_bps: 0.2 * M }), 'video_calls').status, 'red');
+  assert.ok(!C.diagnostics(far()).some((d) => /High ping|High jitter/.test(d.title))); assert.ok(C.diagnostics(far()).some((d) => d.title === 'See your real ping'));
+  assert.doesNotMatch(C.stability(far()).messages.map((m) => m.text).join(' '), /315|558/);
+  assert.equal(C.grades(near).latency, 'poor', 'a normal test still counts its ping');
+});

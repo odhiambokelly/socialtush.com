@@ -189,6 +189,7 @@
   .sp-tile .k { font-size: .64rem; letter-spacing: .06em; }
   .sp-tile .v { font-size: 1.15rem; }
   .sp-tile .s, .sp-tile .bar { display: none; }
+  .sp-tile.far .s { display: block; font-size: .66rem; line-height: 1.2; }
   #t-ld, #t-lu { padding: 6px 10px; }
   #t-ld .v, #t-lu .v { font-size: .95rem; }
   #t-loss { display: none; }

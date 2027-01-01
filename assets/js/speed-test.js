@@ -210,12 +210,15 @@
     t.querySelector('[data-v]').textContent = value;
     if (unit != null && t.querySelector('[data-u]')) t.querySelector('[data-u]').textContent = unit;
     if (sub != null) t.querySelector('[data-s]').textContent = sub;
-    t.classList.toggle('live', !!live);
+    t.classList.toggle('live', !!live); if (sub != null) t.classList.toggle('far', sub === FAR);
   }
   function speedTile(id, bps, sub, live) {
     var f = C.formatSpeed(bps); tile(id, f.value == null ? '–' : f.digits, f.unit, sub, live);
     var bar = $('#' + id + ' .bar'); if (bar) bar.style.width = (bps == null ? 0 : C.gaugePos(C.mbps(bps)) * 100) + '%';
   }
+  var FAR = 'to distant backup server';
+  function farNote(R, v) { return !C.remotePing(R) ? null : v == null ? 'no nearby server' : FAR; }
+  function pingName(R, t) { return C.remotePing(R) ? t + ' (backup server)' : t; }
   function msTile(id, ms, sub, live) { tile(id, ms == null ? '–' : C.formatMs(ms).replace(' ms', ''), null, sub, live); }
   function resetTiles() {
     ['t-down', 't-up'].forEach(function (id) { speedTile(id, null, '\u00a0'); });
@@ -357,7 +360,7 @@
     if (has('http_429')) return { kind: 'rate_limited', text: 'The test server is limiting tests from your network because several ran in a short time. Wait about a minute, then try again.' };
     if (has('http_5')) return { kind: 'server_down', text: 'The test server (speed.cloudflare.com) is having a problem right now. Please try again in a few minutes.' };
     if (has('timeout') && !has('blocked')) return { kind: 'timeout', text: 'The test server did not answer in time. Your connection may be very slow or unstable right now. Try again, or move closer to your router.' };
-    if (has('blocked')) return { kind: 'blocked', text: 'Your browser could not connect to the test server (speed.cloudflare.com). This is usually an ad blocker or privacy extension, a VPN, or a network firewall blocking it. Allow speed.cloudflare.com or pause the blocker for this page, then try again.' };
+    if (has('blocked')) return { kind: 'blocked', text: 'Your browser could not connect to the test server (speed.cloudflare.com). Either an ad blocker, VPN or firewall is blocking it, or Cloudflare is pausing tests from your browser for a while. Wait a few minutes and try again. If it keeps happening, allow speed.cloudflare.com or pause the blocker for this page.' };
     return { kind: 'network', text: 'We could not reach a test server, so nothing could be measured. Check that you are online and that a firewall, VPN or ad blocker is not blocking speed.cloudflare.com, then try again.' };
   }
   function fetchJson(u, ms) { return u ? withTimeout(fetch(u, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error(); return r.json(); }), ms || 5000).catch(function () { return null; }) : Promise.resolve(null); }
@@ -383,7 +386,7 @@
         mergeMeta(meta);
         var info = { id: srv.id, base: srv.name, colo: colo, name: srv.name + (colo ? ' (' + colo + ')' : ''), city: loc ? loc.city : (meta && meta.colo && meta.colo.city) || null,
           country: loc ? loc.cca2 : null, lat: loc ? loc.lat : null, lon: loc ? loc.lon : null, rtt: best.rtt, checks: best.checks,
-          method: srv.backup ? 'The main test server (speed.cloudflare.com) is blocked on this connection, so the SocialTush backup server was used with a smaller test.' : servers.length > 1
+          method: srv.backup ? 'The main test server (speed.cloudflare.com) could not be reached from this browser, so the SocialTush backup server was used with a smaller test. It is far away, so its ping is not your normal ping.' : servers.length > 1
             ? 'Lowest response time of ' + healthy.length + ' healthy server' + (healthy.length > 1 ? 's' : '') + ' (' + Math.round(best.rtt) + ' ms)' + (skipped.length ? '; unavailable and skipped: ' + skipped.join(', ') : '') + '.'
             : 'Anycast routing sent your connection to the nearest ' + srv.name.replace(/ global network$/, '') + ' data centre' + (colo ? ' (' + colo + ')' : '') + '; reachability confirmed by ' + best.checks + ' checks (median ' + Math.round(best.rtt) + ' ms).',
           server: srv, skipped: skipped };
@@ -613,11 +616,11 @@
     newU.forEach(function (p) { if (p.bps) chart.add('u', now, p.bps / 1e6); }); T.counts.u = uPts.length;
     // tiles (running reduced values from the engine)
     var lat = safe(function () { return r.getUnloadedLatency(); }), jit = safe(function () { return r.getUnloadedJitter(); });
-    if (lat != null) msTile('t-ping', lat, lPts.length + ' samples', T.phase === 'ping');
-    if (jit != null) msTile('t-jit', jit, '\u00a0', T.phase === 'ping');
+    if (lat != null) msTile('t-ping', lat, C.remotePing(T) ? FAR : lPts.length + ' samples', T.phase === 'ping');
+    if (jit != null) msTile('t-jit', jit, C.remotePing(T) ? FAR : '\u00a0', T.phase === 'ping');
     var ld = safe(function () { return r.getDownLoadedLatency(); }), lu = safe(function () { return r.getUpLoadedLatency(); });
-    if (ld != null) msTile('t-ld', ld, ldPts.length + ' samples', T.phase === 'download');
-    if (lu != null) msTile('t-lu', lu, luPts.length + ' samples', T.phase === 'upload');
+    if (ld != null) msTile('t-ld', ld, C.remotePing(T) ? FAR : ldPts.length + ' samples', T.phase === 'download');
+    if (lu != null) msTile('t-lu', lu, C.remotePing(T) ? FAR : luPts.length + ' samples', T.phase === 'upload');
     var down = safe(function () { return r.getDownloadBandwidth(); }), up = safe(function () { return r.getUploadBandwidth(); });
     if (down != null) speedTile('t-down', down, T.phase === 'download' ? 'measuring…' : '\u00a0', T.phase === 'download');
     if (up != null) speedTile('t-up', up, T.phase === 'upload' ? 'measuring…' : '\u00a0', T.phase === 'upload');
@@ -665,13 +668,15 @@
     var o = C.overall(R, cfg); R.overall = o; R.classification = C.classify(R.download_bps, cfg);
     finishUi(T);
     speedTile('t-down', R.download_bps, '90th percentile'); speedTile('t-up', R.upload_bps, R.upload_bps == null ? 'not measured' : '90th percentile');
-    msTile('t-ping', R.latency_ms, 'median'); msTile('t-jit', R.jitter_ms, R.jitter_ms == null ? 'not measured' : '\u00a0');
-    msTile('t-ld', R.loaded_down_ms, R.loaded_down_ms == null ? 'not measured' : '+' + C.formatMs(Math.max(0, R.loaded_down_ms - (R.latency_ms || 0))) + ' vs idle');
-    msTile('t-lu', R.loaded_up_ms, R.loaded_up_ms == null ? 'not measured' : '+' + C.formatMs(Math.max(0, R.loaded_up_ms - (R.latency_ms || 0))) + ' vs idle');
+    var far = C.remotePing(R);
+    msTile('t-ping', R.latency_ms, far ? FAR : 'median'); msTile('t-jit', R.jitter_ms, R.jitter_ms == null ? 'not measured' : far ? FAR : '\u00a0');
+    msTile('t-ld', R.loaded_down_ms, R.loaded_down_ms == null ? 'not measured' : far ? FAR : '+' + C.formatMs(Math.max(0, R.loaded_down_ms - (R.latency_ms || 0))) + ' vs idle');
+    msTile('t-lu', R.loaded_up_ms, R.loaded_up_ms == null ? 'not measured' : far ? FAR : '+' + C.formatMs(Math.max(0, R.loaded_up_ms - (R.latency_ms || 0))) + ' vs idle');
     tile('t-loss', C.formatLoss(R.packet_loss), null, R.packet_loss == null ? 'Not measurable in this test' : '');
     setGauge('dl', R.download_bps, 'Download');
     stage('final', 'done', 1, o.label);
-    say('Test complete. Download ' + C.formatSpeed(R.download_bps).text + ', upload ' + C.formatSpeed(R.upload_bps).text + ', ping ' + C.formatMs(R.latency_ms) + '. Connection quality: ' + o.label + '.');
+    if (far) msg('info', 'The main test server could not be reached, so a distant backup server was used. Your speeds are real, but the ping shown is to that server, not your normal ping, and does not count in your rating. To see your real ping, wait a few minutes and test again. If it keeps happening, pause any ad blocker or VPN for this page.');
+    say('Test complete. Download ' + C.formatSpeed(R.download_bps).text + ', upload ' + C.formatSpeed(R.upload_bps).text + ', ' + pingName(R, 'ping') + ' ' + C.formatMs(R.latency_ms) + '. Connection quality: ' + o.label + '.');
     lastResult = R;
     var after = function () {
       R.ref = T.ref; R.id = T.id; R.key = T.key; R.saveError = T.saveError; R.savedToHistory = T.savedToHistory;
@@ -683,6 +688,7 @@
     T.done();
   }
   function payload(R, status, err) {
+    if (C.remotePing(R)) R = Object.assign({}, R, { latency_ms: null, jitter_ms: null, loaded_down_ms: null, loaded_up_ms: null });   // keeps history averages true
     var lossQ = R.overall ? R.overall.key : null, srv = R.server || {};
     function cap(arr) { arr = arr || []; var step = Math.ceil(arr.length / 150) || 1; return arr.filter(function (_, i) { return i % step === 0; }).map(function (p) { return p.map(function (v) { return typeof v === 'number' ? Math.round(v * 100) / 100 : v; }); }); }
     return { status: status, error_code: err && err.code, error_detail: err && err.detail,
@@ -759,10 +765,10 @@
     var g = h('div', { class: 'sp-grid' });
     g.appendChild(kv('Download', C.formatSpeed(R.download_bps).text, cls ? cls.label : null));
     g.appendChild(kv('Upload', C.formatSpeed(R.upload_bps).text));
-    g.appendChild(kv('Ping (idle)', C.formatMs(R.latency_ms)));
-    g.appendChild(kv('Jitter', C.formatMs(R.jitter_ms)));
-    g.appendChild(kv('Latency during download', C.formatMs(R.loaded_down_ms)));
-    g.appendChild(kv('Latency during upload', C.formatMs(R.loaded_up_ms)));
+    g.appendChild(kv('Ping (idle)', C.formatMs(R.latency_ms), farNote(R, R.latency_ms)));
+    g.appendChild(kv('Jitter', C.formatMs(R.jitter_ms), farNote(R, R.jitter_ms)));
+    g.appendChild(kv('Latency during download', C.formatMs(R.loaded_down_ms), farNote(R, R.loaded_down_ms)));
+    g.appendChild(kv('Latency during upload', C.formatMs(R.loaded_up_ms), farNote(R, R.loaded_up_ms)));
     g.appendChild(kv('Packet loss', C.formatLoss(R.packet_loss), R.packet_loss == null ? 'Not measurable here' : null));
     if (R.bytes_down != null) g.appendChild(kv('Data used', C.formatBytes((R.bytes_down || 0) + (R.bytes_up || 0)), (R.data_saver ? 'Data saver on · ' : '') + Math.round((R.duration_ms || 0) / 1000) + ' s test'));
     box.firstChild.firstChild.appendChild(g);
@@ -771,7 +777,7 @@
     // what can you watch
     var cards = C.useCases(R, cfg);
     box.appendChild(h('div', { class: 'sp-sec' }, h('h2', null, 'What can you do with this internet?'),
-      h('p', { class: 'lead2' }, 'Calculated from your measured speed, ping, jitter and latency under load. These are planning estimates, not guarantees: streaming platforms use different bitrates and other devices share your connection.'),
+      h('p', { class: 'lead2' }, (C.remotePing(R) ? 'Calculated from your measured speed.' : 'Calculated from your measured speed, ping, jitter and latency under load.') + ' These are planning estimates, not guarantees: streaming platforms use different bitrates and other devices share your connection.'),
       h('div', { class: 'sp-cards' }, cards.map(function (c) {
         return h('div', { class: 'sp-card ' + c.status, 'data-card': c.key }, h('h3', null, c.title, h('span', { class: 'sp-pill ' + c.status, text: c.status_label })),
           h('div', { class: 'rec', text: 'Recommended: ' + c.recommended }), h('p', { text: c.text }));
@@ -806,7 +812,7 @@
     var srvPanel = h('div', { class: 'sp-panel' }, h('h3', null, 'Test server'),
       dl([['Server', srv.name || R.server_name], ['Location', srv.city || R.server_city], ['Country', (srv.country || R.server_country) ? h('span', null, flagImg(srv.country || R.server_country), srv.country || R.server_country) : null],
         ['Distance', dist], shared ? null : ['Selection method', srv.method], ['Test started', fmtDate(R.started_at || R.created_at)], ['Test completed', fmtDate(R.finished_at)],
-        ['Engine', 'Cloudflare speedtest 1.17 (open source)']]));
+        ['Engine', C.remotePing(R) ? 'SocialTush backup test' : 'Cloudflare speedtest 1.17 (open source)']]));
     box.appendChild(h('div', { class: 'sp-sec' }, h('h2', null, 'Network, location and server'), h('div', { class: 'sp-two' }, provPanel, locPanel, srvPanel)));
     // diagnostics
     var diag = C.diagnostics(R, cfg, { vpn: n.vpn === true });
@@ -855,12 +861,12 @@
     }, function (e) { btn.disabled = false; toast(e.message); });
   }
 
-  function summaryLine(R) { return 'Download ' + C.formatSpeed(R.download_bps).text + ', upload ' + C.formatSpeed(R.upload_bps).text + ', ping ' + C.formatMs(R.latency_ms) + ' (SocialTush speed test)'; }
+  function summaryLine(R) { return 'Download ' + C.formatSpeed(R.download_bps).text + ', upload ' + C.formatSpeed(R.upload_bps).text + (C.remotePing(R) ? '' : ', ping ' + C.formatMs(R.latency_ms)) + ' (SocialTush speed test)'; }
   function textReport(R) {
     var n = R.net || {}, s = R.server || {}, o = R.overall || C.overall(R, cfg), dv = C.devices(R.download_bps, cfg);
     return ['SocialTush Internet Speed Test' + (R.ref ? ' – ' + R.ref : ''), fmtDate(R.finished_at), '',
-      'Download: ' + C.formatSpeed(R.download_bps).text, 'Upload: ' + C.formatSpeed(R.upload_bps).text, 'Ping (idle): ' + C.formatMs(R.latency_ms),
-      'Jitter: ' + C.formatMs(R.jitter_ms), 'Latency during download: ' + C.formatMs(R.loaded_down_ms), 'Latency during upload: ' + C.formatMs(R.loaded_up_ms),
+      'Download: ' + C.formatSpeed(R.download_bps).text, 'Upload: ' + C.formatSpeed(R.upload_bps).text, pingName(R, 'Ping (idle)') + ': ' + C.formatMs(R.latency_ms),
+      pingName(R, 'Jitter') + ': ' + C.formatMs(R.jitter_ms), pingName(R, 'Latency during download') + ': ' + C.formatMs(R.loaded_down_ms), pingName(R, 'Latency during upload') + ': ' + C.formatMs(R.loaded_up_ms),
       'Packet loss: ' + C.formatLoss(R.packet_loss), 'Connection quality: ' + o.label + ' – ' + o.text,
       'SocialTush category: ' + (C.classify(R.download_bps, cfg) || { label: '–' }).label + ' (not an official ISP classification)',
       'Can it stream? ' + C.ladder(R, cfg).map(function (q) { return q.label + ' ' + (q.status === 'green' ? 'yes' : q.status === 'yellow' ? 'borderline' : 'no'); }).join(', '),
@@ -890,7 +896,7 @@
     var d = C.formatSpeed(R.download_bps), u = C.formatSpeed(R.upload_bps);
     metric('Download', d.digits || '–', d.unit, 60, 180, '#2fd1c5'); metric('Upload', u.digits || '–', u.unit, 640, 180, '#9b8cff');
     function small(label, val, cx) { x.fillStyle = '#93b3ad'; x.font = '700 20px system-ui, sans-serif'; x.fillText(label.toUpperCase(), cx, 380); x.fillStyle = '#eaf6f3'; x.font = '800 44px system-ui, sans-serif'; x.fillText(val, cx, 430); }
-    small('Ping', C.formatMs(R.latency_ms), 60); small('Jitter', C.formatMs(R.jitter_ms), 330); small('Loaded latency', C.formatMs(C.grades(R, cfg).loaded_ms), 600); small('Packet loss', C.formatLoss(R.packet_loss), 920);
+    small('Ping', C.remotePing(R) ? 'Not rated' : C.formatMs(R.latency_ms), 60); small('Jitter', C.remotePing(R) ? 'Not rated' : C.formatMs(R.jitter_ms), 330); small('Loaded latency', C.remotePing(R) ? 'Not rated' : C.formatMs(C.grades(R, cfg).loaded_ms), 600); small('Packet loss', C.formatLoss(R.packet_loss), 920);
     x.fillStyle = col[o.color]; x.beginPath(); x.roundRect ? x.roundRect(60, 480, 300, 56, 28) : x.rect(60, 480, 300, 56); x.fill();
     x.fillStyle = '#052523'; x.font = '800 26px system-ui, sans-serif'; x.textAlign = 'center'; x.fillText('Quality: ' + o.label, 210, 517); x.textAlign = 'left';
     var dv = C.devices(R.download_bps, cfg); x.fillStyle = '#eaf6f3'; x.font = '600 22px system-ui, sans-serif';
@@ -937,7 +943,7 @@
         text('Connection quality: ' + o.label, 40, 16, B, col[o.color]); y -= 18; wrap(o.text, 40, 10, F, W - 80, ink);
         y -= 2; wrap('SocialTush category: ' + (cls ? cls.label : '-') + ' (SocialTush performance categories, not official ISP classifications)', 40, 9, F, W - 80, muted);
         heading('Measurements');
-        [['Download', C.formatSpeed(R.download_bps).text], ['Upload', C.formatSpeed(R.upload_bps).text], ['Ping (idle)', C.formatMs(R.latency_ms)], ['Jitter', C.formatMs(R.jitter_ms)],
+        [['Download', C.formatSpeed(R.download_bps).text], ['Upload', C.formatSpeed(R.upload_bps).text], [C.remotePing(R) ? 'Ping (backup server)' : 'Ping (idle)', C.formatMs(R.latency_ms)], [C.remotePing(R) ? 'Jitter (backup server)' : 'Jitter', C.formatMs(R.jitter_ms)],
           ['Latency during download', C.formatMs(R.loaded_down_ms)], ['Latency during upload', C.formatMs(R.loaded_up_ms)], ['Packet loss', C.formatLoss(R.packet_loss)],
           ['Data used', C.formatBytes((R.bytes_down || 0) + (R.bytes_up || 0)) + (R.data_saver ? ' (data saver)' : '')]].forEach(function (r, i) {
           var cx = i % 2 ? 310 : 40; if (i % 2 === 0) need(16);
@@ -1014,7 +1020,7 @@
         server: { name: r.server_name, city: r.server_city, country: r.server_country }, started_at: r.created_at });
       R.overall = C.overall(R, cfg);
       setGauge('dl', R.download_bps, 'Download (shared)');
-      speedTile('t-down', R.download_bps, 'shared result'); speedTile('t-up', R.upload_bps, '\u00a0'); msTile('t-ping', R.latency_ms, '\u00a0'); msTile('t-jit', R.jitter_ms, '\u00a0');
+      speedTile('t-down', R.download_bps, 'shared result'); speedTile('t-up', R.upload_bps, '\u00a0'); msTile('t-ping', R.latency_ms, farNote(R, R.latency_ms) || '\u00a0'); msTile('t-jit', R.jitter_ms, farNote(R, R.jitter_ms) || '\u00a0');
       msTile('t-ld', R.loaded_down_ms, '\u00a0'); msTile('t-lu', R.loaded_up_ms, '\u00a0'); tile('t-loss', C.formatLoss(R.packet_loss), null, R.packet_loss == null ? 'Not measured' : '');
       renderResults(R, true);
       document.title = 'Shared speed test ' + r.ref + ' | SocialTush';
