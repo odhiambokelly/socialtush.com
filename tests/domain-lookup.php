@@ -3,8 +3,8 @@
    php -d extension=intl tests/domain-lookup.php live   also asks real registries
    (on Windows add: -d curl.cainfo=<path to ca-bundle.crt>) */
 declare(strict_types=1);
-foreach (['ip_is_public', 'check_url', 'resolve_location', 'st_cache'] as $f) {   // the real helpers, cut out of fetch.php
-    $s ??= str_replace("\r", '', file_get_contents(__DIR__ . '/../server/seo-fetch/fetch.php'));
+foreach (['ip_is_public', 'check_url', 'resolve_location', 'st_cache'] as $f) {   // the real helpers, cut out of net.php and fetch.php
+    $s ??= str_replace("\r", '', file_get_contents(__DIR__ . '/../server/seo-fetch/net.php') . file_get_contents(__DIR__ . '/../server/seo-fetch/fetch.php'));
     if (!preg_match('~^function ' . $f . '\(.*?^}~ms', $s, $m)) exit("helper $f missing\n");
     eval($m[0]);
 }

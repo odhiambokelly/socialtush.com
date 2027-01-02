@@ -23,7 +23,6 @@ const MAX_BODY = 3145728;          // 3 MB
 const MAX_REDIRECTS = 8;
 const LIMIT_PER_IP = 3000;         // requests per visitor per hour
 const LIMIT_TOTAL = 40000;         // requests in total per hour
-const USER_AGENT = 'Mozilla/5.0 (compatible; SocialTushSEOChecker/1.0; +https://socialtush.com/seo-checker)';
 
 header('Cache-Control: no-store, max-age=0');
 header('Content-Type: application/json; charset=utf-8');
@@ -74,6 +73,7 @@ function bump(string $key, int $limit): bool
     fclose($fh);
     return $d['n'] <= $limit;
 }
+require_once __DIR__ . '/net.php';
 require_once __DIR__ . '/visitor.php';
 $visitor = st_visitor($_SERVER);
 if (!bump('ip|' . $visitor, LIMIT_PER_IP) || !bump('total', LIMIT_TOTAL)) {
@@ -111,18 +111,9 @@ if (($_GET['mode'] ?? '') === 'suggest') {
 }
 
 /* ---------- Google Trends: real relative search interest (fixed host, cached 24 h) ----------
- * mode=trends&kw=<keyword>&geo=<CC or empty>   12-month interest, interest by country (or region), related searches
+ * mode=trends&kw=<keyword>&geo=<CC or empty>[&range=5y]   12-month (or 5-year) interest, interest by country (or region), related searches
  * mode=trendscmp&kws=<a|b|c|d|e>&geo=<CC>       average interest of up to 5 keywords on one shared 0-100 scale
  * Values are Google's own index: 100 = the highest point for that request; they are not search counts. */
-function st_cache(string $name, string $key, int $ttl, ?array $put = null): ?array
-{
-    $dir = sys_get_temp_dir() . '/st-seo-' . $name;
-    if (!is_dir($dir)) @mkdir($dir, 0700, true);
-    $f = $dir . '/' . hash('sha256', $key) . '.json';
-    if ($put !== null) { @file_put_contents($f, json_encode($put)); return $put; }
-    if (is_file($f) && filemtime($f) > time() - $ttl) { $c = json_decode((string) file_get_contents($f), true); if (is_array($c)) return $c; }
-    return null;
-}
 function gt_get(string $url, ?int &$status = null): ?string
 {
     $jar = sys_get_temp_dir() . '/st-seo-gt-cookies.txt';
@@ -150,10 +141,10 @@ function gt_json(string $path, array $q): ?array
     $j = $p === false ? null : json_decode(substr($raw, $p), true);
     return is_array($j) ? $j : null;
 }
-function gt_explore(array $kws, string $geo): ?array
+function gt_explore(array $kws, string $geo, string $time): ?array
 {
     $items = [];
-    foreach ($kws as $k) $items[] = ['keyword' => $k, 'geo' => $geo, 'time' => 'today 12-m'];
+    foreach ($kws as $k) $items[] = ['keyword' => $k, 'geo' => $geo, 'time' => $time];
     $j = gt_json('explore', ['hl' => 'en-US', 'tz' => '0', 'req' => json_encode(['comparisonItem' => $items, 'category' => 0, 'property' => ''], JSON_UNESCAPED_UNICODE)]);
     if (!$j || !isset($j['widgets'])) return null;
     $w = [];
@@ -181,15 +172,16 @@ if (in_array($_GET['mode'] ?? '', ['trends', 'trendscmp'], true)) {
     foreach (explode('|', (string) ($_GET[$cmp ? 'kws' : 'kw'] ?? '')) as $k) { $k = trim(preg_replace('~\s+~u', ' ', $k)); if ($k !== '' && mb_strlen($k) <= 100) $kws[] = mb_strtolower($k); }
     $kws = array_values(array_unique($kws));
     if (!$kws || count($kws) > 5 || (!$cmp && count($kws) > 1)) reply(400, ['error' => 'invalid', 'message' => $cmp ? 'Send 1 to 5 keywords.' : 'Enter one keyword.']);
-    $ck = $_GET['mode'] . '|' . $geo . '|' . implode('|', $kws);
+    $time = ($_GET['range'] ?? '') === '5y' ? 'today 5-y' : 'today 12-m';
+    $ck = ($time === 'today 5-y' ? '5y|' : '') . $_GET['mode'] . '|' . $geo . '|' . implode('|', $kws);
     if ($c = st_cache('gt', $ck, 86400)) reply(200, $c + ['cached' => true]);
     if (!bump('gt|' . $visitor, $cmp ? 120 : 40)) reply(429, ['error' => 'rate_limited', 'message' => 'Too many Google Trends lookups in the last hour. Please try again later.']);
-    $w = gt_explore($kws, $geo);
+    $w = gt_explore($kws, $geo, $time);
     if (!$w || !isset($w['TIMESERIES'])) gt_fail();
     $ts = gt_widget($w['TIMESERIES'], 'multiline');
     if (!$ts || !isset($ts['default']['timelineData'])) gt_fail();
     $points = $ts['default']['timelineData'];
-    $source = ['name' => 'Google Trends', 'url' => 'https://trends.google.com/trends/explore?' . http_build_query(['q' => implode(',', $kws), 'geo' => $geo, 'date' => 'today 12-m'])];
+    $source = ['name' => 'Google Trends', 'url' => 'https://trends.google.com/trends/explore?' . http_build_query(['q' => implode(',', $kws), 'geo' => $geo, 'date' => $time])];
     if ($cmp) {
         $avg = array_fill(0, count($kws), 0.0);
         foreach ($points as $p) foreach ($kws as $i => $_) $avg[$i] += (float) ($p['value'][$i] ?? 0);
@@ -361,30 +353,6 @@ $mode = ($_GET['mode'] ?? 'page') === 'status' ? 'status' : 'page';
 if ($url === '' || strlen($url) > 2048) reply(400, ['error' => 'invalid', 'message' => 'Enter a web address.']);
 
 /* ---------- address checks ---------- */
-function ip_is_public(string $ip): bool
-{
-    if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) return false;
-    if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
-        $n = ip2long($ip);
-        $blocked = [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12],
-            ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.88.99.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['198.51.100.0', 24],
-            ['203.0.113.0', 24], ['224.0.0.0', 4], ['240.0.0.0', 4]];
-        foreach ($blocked as [$net, $bits]) {
-            $mask = -1 << (32 - $bits);
-            if (($n & $mask) === (ip2long($net) & $mask)) return false;
-        }
-        return true;
-    }
-    $bin = inet_pton($ip);
-    if ($bin === false) return false;
-    $hex = bin2hex($bin);
-    // ::, ::1, IPv4-mapped/compatible, unique local fc00::/7, link-local fe80::/10, multicast ff00::/8, documentation 2001:db8::/32, 64:ff9b::/96 (NAT64)
-    if (preg_match('/^(0{20}ffff|0{24})/', $hex)) return false;
-    if (preg_match('/^(f[cd]|fe[89ab]|ff)/', $hex)) return false;
-    if (str_starts_with($hex, '20010db8') || str_starts_with($hex, '0064ff9b')) return false;
-    return true;
-}
-
 /** Returns [parts, ip] or an error array. */
 function check_url(string $u): array
 {

@@ -5,16 +5,15 @@
  * GET  data.php?mode=status                      what is available (no keys are ever returned)
  * GET  data.php?mode=links&domain=example.com    referring domains, link score, ranks   (Common Crawl web graph, local index)
  * GET  data.php?mode=scores&domains=a.com|b.com  link score and referring-domain count for up to 30 domains
- * GET  data.php?mode=serp&q=&gl=&hl=&device=&page=1..3[&peek=1]  Google organic results (SerpApi free plan)
+ * GET  data.php?mode=serp&q=&gl=&hl=&device=&page=1..3[&peek=1][&fresh=1]  Google organic results (SerpApi free plan)
+ * GET  data.php?mode=serphist&q=&gl=&hl=&device=  result pages saved for a keyword, newest first (never spends a search)
  *
- * Google results cost one of the free monthly searches, so every answer is kept for 7 days and shared, each visitor
+ * Google results cost one of the free monthly searches, so every answer is kept for 7 days and shared (fresh=1: 1 day), each visitor
  * and each day has a cap, and the service stops while a few free searches are still left. peek=1 never spends one.
  */
 declare(strict_types=1);
 
 const ALLOWED_ORIGINS = ['https://socialtush.com', 'https://www.socialtush.com', 'http://localhost:8771', 'http://127.0.0.1:8771'];
-const BLOCK = 128;
-const PART = 1073741824;
 const SERP_TTL = 604800;      // 7 days
 const SERP_KEEP = 3;          // stop while this many free searches are left
 const SERP_PER_VISITOR = 10;  // new searches per visitor per day
@@ -47,98 +46,10 @@ define('DATA', getenv('ST_SEO_DATA') ?: dirname(__DIR__, 2) . '/st-seo-data');
 $serpKey = (string) ($cfg['serpapi_key'] ?? (getenv('ST_SERP_KEY') ?: ''));
 define('SERP_BASE', PHP_SAPI === 'cli-server' && getenv('ST_SERP_BASE') ? getenv('ST_SERP_BASE') : 'https://serpapi.com');
 
-/* ---------- counters (hashed visitor, no addresses stored) ---------- */
-function store(string $sub): string { $d = DATA . '/' . $sub; if (!is_dir($d)) @mkdir($d, 0700, true); return $d; }
-/** Adds $add to a counter when the result stays within $limit. Returns false when it would not, or when it cannot be stored. */
-function count_up(string $name, int $limit, int $add = 1): bool
-{
-    $fh = @fopen(store('count') . '/' . hash('sha256', 'st|' . $name), 'c+');
-    if (!$fh) return false;
-    flock($fh, LOCK_EX);
-    $n = (int) stream_get_contents($fh);
-    $ok = $n + $add <= $limit;
-    if ($ok) { ftruncate($fh, 0); rewind($fh); fwrite($fh, (string) max(0, $n + $add)); }
-    flock($fh, LOCK_UN); fclose($fh);
-    return $ok;
-}
+require_once __DIR__ . '/graph.php';
 if (random_int(1, 200) === 1) foreach (glob(store('count') . '/*') ?: [] as $f) if (filemtime($f) < time() - 3 * 86400) @unlink($f);
 require_once __DIR__ . '/visitor.php';
 $visitor = hash('sha256', st_visitor($_SERVER));
-
-/* ---------- link index (Common Crawl domain graph) ---------- */
-function u32(string $s, int $i): int { return unpack('V', $s, $i * 4)[1]; }
-final class Graph
-{
-    public int $n; public int $blocks; public string $release;
-    private $idx; private array $parts = []; private array $cache = [];
-    public static function open(): ?Graph
-    {
-        $m = is_file(DATA . '/links/meta.json') ? json_decode((string) file_get_contents(DATA . '/links/meta.json'), true) : null;
-        if (!is_array($m) || !is_file(DATA . '/links/graph.idx')) return null;
-        $g = new Graph(); $g->n = (int) $m['domains']; $g->release = (string) $m['release']; $g->blocks = intdiv($g->n + BLOCK - 1, BLOCK);
-        $g->idx = fopen(DATA . '/links/graph.idx', 'rb');
-        return $g->idx ? $g : null;
-    }
-    private function block(int $j): array
-    {
-        if (isset($this->cache[$j])) return $this->cache[$j];
-        fseek($this->idx, $j * 8);
-        [, $a, $b] = unpack('P2', (string) fread($this->idx, 16)) + [0, 0, 0];
-        $p = intdiv($a, PART); $at = $a % PART; $len = min($b - $a, PART - $at);
-        $this->parts[$p] ??= fopen(DATA . sprintf('/links/graph-%02d.bin', $p), 'rb');
-        fseek($this->parts[$p], $at);
-        $buf = '';
-        while (strlen($buf) < $len && !feof($this->parts[$p])) $buf .= fread($this->parts[$p], $len - strlen($buf));
-        $raw = gzinflate($buf);
-        if ($raw === false) throw new RuntimeException('index block ' . $j);
-        $nl = u32($raw, 0);
-        if (count($this->cache) > 400) $this->cache = [];
-        return $this->cache[$j] = [explode("\n", substr($raw, 4, $nl)), substr($raw, 4 + $nl)];
-    }
-    public static function rev(string $d): string { return implode('.', array_reverse(explode('.', $d))); }
-    public function find(string $domain): ?int
-    {
-        $k = self::rev($domain); $lo = 0; $hi = $this->blocks - 1;
-        while ($lo < $hi) { $mid = intdiv($lo + $hi + 1, 2); if (strcmp($this->block($mid)[0][0], $k) <= 0) $lo = $mid; else $hi = $mid - 1; }
-        $i = array_search($k, $this->block($lo)[0], true);
-        return $i === false ? null : $lo * BLOCK + $i;
-    }
-    /** The graph lists registered domains (example.co.ke), so blog.example.co.ke is looked up as its parent. */
-    public function resolve(string $host): ?array
-    {
-        $l = explode('.', $host);
-        while (count($l) >= 2) {
-            if (count($l) === 2 && strlen($l[1]) === 2 && preg_match('~^(co|com|org|net|ac|go|gov|or|ne|edu|sc|me|info|mobi)$~', $l[0])) return null;
-            $d = implode('.', $l); $id = $this->find($d);
-            if ($id !== null) return [$d, $id];
-            array_shift($l);
-        }
-        return null;
-    }
-    public function node(int $id): array
-    {
-        [$names, $x] = $this->block(intdiv($id, BLOCK)); $i = $id % BLOCK; $c = fn(int $col) => u32($x, $col * BLOCK + $i);
-        $r = $c(0);
-        return ['domain' => self::rev($names[$i]), 'rank' => $r ?: null, 'pagerank' => $c(1) ?: null, 'hosts' => $c(2), 'in' => $c(3), 'out' => $c(4), 'score' => $this->score($r)];
-    }
-    public function refs(int $id): array
-    {
-        [, $x] = $this->block(intdiv($id, BLOCK)); $i = $id % BLOCK; $base = 5 * BLOCK * 4; $skip = 0;
-        for ($k = 0; $k < $i; $k++) $skip += ord($x[$base + $k]);
-        $n = ord($x[$base + $i]);
-        return $n ? array_values(unpack('V' . $n, $x, $base + BLOCK + $skip * 4)) : [];
-    }
-    /** 0-100 on a log scale: 100 is the best-connected domain on the web, 0 the last one. */
-    public function score(int $rank): ?int { return $rank > 0 ? (int) round(100 * (1 - log($rank) / log($this->n))) : null; }
-}
-function host_of(string $v): ?string
-{
-    $d = strtolower(trim($v));
-    $d = preg_replace(['~^[a-z][a-z0-9+.-]*://~', '~[/?#].*$~s', '~^[^@]*@~', '~:\d+$~', '~\.$~'], '', $d);
-    if (preg_match('~[^\x20-\x7e]~', $d)) $d = (string) idn_to_ascii($d, IDNA_DEFAULT, INTL_IDNA_VARIANT_UTS46);
-    $d = preg_replace('~^www\.(?=[^.]+\.)~', '', $d);
-    return strlen($d) <= 253 && preg_match('~^(?:[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{2,59})$~', $d) ? $d : null;
-}
 
 /* ---------- SerpApi (free plan) ---------- */
 function serp_http(string $path, array $q, int $timeout): array
@@ -161,7 +72,7 @@ function serp_left(string $key, bool $fresh = false): ?int
 }
 
 $mode = (string) ($_GET['mode'] ?? '');
-$graph = in_array($mode, ['status', 'links', 'scores', 'serp'], true) ? Graph::open() : null;
+$graph = in_array($mode, ['status', 'links', 'scores', 'serp', 'serphist'], true) ? Graph::open() : null;
 
 if ($mode === 'status') {
     $left = $serpKey !== '' ? serp_left($serpKey) : null;
@@ -191,7 +102,7 @@ if ($mode === 'links' || $mode === 'scores') {
     reply(200, $base + ['found' => true] + $graph->node($f[1]) + ['refs' => $refs]);
 }
 
-if ($mode === 'serp') {
+if ($mode === 'serp' || $mode === 'serphist') {
     $q = mb_strtolower(trim((string) preg_replace('~\s+~u', ' ', (string) ($_GET['q'] ?? ''))));
     if ($q === '' || mb_strlen($q) > 100) fail('invalid', 'Enter a keyword of up to 100 characters.');
     $gl = preg_match('~^[a-z]{2}$~', (string) ($_GET['gl'] ?? '')) ? $_GET['gl'] : 'us';
@@ -199,6 +110,14 @@ if ($mode === 'serp') {
     $device = ($_GET['device'] ?? '') === 'mobile' ? 'mobile' : 'desktop';
     $page = max(1, min(3, (int) ($_GET['page'] ?? 1)));
     $file = store('serp') . '/' . hash('sha256', "$q|$gl|$hl|$device|$page") . '.json';
+    $hist = store('serp/hist') . '/' . basename($file, '.json');
+    $keep = function (array $d) use ($hist): void {                       // one small copy per day, for the history of a keyword
+        $day = substr((string) ($d['fetchedAt'] ?? ''), 0, 10); if (!preg_match('~^\d{4}-\d\d-\d\d$~', $day) || is_file("$hist/$day.json")) return;
+        if (!is_dir($hist)) @mkdir($hist, 0700, true);
+        @file_put_contents("$hist/$day.json", json_encode(['fetchedAt' => $d['fetchedAt'], 'features' => $d['features'] ?? [], 'organic' => array_map(fn($o) => ['pos' => $o['pos'], 'title' => $o['title'], 'link' => $o['link']], $d['organic'])], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), LOCK_EX);
+        foreach (array_slice(array_reverse(glob($hist . '/*.json') ?: []), 60) as $old) @unlink($old);
+    };
+    $ttl = !empty($_GET['fresh']) ? 86400 : SERP_TTL;
     $finish = function (array $d) use ($graph): void {
         foreach ($d['organic'] as &$o) {
             $h = host_of($o['link']); $f = $graph && $h ? $graph->resolve($h) : null; $x = $f ? $graph->node($f[1]) : null;
@@ -207,12 +126,18 @@ if ($mode === 'serp') {
         reply(200, $d);
     };
     $saved = is_file($file) ? json_decode((string) file_get_contents($file), true) : null;
-    if (is_array($saved) && filemtime($file) > time() - SERP_TTL) $finish($saved + ['cached' => true]);
+    if (is_array($saved)) $keep($saved);
+    if ($mode === 'serphist') {
+        if (!count_up('hist|' . $visitor . '|' . gmdate('YmdH'), 300)) reply(429, ['error' => 'rate_limited', 'message' => 'Too many lookups in the last hour. Please try again later.']);
+        $all = array_values(array_filter(array_map(fn($f) => json_decode((string) file_get_contents($f), true), array_reverse(glob($hist . '/*.json') ?: [])), 'is_array'));
+        reply(200, ['q' => $q, 'gl' => $gl, 'hl' => $hl, 'device' => $device, 'history' => $all]);
+    }
+    if (is_array($saved) && filemtime($file) > time() - $ttl) $finish($saved + ['cached' => true]);
     if (!empty($_GET['peek'])) fail('not_saved', 'No saved result.');
     if ($serpKey === '') fail('not_configured', 'Google results are not connected yet.');
     $lock = fopen($file . '.lock', 'c'); flock($lock, LOCK_EX);           // two visitors asking the same thing spend one search
     clearstatcache(); $saved = is_file($file) ? json_decode((string) file_get_contents($file), true) : null;
-    if (is_array($saved) && filemtime($file) > time() - SERP_TTL) $finish($saved + ['cached' => true]);
+    if (is_array($saved) && filemtime($file) > time() - $ttl) $finish($saved + ['cached' => true]);
     $left = serp_left($serpKey, true);
     if ($left === null) fail('upstream', 'The Google results service is not answering right now. Please try again later.');
     if ($left <= SERP_KEEP) fail('quota', 'This month\'s free Google searches are used up. They renew every month; saved results still open.');
@@ -237,6 +162,7 @@ if ($mode === 'serp') {
         'related' => array_slice(array_values(array_filter(array_map(fn($x) => (string) ($x['query'] ?? ''), $j['related_searches'] ?? []))), 0, 10),
         'source' => 'Google, through SerpApi', 'fetchedAt' => gmdate('c')];
     file_put_contents($file, json_encode($d, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), LOCK_EX);
+    $keep($d);
     @unlink(store('serp') . '/account.json');
     flock($lock, LOCK_UN); @unlink($file . '.lock');
     $finish($d);
