@@ -505,3 +505,14 @@ select cron.unschedule(jobid) from cron.job where jobname in ('st-health', 'st-b
 select cron.schedule('st-health', '*/5 * * * *', 'select public.st_health_tick()');
 select cron.schedule('st-backup', '40 2 * * *', 'select public.st_backup_ask()');
 select cron.schedule('st-control-tidy', '50 2 * * *', 'select public.st_control_tidy()');
+
+-- a suspension notice must reach the person it is about (until now only active accounts were emailed)
+create or replace function public.st_admin_notify_recipients(p_batch uuid)
+returns table (notification_id uuid, user_id uuid, email text, full_name text)
+language sql stable security definer set search_path = public, auth as $$
+  select n.id, p.id, u.email, p.full_name
+  from public.notifications n
+  join public.profiles p on (n.user_id = p.id) or (n.user_id is null and n.audience = 'all')
+  join auth.users u on u.id = p.id
+  where n.batch_id = p_batch and u.email_confirmed_at is not null and (p.status = 'active' or (p.status = 'suspended' and n.user_id = p.id and n.kind = 'suspension'));
+$$;

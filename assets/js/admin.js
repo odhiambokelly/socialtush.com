@@ -66,7 +66,7 @@
   function moneyMap(m) { var keys = Object.keys(m || {}); if (!keys.length) return money(0, 'USD'); return keys.map(function (c) { return money(m[c], c); }).join(' + '); }
   function num(n) { return Number(n || 0).toLocaleString(); }
   var LABELS = {
-    payment: 'Payment issue', tos: 'Terms of service violation', suspicious: 'Suspicious activity', admin: 'Administrative decision', other: 'Other', client_request: 'Client request',
+    payment: 'Payment issue', tos: 'Terms of service violation', suspicious: 'Suspicious activity', admin: 'Administrative decision', other: 'Other', client_request: 'Customer request',
     mpesa: 'M-Pesa', paypal: 'PayPal', jamesinvoicing: 'JamesInvoicing', bank: 'Bank transfer', card: 'Card', cash: 'Cash',
     month: 'month', year: 'year', one_time: 'one-time'
   };
@@ -200,7 +200,7 @@
   function clientPicker(opts) {
     opts = opts || {};
     var chosen = opts.initial ? [].concat(opts.initial) : [];
-    var input = inp({ type: 'search', placeholder: 'Search by name, email, phone or account ID', autocomplete: 'off', 'aria-label': 'Find a client' });
+    var input = inp({ type: 'search', placeholder: 'Search by name, email, phone or account ID', autocomplete: 'off', 'aria-label': 'Find a customer' });
     var list = h('div', { class: 'picker-list', hidden: true });
     var chips = h('div', { class: 'chips' });
     var wrap = h('div', { class: 'picker' }, input, list, chips);
@@ -213,7 +213,7 @@
       var q = input.value.trim(); if (q.length < 2) { list.hidden = true; return; }
       api('clients.list', { search: q, per_page: 8 }).then(function (r) {
         clear(list); list.hidden = false;
-        if (!r.rows.length) { list.appendChild(h('div', { class: 'empty', text: 'No client matches.' })); return; }
+        if (!r.rows.length) { list.appendChild(h('div', { class: 'empty', text: 'No customer matches.' })); return; }
         r.rows.forEach(function (c) {
           list.appendChild(h('button', { type: 'button', onclick: function () {
             if (!chosen.some(function (x) { return x.id === c.id; })) chosen.push(c);
@@ -293,11 +293,12 @@
   function go() {
     var parts = (location.hash.replace(/^#\/?/, '') || 'dashboard').split('/');
     var name = parts[0], arg = decodeURIComponent(parts.slice(1).join('/'));
-    document.querySelectorAll('[data-nav]').forEach(function (a) { a.classList.toggle('on', a.getAttribute('data-nav') === (name === 'client' ? 'clients' : name)); });
+    document.querySelectorAll('[data-nav]').forEach(function (a) { a.classList.toggle('on', a.getAttribute('data-nav') === ({ client: 'clients', tool: 'tools', growth: 'analytics', usage: 'analytics', business: 'analytics' }[name] || name)); });
     document.body.classList.remove('nav-open'); hideTip();
     clear(view); window.scrollTo(0, 0);
     (routes[name] || routes.dashboard)(arg);
     view.focus({ preventScroll: true });
+    document.dispatchEvent(new CustomEvent('st-route', { detail: name }));
   }
 
   // ================================================================== DASHBOARD
@@ -309,7 +310,7 @@
     else from = new Date(Date.now() - (Number(range.key) - 1) * 864e5), from.setHours(0, 0, 0, 0);
     return { from: from.toISOString(), to: now.toISOString() };
   }
-  routes.dashboard = function () {
+  routes.growth = function () {
     var fromI = inp({ type: 'date', 'aria-label': 'From', style: 'width:auto' }), toI = inp({ type: 'date', 'aria-label': 'To', style: 'width:auto' });
     var custom = h('div', { class: 'btns', hidden: range.key !== 'custom' }, fromI, toI, h('button', { class: 'btn sm primary', type: 'button', text: 'Apply', onclick: function () {
       if (!fromI.value || !toI.value || fromI.value > toI.value) return toast('Choose a valid date range.', true);
@@ -322,7 +323,7 @@
       picker.appendChild(custom);
     }
     drawPicker();
-    setHeader('Dashboard', 'Overview of SocialTush', [h('button', { class: 'btn', type: 'button', onclick: function () { load(); } }, 'Refresh')]);
+    setHeader('Growth analytics', 'Analytics', [h('button', { class: 'btn', type: 'button', onclick: function () { load(); } }, 'Refresh')]);
     var body = h('div');
     view.appendChild(h('div', { class: 'btns', style: 'margin-bottom:16px' }, picker));
     view.appendChild(body);
@@ -339,15 +340,15 @@
     var c = st.clients, sub = st.subscriptions, rev = st.revenue, ser = st.series || [];
     var sum = function (k) { return ser.reduce(function (a, d) { return a + (Number(d[k]) || 0); }, 0); };
     var cur = Object.keys(rev.total || {})[0] || 'USD';
-    el.appendChild(h('div', { class: 'section-title', text: 'Clients' }));
+    el.appendChild(h('div', { class: 'section-title', text: 'Customers' }));
     el.appendChild(h('div', { class: 'grid g-cards' },
-      card('Total clients', num(c.total), 'All registered client accounts', null, function () { location.hash = '#/clients'; }),
+      card('Total customers', num(c.total), 'All registered client accounts', null, function () { location.hash = '#/clients'; }),
       card('Active', num(c.active), 'Confirmed and not suspended', '#137a46', function () { location.hash = '#/clients/active'; }),
       card('Pending', num(c.pending), 'Email not confirmed yet', '#a86500', function () { location.hash = '#/clients/pending'; }),
       card('Suspended', num(c.suspended), null, '#c2412d', function () { location.hash = '#/clients/suspended'; }),
       card('Deleted', num(c.deleted), 'Soft-deleted, restorable', '#6b7b7a', function () { location.hash = '#/clients/deleted'; }),
       card('New registrations', num(c.new_in_range), 'In the selected period'),
-      card('Clients who logged in', num(c.active_in_range), 'In the selected period')));
+      card('Customers who logged in', num(c.active_in_range), 'In the selected period')));
     el.appendChild(h('div', { class: 'section-title', text: 'Subscriptions & revenue' }));
     el.appendChild(h('div', { class: 'grid g-cards' },
       card('Active subscriptions', num(sub.active), null, '#137a46', function () { location.hash = '#/subscriptions/active'; }),
@@ -360,25 +361,25 @@
       card('Failed payments', num(rev.failed_in_range), 'In the selected period · ' + num(rev.pending) + ' pending', '#c2412d', function () { location.hash = '#/payments/failed'; })));
     el.appendChild(h('div', { class: 'section-title', text: 'Trends' }));
     el.appendChild(h('div', { class: 'grid g-2' },
-      chartPanel('Registration growth', ser, [{ key: 'registrations', cls: 'bar', label: 'New clients' }], 'bar', num, num(sum('registrations'))),
+      chartPanel('Registration growth', ser, [{ key: 'registrations', cls: 'bar', label: 'New customers' }], 'bar', num, num(sum('registrations'))),
       chartPanel('Revenue growth', ser, [{ key: 'revenue', cls: 'line', label: 'Revenue' }], 'line', function (v) { return money(v, cur); }, money(sum('revenue'), cur)),
       chartPanel('Subscription performance', ser, [{ key: 'subs_new', cls: 'bar', label: 'New' }, { key: 'subs_cancelled', cls: 'bar3', label: 'Cancelled' }], 'bar', num),
-      chartPanel('Client activity', ser, [{ key: 'logins', cls: 'line', label: 'Logins' }, { key: 'requests', cls: 'line2', label: 'Requests' }], 'line', num, num(sum('logins') + sum('requests') + sum('tool_saves')) + ' actions'),
+      chartPanel('Customer activity', ser, [{ key: 'logins', cls: 'line', label: 'Logins' }, { key: 'requests', cls: 'line2', label: 'Requests' }], 'line', num, num(sum('logins') + sum('requests') + sum('tool_saves')) + ' actions'),
       chartPanel('Subscription cancellations', ser, [{ key: 'subs_cancelled', cls: 'bar3', label: 'Cancellations' }], 'bar', num, num(sum('subs_cancelled'))),
       chartPanel('Payment performance', ser, [{ key: 'payments_ok', cls: 'bar', label: 'Succeeded' }, { key: 'payments_failed', cls: 'bar3', label: 'Failed / cancelled' }], 'bar', num)));
     el.appendChild(h('div', { class: 'section-title', text: 'People' }));
     var who = function (r) { return h('div', { class: 'who' }, h('b', { text: r.full_name || r.email }), h('span', { text: r.email })); };
     el.appendChild(h('div', { class: 'grid g-3' },
       h('div', { class: 'panel' }, h('div', { class: 'panel-h' }, h('h2', { text: 'Upcoming renewals (14 days)' })),
-        table([{ t: 'Client', f: function (r) { return h('div', { class: 'who' }, h('b', { text: r.customer_email }), h('span', { text: r.plan_name })); } },
+        table([{ t: 'Customer', f: function (r) { return h('div', { class: 'who' }, h('b', { text: r.customer_email }), h('span', { text: r.plan_name })); } },
           { t: 'Renews', cls: 'nowrap', f: function (r) { return r.cancel_at_period_end ? h('span', null, dOnly(r.current_period_end), ' ', badge('cancelled')) : dOnly(r.current_period_end); } }],
         sub.renewals_14d, { emptyTitle: 'No renewals due', empty: 'Active subscriptions ending in the next 14 days appear here.', onRow: function (r) { if (r.user_id) location.hash = '#/client/' + r.user_id; } })),
-      h('div', { class: 'panel' }, h('div', { class: 'panel-h' }, h('h2', { text: 'Most active clients' })),
-        table([{ t: 'Client', cls: 'who', f: who }, { t: 'Actions', cls: 'num', f: function (r) { return num(r.score); } }], st.most_active,
+      h('div', { class: 'panel' }, h('div', { class: 'panel-h' }, h('h2', { text: 'Most active customers' })),
+        table([{ t: 'Customer', cls: 'who', f: who }, { t: 'Actions', cls: 'num', f: function (r) { return num(r.score); } }], st.most_active,
           { emptyTitle: 'No activity in this period', empty: 'Logins, requests and saved tool results are counted.', onRow: function (r) { location.hash = '#/client/' + r.id; } })),
-      h('div', { class: 'panel' }, h('div', { class: 'panel-h' }, h('h2', { text: 'Newest clients' })),
-        table([{ t: 'Client', cls: 'who', f: who }, { t: 'Joined', cls: 'nowrap', f: function (r) { return ago(r.created_at); } }], st.recent_clients,
-          { emptyTitle: 'No clients yet', onRow: function (r) { location.hash = '#/client/' + r.id; } }))));
+      h('div', { class: 'panel' }, h('div', { class: 'panel-h' }, h('h2', { text: 'Newest customers' })),
+        table([{ t: 'Customer', cls: 'who', f: who }, { t: 'Joined', cls: 'nowrap', f: function (r) { return ago(r.created_at); } }], st.recent_clients,
+          { emptyTitle: 'No customers yet', onRow: function (r) { location.hash = '#/client/' + r.id; } }))));
   }
 
   // ================================================================== CLIENTS
@@ -387,7 +388,7 @@
     if (arg) { cState.status = arg; cState.page = 1; }
     var picked = {};
     var bulk = h('button', { class: 'btn', type: 'button', disabled: true, text: 'Message selected', onclick: function () { composeModal({ audience: 'selected', users: Object.keys(picked).map(function (k) { return picked[k]; }) }); } });
-    setHeader('Clients', 'Client management', [bulk,
+    setHeader('Customers', 'Customer management', [bulk,
       h('button', { class: 'btn', type: 'button', onclick: function () { exportList('clients', { search: cState.search, status: cState.status }); } }, icon(I.dl), 'Export CSV')]);
     var top = h('div', { class: 'panel-h' });
     var body = h('div');
@@ -406,14 +407,14 @@
         clear(body);
         var cols = [
           { t: '', f: function (c) { var cb = h('input', { type: 'checkbox', 'aria-label': 'Select ' + c.email, checked: !!picked[c.id], onchange: function () { if (cb.checked) picked[c.id] = c; else delete picked[c.id]; bulk.disabled = !Object.keys(picked).length; bulk.textContent = 'Message selected' + (Object.keys(picked).length ? ' (' + Object.keys(picked).length + ')' : ''); } }); return cb; } },
-          { t: 'Client', cls: 'who', f: function (c) { return h('div', { class: 'who' }, h('b', null, c.full_name || '(no name)', c.role ? h('span', { style: 'margin-left:6px' }, badge(c.role)) : null), h('span', { text: c.email })); } },
+          { t: 'Customer', cls: 'who', f: function (c) { return h('div', { class: 'who' }, h('b', null, c.full_name || '(no name)', c.role ? h('span', { style: 'margin-left:6px' }, badge(c.role)) : null), h('span', { text: c.email })); } },
           { t: 'Status', f: function (c) { return badge(clientState(c)); } },
           { t: 'Plan', f: function (c) { return c.plan || h('span', { class: 'muted', text: '—' }); } },
           { t: 'Phone', f: function (c) { return c.phone || h('span', { class: 'muted', text: '—' }); } },
           { t: 'Requests', cls: 'num', f: function (c) { return num(c.requests); } },
           { t: 'Registered', cls: 'nowrap', f: function (c) { return dOnly(c.created_at); } },
           { t: 'Last login', cls: 'nowrap', f: function (c) { return ago(c.last_sign_in_at); } }];
-        body.appendChild(table(cols, r.rows, { emptyTitle: 'No clients match', empty: 'Try a different search or status.', onRow: function (c) { location.hash = '#/client/' + c.id; } }));
+        body.appendChild(table(cols, r.rows, { emptyTitle: 'No customers match', empty: 'Try a different search or status.', onRow: function (c) { location.hash = '#/client/' + c.id; } }));
         body.appendChild(pager(r.total, cState.page, 25, function (p) { cState.page = p; load(); }));
       }, function (e) { failBox(body, e, load); });
     }
@@ -426,10 +427,10 @@
       var rows = r.rows || [];
       var cols = {
         clients: [['id', 'Account ID'], ['full_name', 'Name'], ['email', 'Email'], ['phone', 'Phone'], ['country', 'Country'], ['company', 'Company'], [clientState, 'Status'], ['status_reason', 'Status reason'], ['plan', 'Current plan'], ['requests', 'Requests'], ['source', 'Sign-up source'], ['created_at', 'Registered'], ['last_sign_in_at', 'Last login'], ['email_confirmed_at', 'Email confirmed'], ['role', 'Role']],
-        subscriptions: [['id', 'Subscription ID'], ['customer_email', 'Client email'], ['full_name', 'Client name'], ['plan_name', 'Plan'], ['state', 'Status'], ['price', 'Price'], ['currency', 'Currency'], ['discount_pct', 'Discount %'], ['complimentary', 'Complimentary'], ['started_at', 'Started'], ['current_period_end', 'Ends / renews'], ['cancel_at_period_end', 'Cancels at period end'], ['cancelled_at', 'Cancelled at'], ['cancel_reason', 'Cancel reason']],
-        payments: [['id', 'Payment ID'], ['paid_at', 'Date'], ['customer_email', 'Client email'], ['full_name', 'Client name'], ['amount', 'Amount'], ['currency', 'Currency'], [function (x) { return label(x.method); }, 'Method'], ['reference', 'Reference'], ['status', 'Status'], ['plan_name', 'Subscription'], ['description', 'Description'], ['recorded_by_email', 'Recorded by'], ['corrections', 'Corrections']],
-        revenue: [['paid_at', 'Date'], ['customer_email', 'Client email'], ['amount', 'Amount'], ['currency', 'Currency'], [function (x) { return label(x.method); }, 'Method'], ['reference', 'Reference'], ['plan_name', 'Subscription']],
-        audit: [['id', 'Entry'], ['created_at', 'Date'], ['actor_email', 'Administrator'], ['action', 'Action'], ['target_email', 'Client'], ['target_id', 'Target ID'], ['old_value', 'Previous value'], ['new_value', 'New value'], ['result', 'Result'], ['ip', 'IP address'], ['detail', 'Detail']]
+        subscriptions: [['id', 'Subscription ID'], ['customer_email', 'Customer email'], ['full_name', 'Customer name'], ['plan_name', 'Plan'], ['state', 'Status'], ['price', 'Price'], ['currency', 'Currency'], ['discount_pct', 'Discount %'], ['complimentary', 'Complimentary'], ['started_at', 'Started'], ['current_period_end', 'Ends / renews'], ['cancel_at_period_end', 'Cancels at period end'], ['cancelled_at', 'Cancelled at'], ['cancel_reason', 'Cancel reason']],
+        payments: [['id', 'Payment ID'], ['paid_at', 'Date'], ['customer_email', 'Customer email'], ['full_name', 'Customer name'], ['amount', 'Amount'], ['currency', 'Currency'], [function (x) { return label(x.method); }, 'Method'], ['reference', 'Reference'], ['status', 'Status'], ['plan_name', 'Subscription'], ['description', 'Description'], ['recorded_by_email', 'Recorded by'], ['corrections', 'Corrections']],
+        revenue: [['paid_at', 'Date'], ['customer_email', 'Customer email'], ['amount', 'Amount'], ['currency', 'Currency'], [function (x) { return label(x.method); }, 'Method'], ['reference', 'Reference'], ['plan_name', 'Subscription']],
+        audit: [['id', 'Entry'], ['created_at', 'Date'], ['actor_email', 'Administrator'], ['action', 'Action'], ['target_email', 'Customer'], ['target_id', 'Target ID'], ['old_value', 'Previous value'], ['new_value', 'New value'], ['result', 'Result'], ['ip', 'IP address'], ['detail', 'Detail']]
       }[type];
       downloadCSV('socialtush-' + type + '-' + stamp() + '.csv', rows, cols);
       toast('Exported ' + num(rows.length) + ' rows.');
@@ -438,7 +439,7 @@
 
   // ================================================================== CLIENT PROFILE
   routes.client = function (id) {
-    setHeader('Client', 'Clients', [h('a', { class: 'btn', href: '#/clients' }, icon(I.back), 'All clients')]);
+    setHeader('Customer', 'Customers', [h('a', { class: 'btn', href: '#/clients' }, icon(I.back), 'All customers')]);
     var el = h('div'); view.appendChild(el);
     function load() { loading(el); api('client.get', { id: id }).then(function (d) { renderClient(el, d, id, load); }, function (e) { failBox(el, e, load); }); }
     load();
@@ -446,11 +447,11 @@
   function renderClient(el, d, id, reload) {
     clear(el);
     var p = d.profile, a = d.auth || {};
-    if (!p) { el.appendChild(h('div', { class: 'empty' }, h('b', { text: 'Client not found' }), 'This account may have been permanently deleted.')); return; }
+    if (!p) { el.appendChild(h('div', { class: 'empty' }, h('b', { text: 'Customer not found' }), 'This account may have been permanently deleted.')); return; }
     var state = p.status !== 'active' ? p.status : (a.email_confirmed_at ? 'active' : 'pending');
     var protectedAcc = d.role === 'superadmin';
     var self = id === ME.id;
-    setHeader(p.full_name || p.email, 'Clients · ' + p.email, [h('a', { class: 'btn', href: '#/clients' }, icon(I.back), 'All clients')]);
+    setHeader(p.full_name || p.email, 'Customers · ' + p.email, [h('a', { class: 'btn', href: '#/clients' }, icon(I.back), 'All customers')]);
     var activeSub = (d.subscriptions || []).filter(function (x) { return x.state === 'active'; })[0];
     // header
     var acts = h('div', { class: 'btns' });
@@ -466,14 +467,15 @@
       if (p.status !== 'deleted') acts.appendChild(h('button', { class: 'btn danger', type: 'button', text: 'Delete', onclick: function () { statusChange(p, 'deleted', reload); } }));
       if (p.status === 'deleted') acts.appendChild(h('button', { class: 'btn primary', type: 'button', text: 'Restore account', onclick: function () { statusChange(p, 'active', reload); } }));
       acts.appendChild(h('button', { class: 'btn solid-danger', type: 'button', text: 'Delete permanently', onclick: function () { deleteForever(p); } }));
-      acts.appendChild(h('button', { class: 'btn', type: 'button', text: d.role === 'admin' ? 'Remove admin role' : 'Make admin', onclick: function () { roleChange(p, d.role === 'admin' ? 'none' : 'admin', reload); } }));
+      if (d.role === 'admin') acts.appendChild(h('button', { class: 'btn', type: 'button', text: 'Remove admin role', onclick: function () { roleChange(p, 'none', reload); } }));
     }
+    var extra = h('div', { class: 'stack', style: 'margin-bottom:16px' });
     el.appendChild(h('div', { class: 'panel', style: 'margin-bottom:16px' },
       h('div', { class: 'prof-head' }, h('div', { class: 'avatar', text: initials(p.full_name, p.email) }),
         h('div', { style: 'flex:1;min-width:220px' }, h('h2', { text: p.full_name || '(no name)' }),
           h('div', { class: 'meta' }, badge(state), d.role ? badge(d.role) : null, h('span', { text: p.email }), h('span', { class: 'mono', text: 'ID ' + id })))),
       h('div', { class: 'panel-b', style: 'border-top:1px solid var(--a-line)' }, acts)));
-    if (p.status === 'suspended') el.appendChild(h('div', { class: 'alert red', style: 'margin-bottom:16px' }, h('b', { text: 'Suspended' }), ' on ' + dt(p.status_changed_at) + ' — ' + label(p.status_reason) + (p.status_note ? ': ' + p.status_note : '') + '. The client cannot log in or use their account.'));
+    if (p.status === 'suspended') el.appendChild(h('div', { class: 'alert red', style: 'margin-bottom:16px' }, h('b', { text: 'Suspended' }), ' on ' + dt(p.status_changed_at) + ' — ' + label(p.status_reason) + (p.status_note ? ': ' + p.status_note : '') + '. The customer cannot log in or use their account.'));
     if (p.status === 'deleted') el.appendChild(h('div', { class: 'alert red', style: 'margin-bottom:16px' }, h('b', { text: 'Deleted' }), ' on ' + dt(p.status_changed_at) + '. The account is blocked and hidden from active lists. You can restore it, or delete it permanently.'));
     if (protectedAcc) el.appendChild(h('div', { class: 'alert blue', style: 'margin-bottom:16px', text: 'This is the superadmin account. It cannot be suspended, deleted or demoted from the Control Centre.' }));
 
@@ -491,6 +493,7 @@
         ['Requests sent', num(d.usage.requests)], ['Saved SEO audits', num(d.usage.seo_audits)], ['Keyword lists', num(d.usage.keyword_lists)], ['Website monitors', num(d.usage.monitors)], ['Logins (30 days)', num(d.usage.logins_30d)],
         ['Previous subscriptions', num((d.subscriptions || []).filter(function (x) { return x.state !== 'active'; }).length)]])))));
 
+    el.appendChild(extra); if (isSuper() && window.STAdmin.clientExtra) window.STAdmin.clientExtra({ el: extra, acts: acts, p: p, a: a, id: id, self: self, reload: reload });
     // subscriptions
     el.appendChild(h('div', { class: 'panel', style: 'margin-bottom:16px' }, h('div', { class: 'panel-h' }, h('h2', { text: 'Subscriptions' }), h('div', { class: 'grow' }),
       p.status === 'active' ? h('button', { class: 'btn sm primary', type: 'button', onclick: function () { subCreate({ id: id, email: p.email, full_name: p.full_name }, reload); } }, icon(I.plus), 'Add') : null),
@@ -532,11 +535,11 @@
     modal({ title: 'Edit client details', submit: 'Save changes', body: [field('Full name', f.full_name), h('div', { class: 'row2' }, field('Phone', f.phone), field('Country', f.country)), field('Company', f.company),
       field('Internal note', f.admin_note, 'Only administrators see this note.')],
       onSubmit: function () { var patch = {}; Object.keys(f).forEach(function (k) { patch[k] = f[k].value; }); return api('client.update', { id: p.id, patch: patch }); }
-    }).then(function (r) { if (r) { toast('Client details saved.'); reload(); } });
+    }).then(function (r) { if (r) { toast('Customer details saved.'); reload(); } });
   }
   function changeEmail(p, reload) {
     var e = inp({ type: 'email', value: p.email, autocomplete: 'off' });
-    modal({ title: 'Change email address', submit: 'Change email', reauth: true, body: [h('p', { class: 'muted', text: 'The client will log in with the new address from now on. It is marked as confirmed.' }), field('New email address', e)],
+    modal({ title: 'Change email address', submit: 'Change email', reauth: true, body: [h('p', { class: 'muted', text: 'The customer will log in with the new address from now on. It is marked as confirmed.' }), field('New email address', e)],
       onSubmit: function (pw) { if (e.value.trim().toLowerCase() === (p.email || '').toLowerCase()) throw new Error('Enter a different email address.'); return api('client.email', { id: p.id, email: e.value, password: pw }); }
     }).then(function (r) { if (r) { toast('Email address changed.'); reload(); } });
   }
@@ -544,12 +547,12 @@
     var reason = sel([['', 'Choose a reason…'], ['payment', 'Payment issues'], ['tos', 'Terms of service violation'], ['suspicious', 'Suspicious activity'], ['admin', 'Administrative decision'], ['other', 'Other']], '');
     var note = h('textarea', { class: 'textarea', maxlength: 1000, placeholder: status === 'active' ? 'Optional note for the audit log' : 'Details (kept in the audit log)' });
     var notify = h('input', { type: 'checkbox', checked: true });
-    var T = { suspended: ['Suspend ' + p.email, 'Suspend account', 'The client is logged out at their next request, cannot log in, and loses access to every account feature and API until you reactivate the account. Their data is kept.'],
+    var T = { suspended: ['Suspend ' + p.email, 'Suspend account', 'The customer is logged out at their next request, cannot log in, and loses access to every account feature and API until you reactivate the account. Their data is kept.'],
       deleted: ['Delete ' + p.email, 'Delete account', 'The account is blocked and moved to Deleted. Nothing is erased: you can restore it later. To erase it for good, use “Delete permanently”.'],
-      active: [p.status === 'deleted' ? 'Restore ' + p.email : 'Reactivate ' + p.email, p.status === 'deleted' ? 'Restore account' : 'Reactivate account', 'The client can log in and use their account again.'] }[status];
+      active: [p.status === 'deleted' ? 'Restore ' + p.email : 'Reactivate ' + p.email, p.status === 'deleted' ? 'Restore account' : 'Reactivate account', 'The customer can log in and use their account again.'] }[status];
     modal({ title: T[0], submit: T[1], danger: status !== 'active', reauth: status !== 'active',
       body: [h('p', { text: T[2] }), status === 'suspended' ? field('Reason', reason) : null, field('Note', note),
-        status !== 'deleted' ? h('label', { class: 'check' }, notify, h('span', { text: 'Email and notify the client (' + (status === 'active' ? 'activation' : 'suspension') + ' notice)' })) : null],
+        status !== 'deleted' ? h('label', { class: 'check' }, notify, h('span', { text: 'Email and notify the customer (' + (status === 'active' ? 'activation' : 'suspension') + ' notice)' })) : null],
       onSubmit: function (pw) {
         if (status === 'suspended' && !reason.value) throw new Error('Choose a suspension reason.');
         return api('client.status', { id: p.id, status: status, reason: reason.value || (status === 'deleted' ? 'admin' : ''), note: note.value, notify: status !== 'deleted' && notify.checked, password: pw });
@@ -564,7 +567,7 @@
     var conf = inp({ type: 'email', placeholder: p.email, autocomplete: 'off' });
     modal({ title: 'Delete ' + p.email + ' permanently', submit: 'Delete permanently', danger: true, reauth: true,
       body: [h('div', { class: 'alert red', text: 'This cannot be undone. The login, profile, saved SEO audits, keyword lists and monitors are erased. Payments, subscriptions and requests are kept, unlinked, for your financial records and the audit log.' }),
-        h('div', { style: 'height:10px' }), field('Type the client’s email address to confirm', conf)],
+        h('div', { style: 'height:10px' }), field('Type the customer’s email address to confirm', conf)],
       onSubmit: function (pw) { if (conf.value.trim().toLowerCase() !== (p.email || '').toLowerCase()) throw new Error('The email address does not match.'); return api('client.delete', { id: p.id, confirm_email: conf.value, password: pw }); }
     }).then(function (r) { if (r) { toast('Account deleted permanently.'); location.hash = '#/clients'; } });
   }
@@ -585,7 +588,7 @@
       (d.payments || []).forEach(function (x, i) { push('payment ' + (i + 1), x); });
       (d.requests || []).forEach(function (x, i) { push('request ' + (i + 1), x); });
       downloadCSV('socialtush-client-' + (p.email || id).replace(/[^a-z0-9]+/gi, '-') + '-' + stamp() + '.csv', rows, [['section', 'Section'], ['field', 'Field'], ['value', 'Value']]);
-      toast('Client record exported (JSON and CSV).');
+      toast('Customer record exported (JSON and CSV).');
     }, function (e) { toast(e.message, true); });
   }
 
@@ -594,13 +597,13 @@
   function plans(force) { if (plansCache && !force) return Promise.resolve(plansCache); return api('settings.get').then(function (r) { plansCache = r.plans || []; return plansCache; }); }
   function subTable(rows, reload, withClient) {
     var cols = [];
-    if (withClient) cols.push({ t: 'Client', cls: 'who', f: function (x) { return h('div', { class: 'who' }, h('b', { text: x.full_name || x.customer_email }), h('span', { text: x.customer_email })); } });
+    if (withClient) cols.push({ t: 'Customer', cls: 'who', f: function (x) { return h('div', { class: 'who' }, h('b', { text: x.full_name || x.customer_email }), h('span', { text: x.customer_email })); } });
     cols.push({ t: 'Plan', f: function (x) { return h('div', { class: 'who' }, h('b', { text: x.plan_name }), h('span', { text: x.complimentary ? 'Complimentary' : money(x.price, x.currency) + (Number(x.discount_pct) ? ' · −' + Number(x.discount_pct) + '%' : '') })); } },
       { t: 'Status', f: function (x) { return h('span', null, badge(x.state), x.cancel_at_period_end && x.state === 'active' ? h('span', { class: 'muted', text: ' cancels at end' }) : null); } },
       { t: 'Started', cls: 'nowrap', f: function (x) { return dOnly(x.started_at); } },
       { t: 'Ends / renews', cls: 'nowrap', f: function (x) { return x.current_period_end ? dOnly(x.current_period_end) : 'No end date'; } },
       { t: '', f: function (x) { return h('button', { class: 'btn sm', type: 'button', text: 'Manage', onclick: function () { subManage(x, reload); } }); } });
-    return table(cols, rows, { emptyTitle: 'No subscriptions', empty: withClient ? 'Create one from a client profile or with “New subscription”.' : 'This client has no subscriptions yet.' });
+    return table(cols, rows, { emptyTitle: 'No subscriptions', empty: withClient ? 'Create one from a customer profile or with “New subscription”.' : 'This customer has no subscriptions yet.' });
   }
   routes.subscriptions = function (arg) {
     var st = { search: '', state: arg || 'all', page: 1 };
@@ -636,12 +639,12 @@
       var note = inp({ maxlength: 1000, placeholder: 'Optional' });
       var sendInv = h('input', { type: 'checkbox', checked: true });
       modal({ title: 'New subscription' + (client ? ' for ' + client.email : ''), submit: 'Create subscription',
-        body: [picker ? field('Client', picker.el) : null, field('Plan', plan), h('div', { class: 'row2' }, field('Starts', start), field('Ends', end, 'Leave empty to use the plan’s billing period.')),
+        body: [picker ? field('Customer', picker.el) : null, field('Plan', plan), h('div', { class: 'row2' }, field('Starts', start), field('Ends', end, 'Leave empty to use the plan’s billing period.')),
           h('div', { class: 'row2' }, field('Price override', price, 'Leave empty for the plan price.'), field('Discount %', disc)),
           h('label', { class: 'check', style: 'margin-bottom:12px' }, comp, h('span', { text: 'Complimentary (free) subscription' })),
           h('label', { class: 'check', style: 'margin-bottom:12px' }, sendInv, h('span', { text: 'Send the first invoice now through JamesInvoicing (crypto or card). Renewal invoices are sent automatically 3 days before each renewal.' })), field('Note', note)],
         onSubmit: function () {
-          var c = client || (picker.get()[0]); if (!c) throw new Error('Choose a client.');
+          var c = client || (picker.get()[0]); if (!c) throw new Error('Choose a customer.');
           return api('sub.create', { user_id: c.id, plan_id: plan.value, data: { started_at: fromLocalInput(start.value), current_period_end: fromLocalInput(end.value), price: price.value, discount_pct: disc.value, complimentary: comp.checked, note: note.value } })
             .then(function (sub) {
               if (!sendInv.checked || comp.checked) return { sub: sub };
@@ -651,7 +654,7 @@
       }).then(function (r) {
         if (!r) return;
         if (r.invErr) toast('Subscription created, but the invoice was not sent: ' + r.invErr, true);
-        else toast('Subscription created.' + (r.inv ? ' Invoice sent to the client.' : ''));
+        else toast('Subscription created.' + (r.inv ? ' Invoice sent to the customer.' : ''));
         reload();
       });
     }, function (e) { toast(e.message, true); });
@@ -672,7 +675,7 @@
     b('Extend', function () { var dd = inp({ type: 'number', min: '1', max: '3650', value: '30' }); modal({ title: 'Extend subscription', submit: 'Extend', body: [field('Add days', dd, ended ? 'This subscription has ended, so the days count from today.' : 'Added to the current end date.')], onSubmit: function () { return op('extend', { days: dd.value }, 'Subscription extended.'); } }); });
     b('Shorten', function () { var dd = inp({ type: 'number', min: '1', max: '3650', value: '7' }); modal({ title: 'Shorten subscription', submit: 'Shorten', danger: true, body: [field('Remove days', dd)], onSubmit: function () { return op('shorten', { days: dd.value }, 'Subscription shortened.'); } }); });
     b('Set end date', function () { var e = inp({ type: 'datetime-local', value: toLocalInput(x.current_period_end) }); modal({ title: 'Set end / renewal date', submit: 'Save date', body: [field('Ends on', e)], onSubmit: function () { return op('set_end', { current_period_end: fromLocalInput(e.value) }, 'End date updated.'); } }); });
-    if (x.state === 'active') b('Suspend', function () { modal({ title: 'Suspend subscription', submit: 'Suspend', danger: true, body: h('p', { text: 'The subscription is paused. The client’s account stays active.' }), onSubmit: function () { return op('suspend', {}, 'Subscription suspended.'); } }); });
+    if (x.state === 'active') b('Suspend', function () { modal({ title: 'Suspend subscription', submit: 'Suspend', danger: true, body: h('p', { text: 'The subscription is paused. The customer’s account stays active.' }), onSubmit: function () { return op('suspend', {}, 'Subscription suspended.'); } }); });
     if (x.state === 'suspended') b('Activate', function () { op('activate', {}, 'Subscription activated.').catch(function (e) { toast(e.message, true); }); }, 'primary');
     if (x.state === 'cancelled' || x.state === 'expired' || x.cancel_at_period_end) b('Reactivate', function () {
       var e = inp({ type: 'datetime-local', value: ended ? '' : toLocalInput(x.current_period_end) });
@@ -681,7 +684,7 @@
     if (x.state !== 'cancelled') b('Cancel', function () {
       var when = sel([['now', 'Immediately'], ['period_end', 'At the end of the paid period' + (x.current_period_end ? ' (' + dOnly(x.current_period_end) + ')' : '')]], 'period_end');
       var reason = inp({ maxlength: 500, placeholder: 'Reason (kept in the history)' });
-      modal({ title: 'Cancel subscription', submit: 'Cancel subscription', danger: true, body: [h('p', { text: 'The client’s account and all history are kept. Only this subscription ends.' }), field('When', when), field('Reason', reason)],
+      modal({ title: 'Cancel subscription', submit: 'Cancel subscription', danger: true, body: [h('p', { text: 'The customer’s account and all history are kept. Only this subscription ends.' }), field('When', when), field('Reason', reason)],
         onSubmit: function () { return op('cancel', { when: when.value, reason: reason.value }, 'Subscription cancelled.'); } });
     }, 'danger');
     b('Discount', function () { var dd = inp({ type: 'number', min: '0', max: '100', step: '0.01', value: x.discount_pct }); modal({ title: 'Apply a discount', submit: 'Save discount', body: [field('Discount %', dd, 'Use 0 to remove the discount.')], onSubmit: function () { return op('discount', { discount_pct: dd.value }, 'Discount saved.'); } }); });
@@ -701,7 +704,7 @@
     var invBox = h('div', null, h('div', { class: 'muted', text: 'Loading invoices…' }));
     api('billing.list', { subscription_id: x.id }).then(function (rows) { clear(invBox).appendChild(invoiceTable(rows)); }, function (e) { clear(invBox).appendChild(h('div', { class: 'alert red', text: e.message })); });
     var closeIt;
-    var info = h('div', { class: 'kv', style: 'margin-bottom:14px' }, [['Client', x.customer_email], ['Plan', x.plan_name], ['Status', badge(x.state)], ['Price', x.complimentary ? 'Complimentary' : money(x.price, x.currency) + (Number(x.discount_pct) ? ' (−' + Number(x.discount_pct) + '%)' : '')],
+    var info = h('div', { class: 'kv', style: 'margin-bottom:14px' }, [['Customer', x.customer_email], ['Plan', x.plan_name], ['Status', badge(x.state)], ['Price', x.complimentary ? 'Complimentary' : money(x.price, x.currency) + (Number(x.discount_pct) ? ' (−' + Number(x.discount_pct) + '%)' : '')],
       ['Started', dt(x.started_at)], ['Ends / renews', x.current_period_end ? dt(x.current_period_end) : 'No end date'], ['Cancels at period end', x.cancel_at_period_end ? 'Yes' : 'No'], ['Cancel reason', x.cancel_reason || '—'], ['Automatic invoices', x.auto_invoice === false ? 'Off' : 'On (3 days before renewal)'], ['Note', x.note || '—']]
       .map(function (r) { return [h('div', { text: r[0] }), h('div', null, r[1])]; }));
     var p = modal({ title: 'Manage subscription', wide: true, body: [info, h('div', { class: 'btns' }, btns), h('div', { class: 'section-title', text: 'JamesInvoicing invoices' }), invBox] });
@@ -721,7 +724,7 @@
   }
   function payLinkModal(url) {
     var i = inp({ value: url, readonly: true });
-    modal({ title: 'Payment link', body: [h('p', { text: 'JamesInvoicing has emailed this link to the client. You can also share it yourself:' }), i,
+    modal({ title: 'Payment link', body: [h('p', { text: 'JamesInvoicing has emailed this link to the customer. You can also share it yourself:' }), i,
       h('div', { class: 'btns', style: 'margin-top:10px' }, h('button', { class: 'btn', type: 'button', text: 'Copy link', onclick: function () { i.select(); (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(function () { toast('Link copied.'); }, function () { document.execCommand('copy'); toast('Link copied.'); }); } }),
         h('a', { class: 'btn', href: url, target: '_blank', rel: 'noopener', text: 'Open invoice' }))] });
   }
@@ -729,7 +732,7 @@
   // ================================================================== PAYMENTS
   function payTable(rows, reload, withClient) {
     var cols = [{ t: 'Date', cls: 'nowrap', f: function (x) { return dt(x.paid_at); } }];
-    if (withClient) cols.push({ t: 'Client', cls: 'who', f: function (x) { return h('div', { class: 'who' }, h('b', { text: x.full_name || x.customer_email }), h('span', { text: x.customer_email })); } });
+    if (withClient) cols.push({ t: 'Customer', cls: 'who', f: function (x) { return h('div', { class: 'who' }, h('b', { text: x.full_name || x.customer_email }), h('span', { text: x.customer_email })); } });
     cols.push({ t: 'Amount', cls: 'num', f: function (x) { return money(x.amount, x.currency); } },
       { t: 'Method', f: function (x) { return label(x.method); } },
       { t: 'Reference', f: function (x) { return h('span', { class: 'mono', text: x.reference }); } },
@@ -786,12 +789,12 @@
     fillSubs(client && client.id);
     modal({ title: 'Record a payment' + (client ? ' from ' + client.email : ''), submit: 'Record payment',
       body: [h('div', { class: 'alert blue', style: 'margin-bottom:12px', text: 'Record only money you can see in your M-Pesa, PayPal or bank statement. Recorded payments cannot be edited or deleted; mistakes are fixed with an audited correction.' }),
-        picker ? field('Client', picker.el, 'Or leave empty and enter the payer’s email below.') : null, picker ? field('Payer email (if not a registered client)', email) : null,
+        picker ? field('Customer', picker.el, 'Or leave empty and enter the payer’s email below.') : null, picker ? field('Payer email (if not a registered client)', email) : null,
         h('div', { class: 'row2' }, field('Amount', amount), field('Currency', cur)), h('div', { class: 'row2' }, field('Method', method), field('Reference', ref, 'Transaction ID from M-Pesa, PayPal or the bank.')),
         h('div', { class: 'row2' }, field('Status', status), field('Paid on', paid)), field('Subscription', sub), field('Description', desc)],
       onSubmit: function () {
         var c = client || (picker.get()[0]);
-        if (!c && !email.value.trim()) throw new Error('Choose a client or enter the payer’s email.');
+        if (!c && !email.value.trim()) throw new Error('Choose a customer or enter the payer’s email.');
         return api('payment.record', { data: { user_id: c ? c.id : null, customer_email: email.value, amount: amount.value, currency: cur.value, method: method.value, reference: ref.value, status: status.value, paid_at: fromLocalInput(paid.value), subscription_id: sub.value || null, description: desc.value } });
       }
     }).then(function (r) { if (r) { toast('Payment recorded.'); reload(); } });
@@ -800,7 +803,7 @@
     api('payment.get', { id: id }).then(function (d) {
       var x = d.payment;
       var kv = h('div', { class: 'kv' }, [['Status', badge(x.status)], ['Amount', money(x.amount, x.currency)], ['Method', label(x.method)], ['Reference', h('span', { class: 'mono', text: x.reference })],
-        ['Paid on', dt(x.paid_at)], ['Client', (x.full_name ? x.full_name + ' · ' : '') + x.customer_email], ['Subscription', x.plan_name || '—'], ['Description', x.description || '—'],
+        ['Paid on', dt(x.paid_at)], ['Customer', (x.full_name ? x.full_name + ' · ' : '') + x.customer_email], ['Subscription', x.plan_name || '—'], ['Description', x.description || '—'],
         ['Recorded by', (x.recorded_by_email || '—') + ' on ' + dt(x.created_at)], ['Payment ID', h('span', { class: 'mono', text: x.id })]].map(function (r) { return [h('div', { text: r[0] }), h('div', null, r[1])]; }));
       var hist = d.corrections.length ? h('ul', { class: 'tl' }, d.corrections.map(function (c) { return h('li', null, h('span', { class: 'dot' }), h('span', null, h('b', { text: label(c.from_status) + ' → ' + label(c.to_status) }), ' · ' + c.reason + ' · by ' + (c.actor_email || '—')), h('span', { class: 'when', text: dt(c.created_at) })); })) : h('p', { class: 'muted', text: 'No corrections.' });
       var actions = h('div', { class: 'btns', style: 'margin-top:14px' },
@@ -851,7 +854,7 @@
   };
   function composeModal(pre) {
     pre = pre || {};
-    var audience = sel([['one', 'One client'], ['selected', 'Selected clients'], ['all', 'All clients']].filter(function (o) { return o[0] !== 'all' || isSuper(); }), pre.audience || 'one');
+    var audience = sel([['one', 'One customer'], ['selected', 'Selected customers'], ['all', 'All customers']].filter(function (o) { return o[0] !== 'all' || isSuper(); }), pre.audience || 'one');
     var picker = clientPicker({ multi: true, initial: pre.users || [] });
     var pickWrap = field('Recipients', picker.el);
     var kind = sel([['info', 'General message'], ['announcement', 'Announcement'], ['renewal', 'Subscription renewal reminder'], ['payment', 'Payment reminder'], ['suspension', 'Account suspension notice'], ['activation', 'Account activation notice'], ['maintenance', 'System maintenance']], 'info');
@@ -861,26 +864,30 @@
     var sync = function () { pickWrap.hidden = audience.value === 'all'; };
     audience.addEventListener('change', sync); sync();
     kind.addEventListener('change', function () { var t = TEMPLATES[kind.value]; if (t[0] && (!title.value || Object.keys(TEMPLATES).some(function (k) { return TEMPLATES[k][0] === title.value; }))) { title.value = t[0]; body.value = t[1]; } });
+    if (pre.title) { title.value = pre.title; body.value = pre.body || ''; }
+    var saved = h('div');
+    if (isSuper()) api('settings.get').then(function (r) { var l = ((r.settings.message_templates || {}).value) || []; if (!l.length) return;
+      saved.appendChild(field('Start from a saved message', sel([['', 'Choose…']].concat(l.map(function (x, i) { return [i, x.name]; })), '', { onchange: function (e) { var x = l[e.target.value]; if (x) { title.value = x.title; body.value = x.body; } } }))); }, function () {});
     return modal({ title: 'Send a notification', submit: 'Send', wide: true,
-      body: [h('div', { class: 'row2' }, field('Send to', audience), field('Type', kind)), pickWrap, field('Title', title), field('Message', body, 'Shown in the client’s account. Plain text; blank lines start new paragraphs.'),
+      body: [saved, h('div', { class: 'row2' }, field('Send to', audience), field('Type', kind)), pickWrap, field('Title', title), field('Message', body, 'Shown in the customer’s account. Plain text; blank lines start new paragraphs.'),
         h('label', { class: 'check' }, email, h('span', { text: 'Also send by email (from support@socialtush.com, to confirmed accounts that are active)' }))],
       onSubmit: function () {
         var ids = picker.get().map(function (c) { return c.id; });
         var aud = audience.value === 'one' && ids.length > 1 ? 'selected' : audience.value;
-        if (aud !== 'all' && !ids.length) throw new Error('Choose at least one client.');
-        if (aud === 'all' && !confirm('Send this to every client?')) throw new Error('Cancelled.');
+        if (aud !== 'all' && !ids.length) throw new Error('Choose at least one customer.');
+        if (aud === 'all' && !confirm('Send this to every customer?')) throw new Error('Cancelled.');
         return api('notify.send', { audience: aud, user_ids: ids, kind: kind.value, title: title.value, body: body.value, email: email.checked });
       }
     }).then(function (r) {
       if (!r) return null;
       var d = r.delivery;
-      toast('Notification saved for ' + num(r.count) + ' client' + (r.count === 1 ? '' : 's') + '.' + (d ? ' Emails: ' + d.sent + ' sent' + (d.failed ? ', ' + d.failed + ' failed' : '') + '.' : ''), d && d.failed > 0);
+      toast('Notification saved for ' + num(r.count) + ' customer' + (r.count === 1 ? '' : 's') + '.' + (d ? ' Emails: ' + d.sent + ' sent' + (d.failed ? ', ' + d.failed + ' failed' : '') + '.' : ''), d && d.failed > 0);
       if (location.hash.indexOf('#/communications') === 0) go();
       return r;
     });
   }
   routes.communications = function () {
-    setHeader('Communications', 'Client communication centre', [h('button', { class: 'btn primary', type: 'button', onclick: function () { composeModal(); } }, icon(I.plus), 'New notification')]);
+    setHeader('Communications', 'Customer communication centre', [h('button', { class: 'btn primary', type: 'button', onclick: function () { composeModal(); } }, icon(I.plus), 'New notification')]);
     var quick = h('div', { class: 'grid g-cards', style: 'margin-bottom:16px' });
     [['renewal', 'Renewal reminder'], ['payment', 'Payment reminder'], ['maintenance', 'Maintenance notice'], ['announcement', 'Announcement to all']].forEach(function (k) {
       if (k[0] === 'announcement' && !isSuper()) return;
@@ -901,10 +908,10 @@
           { t: 'Sent', cls: 'nowrap', f: function (x) { return dt(x.created_at); } },
           { t: 'Message', cls: 'who', f: function (x) { return h('div', { class: 'who' }, h('b', { text: x.title }), h('span', { text: (x.body || '').slice(0, 110) + ((x.body || '').length > 110 ? '…' : '') })); } },
           { t: 'Type', f: function (x) { return label(x.kind); } },
-          { t: 'Audience', f: function (x) { return x.audience === 'all' ? 'All clients' : x.recipient_email || (num(x.recipients) + ' clients'); } },
+          { t: 'Audience', f: function (x) { return x.audience === 'all' ? 'All customers' : x.recipient_email || (num(x.recipients) + ' clients'); } },
           { t: 'Email delivery', f: function (x) { return !x.email_requested ? h('span', { class: 'muted', text: 'In-app only' }) : x.email_pending > 0 ? badge('pending') : h('span', null, num(x.emailed) + ' sent', x.email_failed > 0 ? h('span', null, ' · ', badge('failed'), ' ' + num(x.email_failed)) : null); } },
           { t: 'Read', cls: 'num', f: function (x) { return num(x.reads); } },
-          { t: 'By', f: function (x) { return x.sent_by || '—'; } }], r.rows, { emptyTitle: 'No notifications sent yet', empty: 'Messages you send appear in each client’s account and, optionally, by email.' }));
+          { t: 'By', f: function (x) { return x.sent_by || '—'; } }], r.rows, { emptyTitle: 'No notifications sent yet', empty: 'Messages you send appear in each customer’s account and, optionally, by email.' }));
         body.appendChild(pager(r.total, page, 25, function (p) { page = p; load(); }));
       }, function (e) { failBox(body, e, load); });
     }
@@ -957,7 +964,7 @@
     tab = tab || 'general';
     setHeader('Settings', 'Platform configuration', []);
     var body = h('div');
-    view.appendChild(h('div', { style: 'margin-bottom:16px' }, tabs([['general', 'General'], ['access', 'Registration & limits'], ['maintenance', 'Maintenance & announcement'], ['payments', 'Payments'], ['plans', 'Plans & pricing'], ['legal', 'Terms & privacy'], ['notifications', 'Notifications'], ['team', 'Team']], tab, function (k) { location.hash = '#/settings/' + k; })));
+    view.appendChild(h('div', { style: 'margin-bottom:16px' }, tabs([['general', 'General'], ['access', 'Registration & limits'], ['maintenance', 'Maintenance & announcement'], ['payments', 'Payments'], ['plans', 'Plans & pricing'], ['legal', 'Terms & privacy'], ['notifications', 'Notifications']], tab, function (k) { location.hash = '#/settings/' + k; })));
     view.appendChild(body);
     if (!isSuper() && tab !== 'plans') body.appendChild(h('div', { class: 'alert amber', style: 'margin-bottom:16px', text: 'Only the superadmin can change platform settings. You can view them.' }));
     function load() { loading(body); api('settings.get').then(function (r) { plansCache = r.plans; renderSettings(body, tab, r, load); }, function (e) { failBox(body, e, load); }); }
@@ -981,9 +988,9 @@
       g.appendChild(settingPanel('Currency', 'Used as the default when you create plans and record payments.', [field('Default currency (3-letter code)', cur)], function () { return saveSetting('default_currency', cur.value); }));
     } else if (tab === 'access') {
       var reg = h('input', { type: 'checkbox', checked: V('registration_open') !== false }), mm = inp({ type: 'number', min: '0', max: '100', value: V('max_monitors') == null ? 5 : V('max_monitors') });
-      g.appendChild(settingPanel('Registration', 'When closed, the sign-up page shows a notice and the server refuses new accounts. Existing clients can still log in.', [h('label', { class: 'check', style: 'margin-bottom:14px' }, reg, h('span', { text: 'Allow new client registrations' }))],
+      g.appendChild(settingPanel('Registration', 'When closed, the sign-up page shows a notice and the server refuses new accounts. Existing clients can still log in.', [h('label', { class: 'check', style: 'margin-bottom:14px' }, reg, h('span', { text: 'Allow new customer registrations' }))],
         function () { return saveSetting('registration_open', reg.checked); }));
-      g.appendChild(settingPanel('Account restrictions', 'Enforced by the database for every client.', [field('Website monitors per client', mm, 'How many pages each client can monitor in the SEO monitor.')], function () { return saveSetting('max_monitors', Number(mm.value)); }));
+      g.appendChild(settingPanel('Account restrictions', 'Enforced by the database for every customer.', [field('Website monitors per client', mm, 'How many pages each customer can monitor in the SEO monitor.')], function () { return saveSetting('max_monitors', Number(mm.value)); }));
     } else if (tab === 'maintenance') {
       var m = V('maintenance') || {}, a = V('announcement') || {};
       var me = h('input', { type: 'checkbox', checked: !!m.enabled }), mmsg = h('textarea', { class: 'textarea', maxlength: 500, value: m.message || '' });
@@ -997,10 +1004,10 @@
       var boxes = [['mpesa', 'M-Pesa'], ['paypal', 'PayPal'], ['bank', 'Bank transfer'], ['card', 'Card'], ['cash', 'Cash'], ['other', 'Other']].map(function (o) { return [o[0], h('input', { type: 'checkbox', checked: (pm.methods || []).indexOf(o[0]) >= 0 }), o[1]]; });
       var instr = h('textarea', { class: 'textarea', maxlength: 2000, value: pm.instructions || '', placeholder: 'e.g. Pay via M-Pesa Till 123456, then send us the confirmation code.' });
       g.appendChild(settingPanel('Accepted payment methods', 'Subscription payments through JamesInvoicing are recorded automatically. Payments you receive another way (M-Pesa, PayPal, bank) are recorded by hand in Payments. No payment credentials or API secrets are stored here.',
-        [h('div', { class: 'field' }, boxes.map(function (b) { return h('label', { class: 'check' }, b[1], h('span', { text: b[2] })); })), field('Payment instructions for clients', instr, 'Public: shown to clients where payment details are needed.')],
+        [h('div', { class: 'field' }, boxes.map(function (b) { return h('label', { class: 'check' }, b[1], h('span', { text: b[2] })); })), field('Payment instructions for customers', instr, 'Public: shown to clients where payment details are needed.')],
         function () { return saveSetting('payment_methods', { methods: boxes.filter(function (b) { return b[1].checked; }).map(function (b) { return b[0]; }), instructions: instr.value }); }));
       var cp = inp({ type: 'number', min: '0', max: '10000', step: '0.01', value: V('consultation_price') == null ? 15 : V('consultation_price') });
-      g.appendChild(settingPanel('Consultation price', 'The 30-minute consultation on the Services and booking pages. Clients pay with crypto or card through JamesInvoicing right after booking. The server always charges this amount; set 0 to make consultations free.',
+      g.appendChild(settingPanel('Consultation price', 'The 30-minute consultation on the Services and booking pages. Customers pay with crypto or card through JamesInvoicing right after booking. The server always charges this amount; set 0 to make consultations free.',
         [field('Price (USD)', cp)], function () { return saveSetting('consultation_price', Number(cp.value)); }));
       var jiBody = h('div', null, h('div', { class: 'muted', text: 'Checking the JamesInvoicing connection…' }));
       g.appendChild(h('div', { class: 'panel' }, h('div', { class: 'panel-h' }, h('h2', { text: 'JamesInvoicing (subscription payments)' })), h('div', { class: 'panel-b' }, jiBody)));
@@ -1008,7 +1015,7 @@
         api('billing.status').then(function (st) {
           clear(jiBody);
           var ok = function (v) { return badge(v ? 'active' : 'failed'); };
-          jiBody.appendChild(h('p', { class: 'muted', style: 'margin-top:0', text: 'Each billing period, SocialTush creates a JamesInvoicing invoice (crypto or card) and emails it to the client. A signed payment notification from JamesInvoicing, re-checked with its API, records the payment and extends the subscription. The API key is kept as a server secret and is never shown here.' }));
+          jiBody.appendChild(h('p', { class: 'muted', style: 'margin-top:0', text: 'Each billing period, SocialTush creates a JamesInvoicing invoice (crypto or card) and emails it to the customer. A signed payment notification from JamesInvoicing, re-checked with its API, records the payment and extends the subscription. The API key is kept as a server secret and is never shown here.' }));
           jiBody.appendChild(h('div', { class: 'kv' }, [
             ['API key secret', st.key_set ? (st.key_valid ? h('span', null, ok(true), ' Valid' + (st.merchant_id ? ' · merchant ' + st.merchant_id : '')) : h('span', null, ok(false), ' Rejected (' + (st.key_status || 'invalid') + ')')) : h('span', null, ok(false), ' Not set')],
             ['Payment notifications', st.secret_stored ? h('span', null, ok(true), ' Connected') : h('span', null, ok(false), ' Not connected')],
@@ -1034,7 +1041,8 @@
           { t: 'Status', f: function (p) { return badge(p.active ? 'active' : 'archived'); } },
           { t: 'Active subscribers', cls: 'num', f: function (p) { return num(p.active_subscribers); } },
           { t: '', f: function (p) { return isSuper() ? h('div', { class: 'btns' }, h('button', { class: 'btn sm', type: 'button', text: 'Edit', onclick: function () { planEdit(p, V('default_currency'), reload); } }),
-            p.limits ? h('button', { class: 'btn sm', type: 'button', text: 'Limits', onclick: function () { limitsEdit(p.id, p.name, p.limits, V('free_limits') || {}, reload); } }) : null) : null; } }],
+            p.limits ? h('button', { class: 'btn sm', type: 'button', text: 'Limits', onclick: function () { limitsEdit(p.id, p.name, p.limits, V('free_limits') || {}, reload); } }) : null,
+            h('button', { class: 'btn sm danger', type: 'button', text: 'Delete', onclick: function () { planDelete(p, reload); } })) : null; } }],
         r.plans, { emptyTitle: 'No plans yet', empty: 'Create your first plan with “New plan”. Plans are used when you create client subscriptions.' })));
       if (V('free_limits')) g.appendChild(h('div', { class: 'panel' }, h('div', { class: 'panel-h' }, h('h2', { text: 'Free accounts' }), h('div', { class: 'grow' }), isSuper() ? h('button', { class: 'btn', type: 'button', text: 'Change limits', onclick: function () { limitsEdit(null, 'Free', V('free_limits'), {}, reload); } }) : null),
         h('div', { class: 'panel-b' }, h('p', { class: 'muted', style: 'margin:0', text: LIMITS.filter(function (l) { return V('free_limits')[l[0]] != null; }).map(function (l) { return num(V('free_limits')[l[0]]) + ' ' + l[1].toLowerCase(); }).join(' · ') + '. Customers can choose any plan marked as available on their Plan and payments page.' }))));
@@ -1046,20 +1054,8 @@
       g.appendChild(settingPanel('Privacy policy', 'Published at socialtush.com/privacy-policy.' + (pp.updated_at ? ' Last updated ' + dt(pp.updated_at) + '.' : ''), [field('Privacy policy text', ptx)], function () { return saveSetting('privacy_text', { text: ptx.value }); }));
     } else if (tab === 'notifications') {
       var nc = h('input', { type: 'checkbox', checked: V('notify_client_on_status') !== false }), ae2 = inp({ type: 'email', value: V('admin_alert_email') || '' });
-      g.appendChild(settingPanel('Client notices', null, [h('label', { class: 'check', style: 'margin-bottom:14px' }, nc, h('span', { text: 'Tick “email the client” by default when suspending or reactivating an account' }))], function () { return saveSetting('notify_client_on_status', nc.checked); }));
+      g.appendChild(settingPanel('Customer notices', null, [h('label', { class: 'check', style: 'margin-bottom:14px' }, nc, h('span', { text: 'Tick “email the customer” by default when suspending or reactivating an account' }))], function () { return saveSetting('notify_client_on_status', nc.checked); }));
       g.appendChild(settingPanel('Admin alerts', 'Where order, booking and contact alerts go is set by the SUPPORT_EMAIL server secret; this address is kept for platform alerts.', [field('Admin alert email', ae2)], function () { return saveSetting('admin_alert_email', ae2.value); }));
-    } else if (tab === 'team') {
-      g.className = 'stack';
-      g.appendChild(h('div', { class: 'panel' }, h('div', { class: 'panel-h' }, h('h2', { text: 'Administrators' })),
-        table([{ t: 'Person', cls: 'who', f: function (x) { return h('div', { class: 'who' }, h('b', { text: x.full_name || x.email }), h('span', { text: x.email })); } },
-          { t: 'Role', f: function (x) { return badge(x.role); } }, { t: 'Since', f: function (x) { return dOnly(x.granted_at); } },
-          { t: '', f: function (x) { return x.role === 'admin' && isSuper() ? h('button', { class: 'btn sm danger', type: 'button', text: 'Remove', onclick: function () { roleChange({ id: x.user_id, email: x.email }, 'none', reload); } }) : x.role === 'superadmin' ? h('span', { class: 'muted', text: 'Protected' }) : null; } }], r.team)));
-      if (isSuper()) {
-        var pk = clientPicker();
-        g.appendChild(h('div', { class: 'panel' }, h('div', { class: 'panel-h' }, h('h2', { text: 'Add an administrator' })), h('div', { class: 'panel-b' },
-          h('p', { class: 'muted', style: 'margin-top:0', text: 'Choose an existing client account. Administrators can view clients, edit details, manage subscriptions, record payments and send notifications. Only the superadmin can suspend, delete, correct payments, change settings and manage roles. The superadmin role itself can never be granted here.' }),
-          field('Account', pk.el), h('button', { class: 'btn primary', type: 'button', text: 'Grant admin role', onclick: function () { var c = pk.get()[0]; if (!c) return toast('Choose an account.', true); roleChange(c, 'admin', reload); } }))));
-      }
     }
   }
   // what a plan allows; the database checks these on every save (supabase/accounts.sql)
@@ -1075,6 +1071,10 @@
         if (Object.keys(t).length) out.tools = t;
         return sb.rpc('st_limits_set', { p_plan: id, p_limits: out }).then(function (r) { if (r.error) throw new Error(r.error.message); return true; });
       } }).then(function (y) { if (y) { toast('Limits saved.'); reload(); } });
+  }
+  function planDelete(p, reload) {
+    modal({ title: 'Delete the plan ' + p.name, submit: 'Delete plan', danger: true, body: h('p', { text: 'Only a plan that no customer has ever had can be deleted. Otherwise switch it off under Edit, so your records stay complete.' }),
+      onSubmit: function () { return api('plan.delete', { id: p.id }); } }).then(function (r) { if (r) { toast('Plan deleted.'); plansCache = null; reload(); } });
   }
   function planEdit(p, defCur, reload) {
     p = p || { name: '', description: '', price: '', currency: defCur || 'USD', billing_period: 'month', period_count: 1, features: [], active: true, sort: 0 };
@@ -1093,7 +1093,7 @@
   }
 
   // the business sections (admin-business.js) plug into this router and reuse these helpers
-  window.STAdmin = { routes: routes, setHeader: setHeader, clientPicker: clientPicker, isSuper: isSuper, sb: sb, view: view, go: go };
+  window.STAdmin = { api: api, modal: modal, compose: composeModal, exportList: exportList, me: function () { return ME; }, stamp: stamp, routes: routes, setHeader: setHeader, clientPicker: clientPicker, isSuper: isSuper, sb: sb, view: view, go: go };
 
   // ------------------------------------------------------------------ boot
   function gate(title, text, actions) {
@@ -1104,7 +1104,7 @@
   }
   $('#menu').addEventListener('click', function () { document.body.classList.toggle('nav-open'); });
   $('#scrim').addEventListener('click', function () { document.body.classList.remove('nav-open'); });
-  $('#logout').addEventListener('click', function () { sb.auth.signOut().then(function () { location.href = '/login'; }); });
+  $('#logout').addEventListener('click', function () { sb.auth.signOut({ scope: 'local' }).then(function () { location.href = '/login'; }); });
   var themeBtn = $('#theme');
   function syncTheme() { themeBtn.textContent = document.documentElement.getAttribute('data-theme') === 'dark' ? 'Light mode' : 'Dark mode'; }
   themeBtn.addEventListener('click', function () {
@@ -1121,7 +1121,7 @@
     }
     return api('me').then(function (me) {
       ME = me;
-      $('#who').textContent = me.email; $('#role').textContent = me.role;
+      document.dispatchEvent(new CustomEvent('st-admin-ready', { detail: me }));
       $('#gate').hidden = true; $('#app').hidden = false;
       window.addEventListener('hashchange', go); go();
     }, function (e) {
