@@ -145,7 +145,7 @@
       var d = dates(); run(box, function () { return Promise.all([api('stats', d), api('overview', d), api('activity', { limit: 12 }), api('system')]); }, function (r) {
         var st = r[0], o = r[1], sys = r[3], cu = Object.keys(st.revenue.in_range || {})[0] || 'USD', f = function (v) { return money(v, cu); }, ser = st.series || [], sum = function (k) { return ser.reduce(function (a, x) { return a + Number(x[k] || 0); }, 0); };
         box.appendChild(h('div', { class: 'kpis' },
-          kpi('Total customers', num(st.clients.total), [h('span', { class: st.clients.new_in_range ? 'up' : '', text: '+' + num(st.clients.new_in_range) }), 'in this period, your account included'], '#/clients'),
+          kpi('Total customers', num(st.clients.total), [h('span', { class: st.clients.new_in_range ? 'up' : '', text: '+' + num(st.clients.new_in_range) }), 'in this period, your own account not counted'], '#/clients'),
           kpi('Active subscriptions', num(st.subscriptions.active), num(o.pending_subs) + ' waiting for payment', '#/subscriptions/active'),
           kpi('Monthly recurring revenue', cash(o.mrr), 'from paid plans, yearly ones divided by 12', '#/subscriptions'),
           kpi('Revenue in this period', cash(st.revenue.in_range), [change(first(st.revenue.in_range), first(o.previous.revenue)), cash(st.revenue.total) + ' in total'], '#/payments'),
