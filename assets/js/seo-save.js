@@ -22,16 +22,20 @@ export const saved = {
   note() { return mode === 'account' ? 'Saved in your account.' : mode === 'off' ? 'Saved on this device.' : 'Log in to keep this. Without a login it is gone when you close this tab.'; }
 };
 
+const hasLogin = () => { try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (/^sb-.+-auth-token$/.test(k)) return true; } } catch (e) { /* storage is off */ } return false; };
 export async function loadSaved(bar) {
-  el = bar; user = await currentUser().catch(() => null);
-  if (!user) { Object.assign(mem, oldWork()); for (const [k, v] of Object.entries(guestWork())) mem[k] = mem[k] ? mergeSaved(v, mem[k]) : v; return paint(); }
-  sb = await client(); sb.auth.onAuthStateChange((e, s) => { const now = s && s.user ? s.user.id : null; if (e !== 'INITIAL_SESSION' && user && now !== user.id) { dirty.clear(); location.reload(); } });
-  const { data, error } = await sb.from('seo_saved').select('kind,data,rev').then((r) => r, (e) => ({ error: e }));
-  const g = guestWork();
+  el = bar; const g = guestWork();
+  /* nobody is logged in here: show the tools at once, without loading the account library */
+  if (!hasLogin()) { Object.assign(mem, oldWork(), g); return paint(); }
+  const soon = (p) => Promise.race([p, new Promise((_, no) => setTimeout(no, 8000, new Error('slow')))]); let got;
+  try { user = await soon(currentUser()); if (!user) { Object.assign(mem, oldWork(), g); return paint(); } sb = await client(); got = await soon(sb.from('seo_saved').select('kind,data,rev').then((r) => r)); }
+  catch (e) { mode = 'fail'; Object.assign(mem, g); return paint(); }
+  sb.auth.onAuthStateChange((e, s) => { const now = s && s.user ? s.user.id : null; if (e !== 'INITIAL_SESSION' && user && now !== user.id) { dirty.clear(); location.reload(); } });
+  const { data, error } = got;
   if (error) { mode = notSetUp(error) ? 'off' : 'fail'; Object.assign(mem, mode === 'off' ? oldWork() : {}, g); return paint(); }
   mode = 'account'; for (const r of data) { mem[r.kind] = r.data; rev[r.kind] = r.rev; }
   for (const k in g) { mem[k] = mem[k] ? mergeSaved(g[k], mem[k]) : g[k]; dirty.add(k); }
-  if (dirty.size) await flush(); if (!dirty.size) clearGuest(); paint();
+  paint(); if (dirty.size) flush();   /* in the background: the tools do not wait for it */
 }
 
 async function flush() {
@@ -43,7 +47,7 @@ async function flush() {
     }
   })(); await busyNow; busyNow = null;
   if (bad) { const big = bad.code === '23514'; paint(big ? 'This is too much to save. Export it and remove something old.' : 'Could not save yet. Keep this page open; we keep trying.', true); if (!big) timer = setTimeout(flush, Math.min(60000, 3000 * 2 ** retry++)); return; }
-  retry = 0; if (dirty.size) return flush(); paint('All changes saved at ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + '.');
+  retry = 0; if (dirty.size) return flush(); clearGuest(); paint('All changes saved at ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + '.');
 }
 async function push(k) {
   const t = sb.from('seo_saved');

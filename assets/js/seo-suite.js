@@ -5,8 +5,8 @@ import { research } from './seo-keywords.js?v=11';
 import { toCsv } from './seo-audit.js?v=10';
 import { parseGsc, unzip, movement, scoreBand, difficulty, findLinks, cleanHost } from './seo-suite-core.js?v=1';
 import { $, h, msg, get, save, scoreEl, tile, empty, ext, day, options, busy, runner, ring, line, table, fmt, modes, ENDPOINT, DATA, COUNTRY, LANG, STATE, serpOk, costNote } from './seo-ui.js?v=1';
-import { saved as store, loadSaved } from './seo-save.js?v=1';
-import * as plus from './seo-plus.js?v=2';
+import { saved as store, loadSaved } from './seo-save.js?v=2';
+import * as plus from './seo-plus.js?v=3';
 import { parseGscPages } from './seo-plus-core.js?v=1';
 
 /* ---------- 1. keyword research ---------- */
