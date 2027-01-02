@@ -121,3 +121,27 @@ export function monthGrid(y, m) { const first = (new Date(Date.UTC(y, m, 1)).get
 
 /* ---------- portfolios ---------- */
 export function folioTotals(rows) { const s = rows.map((r) => r.score).filter((x) => typeof x === 'number'); return { sites: rows.length, known: s.length, score: s.length ? Math.round(s.reduce((a, b) => a + b, 0) / s.length) : null, links: rows.reduce((a, r) => a + (r.in || 0), 0) }; }
+
+/** Up to 4 translations of a phrase from a MyMemory answer, best first. Its first answer is often a loose match from an old text,
+    so rated entries come before it. Left-over English and broken characters are dropped. */
+export function translations(j, phrase) {
+  const clean = (x) => plain(x).toLowerCase().replace(/[.!?;:,。！？]+$/u, '').trim(), all = [];
+  for (const m of j.matches || []) all.push({ t: clean(m.translation), s: +m.match >= .7 ? (+m.quality || 0) / 100 + +m.match : -1 });
+  if (j.responseData) all.push({ t: clean(j.responseData.translatedText), s: .5 });
+  const good = all.filter((x) => x.t && x.s >= 0 && !x.t.includes('\uFFFD') && x.t.length <= phrase.length * 4 + 20).sort((a, b) => b.s - a.s), list = uniqueBy(good, (x) => x.t).map((x) => x.t);
+  const other = list.filter((t) => t !== clean(phrase)); return (other.length ? other.concat(list.includes(clean(phrase)) ? [clean(phrase)] : []) : list).slice(0, 4);
+}
+
+/** Adds what `theirs` has to `mine`, changing `mine` in place and losing nothing. Dated lists join by date, plain lists by value;
+    for the same entry `mine` wins. */
+export function mergeSaved(mine, theirs) {
+  const obj = (v) => !!v && typeof v === 'object';
+  if (Array.isArray(mine)) {
+    if (!Array.isArray(theirs)) return mine; const all = [...mine, ...theirs];
+    if (all.every((x) => !obj(x))) { const s = new Set(mine); for (const x of theirs) if (!s.has(x)) { s.add(x); mine.push(x); } }
+    else if (all.every((x) => obj(x) && typeof x.d === 'string')) { const id = (x) => x.d + '|' + (x.s && typeof x.s === 'string' ? x.s : ''), s = new Set(mine.map(id)); for (const x of theirs) if (!s.has(id(x))) { s.add(id(x)); mine.push(x); } mine.sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0); }
+    return mine;
+  }
+  if (obj(mine) && obj(theirs) && !Array.isArray(theirs)) for (const k of Object.keys(theirs)) { if (k === '__proto__') continue; if (!Object.prototype.hasOwnProperty.call(mine, k)) mine[k] = theirs[k]; else if (obj(mine[k])) mergeSaved(mine[k], theirs[k]); }
+  return mine;
+}

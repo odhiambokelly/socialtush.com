@@ -1,4 +1,4 @@
-/* SocialTush /seo: five SEO tools in one workspace */
+/* SocialTush /seo: the SEO tools in one workspace */
 .sx { padding: 28px 0 56px; }
 .sx-tabs { display: flex; gap: 6px; overflow-x: auto; padding: 6px; background: var(--teal-ink); border-radius: 18px; scrollbar-width: none; }
 .sx-tabs::-webkit-scrollbar { display: none; }
@@ -86,3 +86,21 @@
 .sx [hidden] { display: none !important; }
 @media (max-width: 640px) { .sx-tabs button { padding: .6rem .9rem; } .sx-bar .btn { width: 100%; } .sx-tools .push { margin-left: 0; } .sx-head .push { margin-left: 0; } .sx td, .sx th > span, .sx th button { padding-left: .55rem; padding-right: .55rem; } .sx .opt { display: none; } }
 @media (prefers-reduced-motion: reduce) { .sx-prog i { transition: none; } }
+@media (min-width: 900px) { .sx-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); } .sx-tabs button { padding: .6rem .5rem; } }
+.sx-modes { border-color: #b9cbc6; }
+.sx-bar textarea, .sx details textarea { width: 100%; }
+.sx-check { display: inline-flex !important; flex-direction: row !important; align-items: center; gap: 8px !important; min-height: 40px; font-size: .88rem !important; font-weight: 600; color: var(--ink); }
+.sx-check input { width: 18px !important; height: 18px; min-height: 0 !important; accent-color: var(--teal); margin: 0; }
+.sx-checks { border: 0; margin: 0; padding: 0 14px 12px; display: flex; flex-wrap: wrap; gap: 0 18px; } .sx-checks legend { font-size: .8rem; font-weight: 700; color: var(--body); padding: 0; }
+.sx .lnk[disabled] { color: var(--ink); cursor: default; text-decoration: none; font-weight: 500; }
+.sx-go { display: inline-block; padding: 0 .4rem; text-decoration: none; color: var(--muted); }
+.sx-cal { table-layout: fixed; } .sx-cal td { height: 74px; vertical-align: top; padding: 4px; border: 1px solid var(--line); } .sx-cal td > span { padding: 4px; display: block; }
+.sx-cal td button { width: 100%; min-height: 66px; text-align: left; background: var(--mint-soft); border: 0; border-radius: 8px; padding: 4px 6px; font-family: inherit; font-size: .8rem; color: var(--ink); cursor: pointer; } .sx-cal td button:hover { outline: 2px solid var(--teal); }
+.sx-cal .ev { display: block; padding: 0 5px; border-radius: 5px; margin-top: 2px; font-weight: 700; font-size: .72rem; line-height: 1.5; } .sx-cal .ev i { font-style: normal; font-weight: 500; }
+.sx-cal .new { background: #d9ecfb; color: #0b3c61; } .sx-cal .upd { background: #e3eeeb; color: var(--teal-ink); } .sx-cal .link { background: #ffe9a8; color: #4d3a00; }
+.sx-serp { margin: 8px 0 0; padding-left: 1.6rem; font-size: .9rem; } .sx-serp li { padding: .45rem .5rem; border-radius: 8px; overflow-wrap: anywhere; } .sx-serp li.on { background: var(--mint-soft); box-shadow: inset 3px 0 0 var(--teal); }
+.sx-code { display: flex; gap: 8px; align-items: center; margin: 8px 0; } .sx-code pre { flex: 1; min-width: 0; margin: 0; padding: .7rem .8rem; background: var(--teal-ink); color: #eaf7f3; border-radius: 10px; overflow-x: auto; font-size: .82rem; }
+.sx-json { margin: 0; padding: 14px; max-height: 420px; overflow: auto; font-size: .82rem; }
+@media (max-width: 640px) { .sx-cal td { height: 52px; padding: 2px; } .sx-cal td button { min-height: 48px; padding: 2px; text-align: center; } .sx-cal .ev i { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .sx-cal .ev { padding: 0 2px; } .sx-cal th > span { padding: .5rem 0 !important; text-align: center; } }
+.sx-account { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 0 0 14px; min-height: 58px; } .sx-account .push { margin-left: auto; }
+@media (max-width: 640px) { .sx-account .push { margin-left: 0; } }

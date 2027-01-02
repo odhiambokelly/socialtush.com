@@ -1,110 +1,26 @@
-/* SocialTush /seo: keyword research, SERP analysis, rank tracking, backlink checker, site explorer.
+/* SocialTush /seo: keyword research, SERP analysis, rank tracking, backlink checker, site explorer. The newer tools are in seo-plus.js.
    Every number comes from a named free source; nothing is estimated or invented. What a source cannot tell is left out.
-   This page never uses the paid data service. Projects and favourites stay in this browser. */
-import { research, fetchJson } from './seo-keywords.js?v=11';
-import { ENDPOINT, toCsv } from './seo-audit.js?v=10';
+   This page never uses the paid data service. Saved work is kept in the visitor's account (seo-save.js). */
+import { research } from './seo-keywords.js?v=11';
+import { toCsv } from './seo-audit.js?v=10';
 import { parseGsc, unzip, movement, scoreBand, difficulty, findLinks, cleanHost } from './seo-suite-core.js?v=1';
-
-const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.search).get('data');
-const DATA = LOCAL ? 'http://127.0.0.1:' + parseInt(LOCAL, 10) + '/data.php' : ENDPOINT.replace('fetch.php', 'data.php');
-const $ = (id) => document.getElementById(id);
-const fmt = (n) => n === null || n === undefined ? '–' : Number(n).toLocaleString('en-US');
-const COUNTRY = { ke: 'Kenya', ug: 'Uganda', tz: 'Tanzania', rw: 'Rwanda', ng: 'Nigeria', gh: 'Ghana', za: 'South Africa', eg: 'Egypt', us: 'United States', gb: 'United Kingdom', ca: 'Canada', au: 'Australia', in: 'India', pk: 'Pakistan', ae: 'United Arab Emirates', de: 'Germany', fr: 'France', es: 'Spain', br: 'Brazil' };
-const LANG = { en: 'English', sw: 'Swahili', fr: 'French', es: 'Spanish', pt: 'Portuguese', de: 'German', ar: 'Arabic', hi: 'Hindi' };
-let STATUS = null;
-
-/* ---------- small helpers ---------- */
-function h(tag, a, ...kids) {
-  const e = document.createElement(tag);
-  for (const k in a || {}) {
-    const v = a[k];
-    if (v === null || v === undefined || v === false) continue;
-    if (k === 'text') e.textContent = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'style') e.style.cssText = v; else e.setAttribute(k, v === true ? '' : v);
-  }
-  for (const c of kids.flat()) if (c !== null && c !== undefined && c !== false) e.append(c);
-  return e;
-}
-const S = (tag, a, ...kids) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in a) e.setAttribute(k, a[k]); e.append(...kids); return e; };
-const msg = (t, err) => h('p', { class: 'sx-msg' + (err ? ' err' : ''), role: err ? 'alert' : 'status', text: t });
-const LIMIT = { status: 10, links: 25, scores: 25, archive: 95 }; /* seconds to wait for an answer; 45 for the rest */
-async function get(base, q, signal) {
-  const { status, data: d } = await fetchJson(base + '?' + new URLSearchParams(q), signal, LIMIT[q.mode] || 45);
-  if (!d) throw new Error('The data service gave an unreadable answer (HTTP ' + status + ').');
-  if (d.error) { const e = new Error(d.message || 'Not available right now.'); e.code = d.error; throw e; }
-  return d;
-}
-function save(name, text, type = 'text/csv;charset=utf-8') {
-  const a = h('a', { href: URL.createObjectURL(new Blob([text], { type })), download: name });
-  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-}
-const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('st-seo-' + k)) ?? d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('st-seo-' + k, JSON.stringify(v)); return true; } catch (e) { return false; } } };
-const scoreEl = (v) => v === null || v === undefined ? h('span', { text: '–', title: 'Not in the link index' }) : h('span', { class: 'sx-score s' + scoreBand(v).n, title: scoreBand(v).label + ' link score', text: String(v) });
-const tile = (v, label, note) => h('div', { class: 'sx-card sx-tile' }, h('span', { text: label }), h('b', { text: v }), note && h('small', { text: note }));
-const empty = (t, d) => h('div', { class: 'sx-empty' }, h('b', { text: t }), d);
-const ext = (url, text) => h('a', { href: url, target: '_blank', rel: 'noopener nofollow', text: text || url });
-const day = (s) => new Date(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-const options = (o, sel, first) => [first && h('option', { value: '', text: first }), ...Object.entries(o).map(([v, t]) => h('option', { value: v, text: t, selected: v === sel }))];
-function busy(btn, on, label) { if (on) { btn.dataset.t = btn.textContent; btn.textContent = label || 'Working…'; btn.disabled = true; } else { btn.textContent = btn.dataset.t || btn.textContent; btn.disabled = false; } }
-/** runs one job per form: a newer submit cancels the older one */
-function runner(form, out, job) {
-  let ac = null;
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault(); if (ac) ac.abort(); const me = ac = new AbortController(), btn = form.querySelector('[type=submit]');
-    if (!btn.disabled) busy(btn, true);
-    try { await job(me.signal); } catch (x) { if (x.name !== 'AbortError' && ac === me) out.replaceChildren(msg(x.message, true)); } finally { if (ac === me) busy(btn, false); }
-  });
-}
-function ring(v) {
-  const r = 38, c = 2 * Math.PI * r;
-  return S('svg', { viewBox: '0 0 92 92', class: 'sx-ring', role: 'img', 'aria-label': 'Link score ' + (v ?? 'not available') + ' out of 100' },
-    S('circle', { cx: 46, cy: 46, r, fill: 'none', stroke: '#e2ebe8', 'stroke-width': 9 }),
-    S('circle', { cx: 46, cy: 46, r, fill: 'none', stroke: '#0b7f7c', 'stroke-width': 9, 'stroke-linecap': 'round', 'stroke-dasharray': `${c * (v || 0) / 100} ${c}`, transform: 'rotate(-90 46 46)' }),
-    Object.assign(S('text', { x: 46, y: 55, 'text-anchor': 'middle' }), { textContent: v ?? '–' }));
-}
-/** one-series line chart with crosshair and tooltip; pts = [{label, v}] */
-function line(pts, { unit = '', invert = false, name = 'Value', min, max } = {}) {
-  const W = 560, H = 190, L = 46, R = 10, T = 12, B = 26, vs = pts.map((p) => p.v);
-  let lo = min ?? Math.min(...vs), hi = max ?? Math.max(...vs); if (lo === hi) { lo = Math.max(0, lo - 1); hi += 1; }
-  const x = (i) => L + (pts.length < 2 ? .5 : i / (pts.length - 1)) * (W - L - R), y = (v) => { const k = (v - lo) / (hi - lo); return T + (invert ? k : 1 - k) * (H - T - B); };
-  const svg = S('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `${name}: from ${fmt(vs[0])} to ${fmt(vs[vs.length - 1])}${unit}`, tabindex: 0 });
-  const txt = (a, t) => { const e = S('text', { class: 'ax', ...a }); e.textContent = t; return e; };
-  for (const v of [lo, (lo + hi) / 2, hi]) svg.append(S('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: '#e2ebe8' }), txt({ x: L - 6, y: y(v) + 4, 'text-anchor': 'end' }, fmt(Math.round(v))));
-  svg.append(txt({ x: L, y: H - 6 }, pts[0].label), txt({ x: W - R, y: H - 6, 'text-anchor': 'end' }, pts[pts.length - 1].label));
-  svg.append(S('path', { d: pts.map((p, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(p.v).toFixed(1)).join(''), fill: 'none', stroke: '#0b7f7c', 'stroke-width': 2, 'stroke-linejoin': 'round' }));
-  const cross = S('line', { y1: T, y2: H - B, stroke: '#6a7877', 'stroke-dasharray': '3 3', visibility: 'hidden' }), dot = S('circle', { r: 5, fill: '#0b7f7c', stroke: '#fff', 'stroke-width': 2, visibility: pts.length === 1 ? 'visible' : 'hidden', cx: x(0), cy: y(vs[0]) });
-  svg.append(cross, dot);
-  const tip = h('div', { class: 'sx-tip', hidden: true }), box = h('div', { class: 'sx-chart' }, svg, tip); let at = pts.length - 1;
-  const show = (i) => { at = i; const px = x(i); cross.setAttribute('x1', px); cross.setAttribute('x2', px); dot.setAttribute('cx', px); dot.setAttribute('cy', y(pts[i].v)); cross.setAttribute('visibility', 'visible'); dot.setAttribute('visibility', 'visible');
-    tip.hidden = false; tip.textContent = `${pts[i].label}: ${fmt(pts[i].v)}${unit}`; const w = box.clientWidth, half = tip.offsetWidth / 2; tip.style.left = Math.min(w - half, Math.max(half, px / W * w)) + 'px'; tip.style.top = y(pts[i].v) / H * svg.clientHeight - 6 + 'px'; };
-  const hide = () => { tip.hidden = true; cross.setAttribute('visibility', 'hidden'); if (pts.length > 1) dot.setAttribute('visibility', 'hidden'); };
-  svg.addEventListener('pointermove', (e) => { const r = svg.getBoundingClientRect(); show(Math.max(0, Math.min(pts.length - 1, Math.round(((e.clientX - r.left) / r.width * W - L) / (W - L - R) * (pts.length - 1))))); });
-  svg.addEventListener('pointerleave', hide); svg.addEventListener('focus', () => show(at)); svg.addEventListener('blur', hide);
-  svg.addEventListener('keydown', (e) => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); show(Math.max(0, Math.min(pts.length - 1, at + d))); } });
-  return box;
-}
-/** sortable table; cols = [{k, t, num, opt, v(row) for sorting, cell(row)}] */
-function table(cols, { sort, dir = -1, caption, rowClass, limit = 200 } = {}) {
-  let rows = [], key = sort, d = dir, shown = limit;
-  const body = h('tbody'), more = h('button', { type: 'button', class: 'btn btn-ghost btn-s', style: 'margin:12px 14px', hidden: true, onclick: () => { shown += limit; draw(); } });
-  const ths = cols.map((c) => h('th', { scope: 'col', class: (c.num ? 'num' : '') + (c.opt ? ' opt' : '') }, c.v ? h('button', { type: 'button', onclick: () => { if (key === c.k) d = -d; else { key = c.k; d = c.num && !c.asc ? -1 : 1; } draw(); } }, c.t) : h('span', { text: c.t })));
-  function sorted() { const c = cols.find((x) => x.k === key); if (!c || !c.v) return rows; return rows.slice().sort((a, b) => { const p = c.v(a), q = c.v(b); if (p === q) return 0; if (p === null || p === undefined) return 1; if (q === null || q === undefined) return -1; return (p > q ? 1 : -1) * d; }); }
-  function draw() {
-    ths.forEach((t, i) => cols[i].k === key ? t.setAttribute('aria-sort', d > 0 ? 'ascending' : 'descending') : t.removeAttribute('aria-sort'));
-    body.replaceChildren(...sorted().slice(0, shown).map((r) => h('tr', { class: rowClass ? rowClass(r) : null }, cols.map((c) => h('td', { class: (c.num ? 'num' : '') + (c.opt ? ' opt' : '') }, c.cell ? c.cell(r) : String(r[c.k] ?? '–'))))));
-    more.hidden = rows.length <= shown; more.textContent = `Show more (${fmt(rows.length - shown)} left)`;
-  }
-  return { el: h('div', {}, h('div', { class: 'sx-scroll', tabindex: 0, role: 'region', 'aria-label': caption }, h('table', {}, h('caption', { class: 'sx-vh', text: caption }), h('thead', {}, h('tr', {}, ths)), body)), more), set(r) { rows = r; draw(); }, draw, sorted };
-}
-/* until the server has answered, Google checks count as available: the page must never wait for the server */
-const serpOk = () => !STATUS || !!STATUS.serp;
-const costNote = () => !STATUS || !STATUS.serp || STATUS.serp.left === null ? '' : !STATUS.serp.available ? 'This month’s free Google searches are used up. They renew every month; results saved in the last 7 days still open.' : `${fmt(STATUS.serp.left)} free Google searches left this month, shared by all visitors. A result saved in the last 7 days costs nothing.`;
+import { $, h, msg, get, save, scoreEl, tile, empty, ext, day, options, busy, runner, ring, line, table, fmt, modes, ENDPOINT, DATA, COUNTRY, LANG, STATE, serpOk, costNote } from './seo-ui.js?v=1';
+import { saved as store, loadSaved } from './seo-save.js?v=1';
+import * as plus from './seo-plus.js?v=1';
+import { parseGscPages } from './seo-plus-core.js?v=1';
 
 /* ---------- 1. keyword research ---------- */
 function keywords(root) {
+  const open = modes(root, [['ideas', 'Keyword ideas', ideas], ['suggestions', 'AI suggestions', (el) => plus.KEYWORD_TOOLS.suggestions(el, (kw, gl) => open('ideas', { kw, gl }))], ['clusters', 'Clusters', plus.KEYWORD_TOOLS.clusters], ['intents', 'Search intents', plus.KEYWORD_TOOLS.intents], ['translations', 'Translations', plus.KEYWORD_TOOLS.translations]], 'Keyword tools');
+  root.addEventListener('sx-open', (e) => open(e.detail.to, e.detail.list));
+}
+function ideas(root) {
   const out = h('div'), q = h('input', { type: 'text', maxlength: 80, required: true, placeholder: 'e.g. seo agency', autocomplete: 'off' }), gl = h('select', {}, options(COUNTRY, 'us', 'Anywhere')), hl = h('select', {}, options(LANG, 'en'));
-  const form = h('form', { class: 'sx-card' }, h('div', { class: 'sx-bar' }, h('label', { class: 'grow' }, 'Keyword', q), h('label', {}, 'Country', gl), h('label', {}, 'Language', hl), h('button', { class: 'btn btn-primary', type: 'submit', text: 'Find keywords' })));
+  const form = h('form', { class: 'sx-card', style: 'margin-top:14px' }, h('div', { class: 'sx-bar' }, h('label', { class: 'grow' }, 'Keyword', q), h('label', {}, 'Country', gl), h('label', {}, 'Language', hl), h('button', { class: 'btn btn-primary', type: 'submit', text: 'Find keywords' })));
   root.append(form, out);
-  const favs = new Set(store.get('favs', []));
+  root.addEventListener('sx-arg', (e) => { q.value = e.detail.kw; gl.value = e.detail.gl; form.requestSubmit(); });
+  const send = (to, list) => root.dispatchEvent(new CustomEvent('sx-open', { bubbles: true, detail: { to, list } }));
+  const favs = new Set(store.get('favs', [])); document.addEventListener('sx-merged', (e) => { if (e.detail === 'favs') store.get('favs', []).forEach((k) => favs.add(k)); });
   runner(form, out, async (signal) => {
     const seed = q.value.trim(); if (!seed) return out.replaceChildren(msg('Enter a keyword first.', true));
     const bar = h('i'), note = h('span', { text: 'Asking Google and YouTube what people search for…' });
@@ -145,16 +61,16 @@ function keywords(root) {
       busy(loadBtn, false); apply();
     }
     const warn = h('div');
-    async function open(r) {
-      sel = r; t.draw(); side.replaceChildren(h('div', { class: 'sx-box' }, h('h3', { text: r.keyword }), h('p', { text: 'Loading Google Trends…' })));
+    async function open(r, years) {
+      sel = r; const turn = open.n = (open.n || 0) + 1; t.draw(); side.replaceChildren(h('div', { class: 'sx-box' }, h('h3', { text: r.keyword }), h('p', { text: 'Loading Google Trends…' })));
       const top = h('div', { class: 'sx-box' }, h('h3', { text: r.keyword }), h('p', {}, (res.gl ? COUNTRY[res.gl] : 'Anywhere') + ' · ', r.intent === '–' ? '' : h('span', { class: 'sx-chip', text: r.intent })));
-      let tr = null, err = null; try { tr = await get(ENDPOINT, { mode: 'trends', kw: r.keyword, geo: res.gl }); } catch (e) { err = e; }
-      if (sel !== r) return;
+      let tr = null, err = null; try { tr = await get(ENDPOINT, { mode: 'trends', kw: r.keyword, geo: res.gl, ...(years ? { range: '5y' } : {}) }); } catch (e) { err = e; }
+      if (turn !== open.n) return;
       const parts = [top];
       if (!tr) top.append(msg(err.message, true));
       else if (!tr.timeline.some((p) => p.v)) top.append(h('p', { text: 'Too few searches for Google Trends to measure. The keyword is real (Google suggests it), but demand is low here.' }));
       else {
-        top.append(h('p', {}, h('b', { text: 'Interest over 12 months ' }), tr.change === null ? '' : h('span', { class: tr.change >= 0 ? 'up' : 'down', text: (tr.change >= 0 ? '▲ ' : '▼ ') + Math.abs(tr.change) + '% between the first and second half' })), line(tr.timeline.map((p) => ({ label: p.label, v: p.v })), { name: 'Google Trends interest', min: 0, max: 100 }), h('p', { class: 'sx-url', text: '100 is the busiest week for this keyword. It is not a number of searches.' }));
+        top.append(h('p', {}, h('b', { text: years ? 'Interest over 5 years ' : 'Interest over 12 months ' }), tr.change === null ? '' : h('span', { class: tr.change >= 0 ? 'up' : 'down', text: (tr.change >= 0 ? '▲ ' : '▼ ') + Math.abs(tr.change) + '% between the first and second half' })), line(tr.timeline.map((p) => ({ label: p.label, v: p.v })), { name: 'Google Trends interest', min: 0, max: 100 }), h('p', { class: 'sx-url', text: '100 is the busiest week for this keyword. It is not a number of searches.' }), h('button', { type: 'button', class: 'btn btn-ghost btn-s', text: years ? 'Show 12 months' : 'Show 5 years', onclick: () => open(r, !years) }));
         if (tr.places.length) parts.push(h('div', { class: 'sx-box' }, h('h3', { text: tr.placeType === 'country' ? 'Strongest countries' : 'Strongest regions' }), h('ul', { class: 'sx-list' }, tr.places.slice(0, 6).map((p) => h('li', {}, h('span', { text: p.name }), h('b', { text: String(p.v) }))))));
         if (tr.related.rising.length) parts.push(h('div', { class: 'sx-box' }, h('h3', { text: 'Rising related searches' }), h('ul', { class: 'sx-list' }, tr.related.rising.slice(0, 6).map((p) => h('li', {}, h('span', { text: p.q }), h('b', { class: 'up', text: p.label }))))));
       }
@@ -168,6 +84,7 @@ function keywords(root) {
       return box;
     }
     out.replaceChildren(warn, h('div', { class: 'sx-grid two' }, h('div', { class: 'sx-card' }, h('div', { class: 'sx-tools' }, seg, find, intent), h('div', { class: 'sx-tools' }, count, h('div', { class: 'push' }, loadBtn,
+      h('button', { type: 'button', class: 'btn btn-ghost btn-s', text: 'Group these', onclick: () => send('clusters', list().map((r) => r.keyword)) }),
       h('button', { type: 'button', class: 'btn btn-ghost btn-s', text: 'Copy', onclick: async (e) => { try { await navigator.clipboard.writeText(list().map((r) => r.keyword).join('\n')); e.target.textContent = 'Copied'; } catch (x) { e.target.textContent = 'Copy failed'; } setTimeout(() => { e.target.textContent = 'Copy'; }, 1500); } }),
       h('button', { type: 'button', class: 'btn btn-ghost btn-s', text: 'Export CSV', onclick: () => save('keywords-' + res.seed.replace(/\W+/g, '-') + '.csv', toCsv([['Keyword', 'Intent', 'Question', 'Suggested by', 'Interest compared with "' + res.seed + '" (%)'], ...list().map((r) => [r.keyword, r.intent, r.question ? 'yes' : 'no', r.engines.join(' '), r.rel ?? ''])])) }))), t.el,
       h('p', { class: 'sx-src', text: 'Keywords: Google, YouTube and DuckDuckGo suggestions. Interest: Google Trends, last 12 months, where your keyword is 100%. Intent is a rule-based label.' + (res.failed ? ` ${res.failed} of ${res.queries} lookups did not answer.` : '') })), side));
@@ -177,8 +94,13 @@ function keywords(root) {
 
 /* ---------- 2. SERP analysis ---------- */
 function serp(root) {
+  const open = modes(root, [['analyse', 'Analyse one keyword', analyse], ['compare', 'Compare two keywords', plus.SERP_TOOLS.compare], ['updates', 'History and updates', plus.SERP_TOOLS.updates]], 'Google results tools');
+  root.addEventListener('sx-spent', () => refreshStatus());
+  document.addEventListener('sx-serp', () => open('analyse'));
+}
+function analyse(root) {
   const out = h('div'), q = h('input', { type: 'text', maxlength: 100, required: true, placeholder: 'e.g. tacos recipe', autocomplete: 'off' }), gl = h('select', {}, options(COUNTRY, 'us')), hl = h('select', {}, options(LANG, 'en')), dev = h('select', {}, h('option', { value: 'desktop', text: 'Desktop' }), h('option', { value: 'mobile', text: 'Mobile' }));
-  const form = h('form', { class: 'sx-card' }, h('div', { class: 'sx-bar' }, h('label', { class: 'grow' }, 'Keyword', q), h('label', {}, 'Country', gl), h('label', {}, 'Language', hl), h('label', {}, 'Device', dev), h('button', { class: 'btn btn-primary', type: 'submit', text: 'Analyse results' })), h('p', { class: 'sx-note sx-cost', text: costNote() }));
+  const form = h('form', { class: 'sx-card', style: 'margin-top:14px' }, h('div', { class: 'sx-bar' }, h('label', { class: 'grow' }, 'Keyword', q), h('label', {}, 'Country', gl), h('label', {}, 'Language', hl), h('label', {}, 'Device', dev), h('button', { class: 'btn btn-primary', type: 'submit', text: 'Analyse results' })), h('p', { class: 'sx-note sx-cost', text: costNote() }));
   root.append(form, out);
   document.addEventListener('sx-serp', (e) => { q.value = e.detail.q; gl.value = e.detail.gl; hl.value = e.detail.hl; form.requestSubmit(); });
   runner(form, out, async (signal) => {
@@ -200,9 +122,9 @@ function serp(root) {
 function ranks(root) {
   const P = store.get('ranks', {}), out = h('div');
   const dom = h('input', { type: 'text', placeholder: 'yourwebsite.com', required: true, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' }), gl = h('select', {}, options(COUNTRY, 'us')), dev = h('select', {}, h('option', { value: 'desktop', text: 'Desktop' }), h('option', { value: 'mobile', text: 'Mobile' }));
-  const form = h('form', { class: 'sx-card' }, h('div', { class: 'sx-bar' }, h('label', { class: 'grow' }, 'Website', dom), serpOk() && h('label', {}, 'Country', gl), serpOk() && h('label', {}, 'Device', dev), h('button', { class: 'btn btn-primary', type: 'submit', text: 'Open tracking' })), h('p', { class: 'sx-note', text: 'Your tracking is saved in this browser only. Export it to keep a copy.' }));
+  const form = h('form', { class: 'sx-card' }, h('div', { class: 'sx-bar' }, h('label', { class: 'grow' }, 'Website', dom), serpOk() && h('label', {}, 'Country', gl), serpOk() && h('label', {}, 'Device', dev), h('button', { class: 'btn btn-primary', type: 'submit', text: 'Open tracking' })), h('p', { class: 'sx-note', text: store.note() }));
   root.append(form, out);
-  const keep = () => { if (!store.set('ranks', P)) alert('This browser has no space left to save your tracking. Export it and remove an old website.'); };
+  const keep = () => { if (!store.set('ranks', P)) alert('This browser has no space left to hold your tracking. Log in to keep it in your account.'); };
   const names = () => Object.keys(P);
   function home() { out.replaceChildren(names().length ? h('div', { class: 'sx-card', style: 'margin-top:16px' }, h('div', { class: 'sx-box' }, h('h3', { text: 'Your tracked websites' }), h('ul', { class: 'sx-list' }, names().map((n) => h('li', {}, h('button', { type: 'button', class: 'lnk', text: P[n].domain, onclick: () => open(n) }), h('span', { class: 'sx-url', text: Object.keys(P[n].kw).length + ' keywords · ' + (P[n].gl ? COUNTRY[P[n].gl] + ' · ' + P[n].dev : 'Search Console') })))))) : h('div', { class: 'sx-card', style: 'margin-top:16px' }, empty('No website tracked yet', 'Enter your website above to start.'))); }
   form.addEventListener('submit', (e) => { e.preventDefault(); const d = cleanHost(dom.value); if (!d) return out.replaceChildren(msg('Enter a website such as example.com.', true)); const id = d + (serpOk() ? '|' + gl.value + '|' + dev.value : ''); if (!P[id]) { P[id] = { domain: d, gl: serpOk() ? gl.value : '', dev: serpOk() ? dev.value : '', kw: {}, daily: [] }; keep(); } open(id); });
@@ -216,27 +138,27 @@ function ranks(root) {
     file.addEventListener('change', async () => {
       const f = file.files[0]; if (!f) return;
       try {
-        const files = /\.zip$/i.test(f.name) ? await unzip(await f.arrayBuffer()) : { [f.name]: await f.text() }, g = parseGsc(files), today = new Date().toISOString().slice(0, 10);
+        const files = /\.zip$/i.test(f.name) ? await unzip(await f.arrayBuffer()) : { [f.name]: await f.text() }, g = parseGsc(files), pg = parseGscPages(files), today = new Date().toISOString().slice(0, 10);
         if (!g.queries.length && !g.daily.length) throw new Error('No search queries were found in this file. In Search Console open Performance, press Export and choose “Download CSV”, then pick that ZIP file here.');
         for (const r of g.queries) { const l = p.kw[r.q] ||= []; const i = l.findIndex((x) => x.d === today && x.s === 'gsc'); if (i >= 0) l.splice(i, 1); l.push({ d: today, p: r.pos, c: r.clicks, i: r.impr, s: 'gsc' }); }
-        const m = new Map(p.daily.map((x) => [x.d, x])); g.daily.forEach((x) => m.set(x.d, x)); p.daily = [...m.values()].sort((a, b) => a.d < b.d ? -1 : 1); keep(); open(id);
+        const m = new Map(p.daily.map((x) => [x.d, x])); g.daily.forEach((x) => m.set(x.d, x)); p.daily = [...m.values()].sort((a, b) => a.d < b.d ? -1 : 1); if (pg.length) p.pages = pg; keep(); open(id);
       } catch (e) { note.replaceChildren(msg(e.message, true)); }
       file.value = '';
     });
     async function check(btn) {
-      const due = rows.filter((r) => r.live !== new Date().toISOString().slice(0, 10)).slice(0, STATUS && STATUS.serp ? STATUS.serp.perVisitor : 10); if (!due.length) return note.replaceChildren(msg('Every keyword was already checked today.'));
+      const due = rows.filter((r) => r.live !== new Date().toISOString().slice(0, 10)).slice(0, STATE.now && STATE.now.serp ? STATE.now.serp.perVisitor : 10); if (!due.length) return note.replaceChildren(msg('Every keyword was already checked today.'));
       busy(btn, true); let n = 0;
       try { for (const r of due) { btn.textContent = `Checking ${++n} of ${due.length}…`; const d = await get(DATA, { mode: 'serp', q: r.kw, gl: p.gl, hl: 'en', device: p.dev }); const at = d.organic.find((o) => o.host === p.domain || (o.host || '').endsWith('.' + p.domain)), dd = d.fetchedAt.slice(0, 10), l = p.kw[r.kw]; if (!l.some((x) => x.d === dd && x.s === 'live')) l.push({ d: dd, p: at ? at.pos : null, n: 10, s: 'live', u: at ? at.link : undefined }); keep(); } await refreshStatus(); open(id); } catch (e) { await refreshStatus(); open(id); out.prepend(msg(e.message, true)); }
     }
     const up = rows.filter((r) => r.change > 0).sort((a, b) => b.change - a.change).slice(0, 5), dn = rows.filter((r) => r.change < 0).sort((a, b) => a.change - b.change).slice(0, 5), moves = (title, l, none) => h('div', { class: 'sx-card sx-box' }, h('h3', { text: title }), l.length ? h('ul', { class: 'sx-list' }, l.map((r) => h('li', {}, h('span', { text: r.kw }), h('span', {}, r.pos === null ? 'out ' : r.pos + ' ', arrow(r.change))))) : h('p', { text: none }));
     const ranked = rows.filter((r) => r.pos !== null), clicks = p.daily.reduce((s, x) => s + x.c, 0);
     t.set(rows);
-    out.replaceChildren(h('div', { class: 'sx-card', style: 'margin-top:16px' }, h('div', { class: 'sx-head' }, h('div', {}, h('h3', { text: p.domain }), h('p', { text: p.gl ? COUNTRY[p.gl] + ' · ' + p.dev : 'Google Search Console data' })), h('div', { class: 'push' }, h('button', { type: 'button', class: 'btn btn-primary btn-s', text: 'Import from Search Console', onclick: () => file.click() }), serpOk() && rows.length ? h('button', { type: 'button', class: 'btn btn-ghost btn-s', text: 'Check ranks now', onclick: (e) => check(e.target) }) : null, h('button', { type: 'button', class: 'btn btn-ghost btn-s', text: 'Delete tracking', onclick: () => { if (confirm('Delete the tracking for ' + p.domain + ' from this browser?')) { delete P[id]; keep(); home(); } } }), file)),
+    out.replaceChildren(h('div', { class: 'sx-card', style: 'margin-top:16px' }, h('div', { class: 'sx-head' }, h('div', {}, h('h3', { text: p.domain }), h('p', { text: p.gl ? COUNTRY[p.gl] + ' · ' + p.dev : 'Google Search Console data' })), h('div', { class: 'push' }, h('button', { type: 'button', class: 'btn btn-primary btn-s', text: 'Import from Search Console', onclick: () => file.click() }), serpOk() && rows.length ? h('button', { type: 'button', class: 'btn btn-ghost btn-s', text: 'Check ranks now', onclick: (e) => check(e.target) }) : null, h('button', { type: 'button', class: 'btn btn-ghost btn-s', text: 'Delete tracking', onclick: () => { if (confirm('Delete the tracking for ' + p.domain + '?')) { delete P[id]; keep(); home(); } } }), file)),
         h('details', { open: !rows.length }, h('summary', { text: 'How to get your real Google positions, free and without limits' }), h('ol', {}, h('li', {}, 'Open ', ext('https://search.google.com/search-console/performance/search-analytics', 'Google Search Console, Performance'), ' for your website and tick “Average position”.'), h('li', { text: 'Press Export at the top right and choose “Download CSV”.' }), h('li', { text: 'Press “Import from Search Console” here and pick the downloaded ZIP. Import again next week to see what moved.' })), h('p', { text: 'The file is read on your device and is not uploaded.' })),
         serpOk() ? h('details', { open: !rows.length }, h('summary', { text: 'Or add keywords and check Google directly' }), h('div', { class: 'sx-bar', style: 'padding:8px 0' }, h('div', { class: 'grow' }, add), h('button', { type: 'button', class: 'btn btn-ghost', text: 'Add keywords', onclick: () => { add.value.split('\n').map((x) => x.trim().toLowerCase().replace(/\s+/g, ' ')).filter((x) => x && x.length <= 100).slice(0, 100).forEach((k) => { p.kw[k] ||= []; }); keep(); open(id); } })), h('p', {}, 'Each check looks at the first page of results. ', h('span', { class: 'sx-cost', text: costNote() }))) : null), note,
       rows.length ? h('div', {}, h('div', { class: 'sx-tiles' }, tile(fmt(rows.length), 'Keywords'), tile(fmt(ranked.filter((r) => r.pos <= 3).length), 'In the top 3'), tile(fmt(ranked.filter((r) => r.pos <= 10.5).length), 'On the first page'), p.daily.length ? tile(fmt(clicks), 'Visits from Google', `${day(p.daily[0].d)} to ${day(p.daily[p.daily.length - 1].d)}`) : null),
         h('div', { class: 'sx-grid two' }, h('div', { class: 'sx-card' }, h('div', { class: 'sx-tools' }, find, h('div', { class: 'push' }, h('button', { type: 'button', class: 'btn btn-ghost btn-s', text: 'Export CSV', onclick: () => save('ranks-' + p.domain + '.csv', toCsv([['Keyword', 'Date', 'Position', 'Visits', 'Times shown', 'Source'], ...Object.entries(p.kw).flatMap(([k, l]) => l.map((x) => [k, x.d, x.p ?? 'not in top ' + x.n, x.c ?? '', x.i ?? '', x.s === 'gsc' ? 'Search Console' : 'Google check']))])) }))), t.el, h('p', { class: 'sx-src', text: 'Search Console positions are averages over the exported period. Changes compare the last two checks from the same source.' })),
-          h('div', { class: 'sx-grid', style: 'margin-top:0' }, p.daily.length > 1 ? h('div', { class: 'sx-card sx-box' }, h('h3', { text: 'Visits from Google per day' }), line(p.daily.map((x) => ({ label: day(x.d), v: x.c })), { name: 'Visits from Google', min: 0 })) : null, moves('Top gainers', up, 'Nothing moved up yet. This needs at least two checks.'), moves('Top losers', dn, 'Nothing moved down.')))) : '');
+          h('div', { class: 'sx-grid', style: 'margin-top:0' }, p.daily.length > 1 ? h('div', { class: 'sx-card sx-box' }, h('h3', { text: 'Visits from Google per day' }), line(p.daily.map((x) => ({ label: day(x.d), v: x.c })), { name: 'Visits from Google', min: 0 })) : null, moves('Top gainers', up, 'Nothing moved up yet. This needs at least two checks.'), moves('Top losers', dn, 'Nothing moved down.')))) : '', (p.pages && plus.gscStructure(p.pages, p.domain)) || '');
   }
   home();
 }
@@ -277,14 +199,15 @@ function explorer(root) {
   const form = h('form', { class: 'sx-card' }, h('div', { class: 'sx-bar' }, h('label', { class: 'grow' }, 'Website', q), h('label', { class: 'grow' }, 'Compare with', c), h('button', { class: 'btn btn-primary', type: 'submit', text: 'Explore' })));
   root.append(form, out);
   const quiet = (p) => p.catch((e) => { if (e.name === 'AbortError') throw e; return { failed: e.message }; });
+  document.addEventListener('sx-explore', (e) => { show('explorer'); q.value = e.detail; c.value = ''; form.requestSubmit(); });
   runner(form, out, async (signal) => {
     const a = cleanHost(q.value), b = c.value.trim() ? cleanHost(c.value) : null; if (!a || (c.value.trim() && !b)) return out.replaceChildren(msg('Enter a website such as example.com.', true));
     out.replaceChildren(msg('Collecting data about ' + a + '…'));
     const facts = (d) => Promise.all([quiet(get(DATA, { mode: 'links', domain: d }, signal)), quiet(get(ENDPOINT, { mode: 'tranco', domain: d }, signal)), quiet(get(ENDPOINT, { mode: 'radar', domain: d }, signal)), quiet(get(ENDPOINT, { url: 'https://' + d + '/' }, signal))]);
     const [[L, T, R, page], other] = await Promise.all([facts(a), b ? facts(b) : null]);
     const doc = page.body ? new DOMParser().parseFromString(page.body, 'text/html') : null, meta = doc && doc.querySelector('meta[name="description" i]');
-    const views = { over: h('div'), links: h('div'), pages: h('div'), cmp: h('div') };
-    const seg = h('div', { class: 'sx-seg', role: 'group', 'aria-label': 'Report section' }, [['over', 'Overview'], ['links', 'Backlinks'], ['pages', 'Known pages'], b && ['cmp', 'Compare']].filter(Boolean).map(([v, l]) => h('button', { type: 'button', 'aria-pressed': String(v === 'over'), text: l, onclick: (e) => { for (const k in views) views[k].hidden = k !== v; seg.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === e.target))); if (v === 'pages' && !views.pages.childNodes.length) pages(); } })));
+    const views = { over: h('div'), links: h('div'), pages: h('div'), cmp: h('div') }, ctx = plus.makeContext(a, signal), R2 = plus.REPORTS; ctx.L = L; for (const k in R2) views[k] = h('div');
+    const seg = h('div', { class: 'sx-seg', role: 'group', 'aria-label': 'Report section' }, [['over', 'Overview'], ['links', 'Backlinks'], ['pages', 'Known pages'], ...Object.entries(R2).map(([k, [t]]) => [k, t]), b && ['cmp', 'Compare']].filter(Boolean).map(([v, l]) => h('button', { type: 'button', 'aria-pressed': String(v === 'over'), text: l, onclick: (e) => { for (const k in views) views[k].hidden = k !== v; seg.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === e.target))); if (v === 'pages' && !views.pages.childNodes.length) pages(); if (R2[v] && !views[v].childNodes.length) R2[v][1](ctx, views[v]); } })));
     for (const k in views) views[k].hidden = k !== 'over';
     const pop = T.failed ? '–' : T.listed ? '#' + fmt(T.rank) : 'Not in top 1M', hist = T.history && T.history.length > 1 ? T.history.slice().reverse() : null;
     views.over.append(h('div', { class: 'sx-tiles' }, tile(L.failed ? '–' : fmt(L.found ? L.in : 0), 'Linking websites', L.failed), tile(L.rank ? '#' + fmt(L.rank) : '–', 'Authority rank', L.total ? `of ${fmt(L.total)} websites` : null), tile(pop, 'Popularity rank', T.failed || 'By visits and use, Tranco list'), tile(L.found ? fmt(L.hosts) : '–', 'Subdomains seen')),
@@ -294,12 +217,10 @@ function explorer(root) {
     views.links.append(L.failed ? msg(L.failed, true) : !L.found ? notFound(L) : L.refs.length ? linksView(L) : empty('No linking websites found', ''));
     async function pages() {
       views.pages.replaceChildren(msg('Reading the public web archives. This can take up to a minute…'));
-      /* both archives are asked at once: the first one that knows pages wins */
-      let err = null; const ask = ['cc', 'wayback'].map((source) => get(ENDPOINT, { mode: 'archive', domain: a, source }, signal)), some = ask.map((x) => x.then((r) => { if (!r.urls.length) throw new Error('empty'); return r; }));
-      let d = await Promise.any(some).catch(() => null); if (!d) for (const x of await Promise.allSettled(ask)) { if (x.status === 'fulfilled') d = x.value; else err = x.reason; } if (signal.aborted) return;
+      let d = null, err = null; try { d = await ctx.archive(); } catch (e) { err = e; } if (signal.aborted) return;
       const rows = d ? d.urls.filter((u) => /html/.test(u[2]) && u[1] === '200').map((u) => ({ url: u[0], d: u[3] })) : []; if (!rows.length) return views.pages.replaceChildren(msg(d ? 'The public archives have no pages of this website.' : err.message, !d));
-      const t = table([{ k: 'url', t: 'Page', v: (r) => r.url, cell: (r) => ext(r.url) }, { k: 'd', t: 'Last seen', num: true, v: (r) => r.d, cell: (r) => day(r.d.replace(/(\d{4})(\d\d)(\d\d)/, '$1-$2-$3')) }], { sort: 'd', caption: 'Known pages of ' + a }); t.set(rows);
-      views.pages.replaceChildren(h('div', { class: 'sx-card', style: 'margin-top:16px' }, h('div', { class: 'sx-tools' }, h('b', { text: fmt(rows.length) + ' pages' + (d.truncated ? ' (the list was cut short)' : '') }), h('div', { class: 'push' }, h('button', { type: 'button', class: 'btn btn-ghost btn-s', text: 'Export CSV', onclick: () => save('pages-' + a + '.csv', toCsv([['URL', 'Last seen'], ...rows.map((r) => [r.url, r.d])])) }))), t.el, h('p', { class: 'sx-src', text: 'Source: ' + d.label + '. These are pages the archive saw, not a ranking by visits.' })));
+      const seen = d.source === 'wayback' ? 'First archived' : 'Last seen', t = table([{ k: 'url', t: 'Page', v: (r) => r.url, cell: (r) => ext(r.url) }, { k: 'd', t: seen, num: true, v: (r) => r.d, cell: (r) => day(r.d.replace(/(\d{4})(\d\d)(\d\d)/, '$1-$2-$3')) }], { sort: 'd', caption: 'Known pages of ' + a }); t.set(rows);
+      views.pages.replaceChildren(h('div', { class: 'sx-card', style: 'margin-top:16px' }, h('div', { class: 'sx-tools' }, h('b', { text: fmt(rows.length) + ' pages' + (d.truncated ? ' (the list was cut short)' : '') }), h('div', { class: 'push' }, h('button', { type: 'button', class: 'btn btn-ghost btn-s', text: 'Export CSV', onclick: () => save('pages-' + a + '.csv', toCsv([['URL', seen], ...rows.map((r) => [r.url, r.d])])) }))), t.el, h('p', { class: 'sx-src', text: 'Source: ' + d.label + '. These are pages the archive saw, not a ranking by visits.' })));
     }
     if (b) {
       const [L2, T2] = other, v = (x, k) => x.failed ? '–' : x.found ? fmt(x[k]) : '0', pr = (x) => x.failed ? '–' : x.listed ? '#' + fmt(x.rank) : 'Not in top 1M';
@@ -307,12 +228,12 @@ function explorer(root) {
       views.cmp.append(h('div', { class: 'sx-card sx-scroll', style: 'margin-top:16px' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, h('span', { text: 'Measure' })), h('th', { class: 'num' }, h('span', { text: a })), h('th', { class: 'num' }, h('span', { text: b })))), h('tbody', {}, [['Link score', scoreEl(L.score), scoreEl(L2.score)], ['Linking websites', v(L, 'in'), v(L2, 'in')], ['Popularity rank', pr(T), pr(T2)], ['Shared among the strongest links', fmt(both.length), fmt(both.length)]].map((r) => h('tr', {}, h('td', { text: r[0] }), h('td', { class: 'num' }, r[1]), h('td', { class: 'num' }, r[2])))))),
         gap.length ? h('div', { class: 'sx-card sx-box', style: 'margin-top:16px' }, h('h3', { text: full ? `Websites that link to ${b} but not to ${a}` : `Strong websites linking to ${b} that are not among ${a}'s ${mine.size} strongest` }), h('ul', { class: 'sx-list' }, gap.slice(0, 25).map((r) => h('li', {}, ext('https://' + r.domain + '/', r.domain), scoreEl(r.score))))) : msg(L2.failed || `No extra linking websites were found for ${b}.`));
     }
-    out.replaceChildren(h('div', { class: 'sx-card', style: 'margin-top:16px' }, h('div', { class: 'sx-head' }, ring(L.score ?? null), h('div', {}, h('h3', {}, ext('https://' + a + '/', a)), h('p', { text: L.score === null || L.score === undefined ? 'No link score yet' : scoreBand(L.score).label + ' link score' })), h('div', { class: 'push' }, seg))), ...Object.values(views));
+    out.replaceChildren(h('div', { class: 'sx-card', style: 'margin-top:16px' }, h('div', { class: 'sx-head' }, ring(L.score ?? null), h('div', {}, h('h3', {}, ext('https://' + a + '/', a)), h('p', { text: L.score === null || L.score === undefined ? 'No link score yet' : scoreBand(L.score).label + ' link score' }))), h('div', { class: 'sx-tools', style: 'border:0;padding-top:0' }, seg)), ...Object.values(views));
   });
 }
 
 /* ---------- tabs ---------- */
-const TOOLS = { keywords, serp, ranks, backlinks, explorer }, started = new Set();
+const TOOLS = { keywords, serp, ranks, backlinks, explorer, content: plus.content, brand: plus.brand, batch: plus.batch, portfolios: plus.folios, api: plus.api }, started = new Set();
 function show(id, focus) {
   const btn = $('tab-' + id); if (!btn || btn.hidden) id = 'keywords';
   for (const k in TOOLS) { const on = k === id, b = $('tab-' + k); b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; $('panel-' + k).hidden = !on; if (on && focus) b.focus(); if (on) b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
@@ -320,7 +241,7 @@ function show(id, focus) {
   if (location.hash.slice(1) !== id) history.replaceState(null, '', location.pathname + location.search + '#' + id);
 }
 async function refreshStatus() {
-  let down = false; try { STATUS = await get(DATA, { mode: 'status' }); } catch (e) { down = !!e.down; }
+  let down = false; try { STATE.now = await get(DATA, { mode: 'status' }); } catch (e) { down = !!e.down; }
   $('sx-down').hidden = !down;
   document.querySelectorAll('.sx-cost').forEach((e) => { e.textContent = costNote(); });
   if (!serpOk() && !$('tab-serp').hidden) { const on = !$('panel-serp').hidden; $('tab-serp').hidden = true; if (on) show('keywords'); }
@@ -330,6 +251,7 @@ async function refreshStatus() {
   const tabs = [...document.querySelectorAll('.sx-tabs button')];
   tabs.forEach((b) => { b.addEventListener('click', () => show(b.id.slice(4))); b.addEventListener('keydown', (e) => { const l = tabs.filter((x) => !x.hidden), i = l.indexOf(b), n = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: l.length - 1 }[e.key]; if (n !== undefined) { e.preventDefault(); show(l[(n + l.length) % l.length].id.slice(4), true); } }); });
   window.addEventListener('hashchange', () => { const t = location.hash.slice(1); if (TOOLS[t]) show(t); });
+  await loadSaved($('sx-account'));   /* saved work first, so no tool starts empty and overwrites it */
   show(TOOLS[location.hash.slice(1)] ? location.hash.slice(1) : 'keywords');
   /* the forms are on the page now; ask the server afterwards and keep asking while it does not answer */
   const ask = async (again) => { if ((again && document.hidden) || !await refreshStatus()) setTimeout(ask, 30000, true); };

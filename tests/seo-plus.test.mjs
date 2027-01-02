@@ -22,3 +22,20 @@ test('keyword lists and groups', () => { assert.deepEqual(C.parseList('A b\n a  
 test('AI answers', () => { const r = C.readAnswer('Try Bluehost first. Hostinger (hostinger.com) is cheap. Hostingers is not it. Hostinger wins.', [{ name: 'Hostinger', domain: 'hostinger.com' }, { name: 'Bluehost', domain: 'bluehost.com' }, { name: 'C++ Host', domain: '' }]); assert.equal(r[0].count, 3); assert.equal(r[0].place, 2); assert.equal(r[0].linked, true); assert.equal(r[1].place, 1); assert.equal(r[1].linked, false); assert.equal(r[1].share, 25); assert.equal(r[2].count, 0); assert.equal(r[2].place, null); assert.equal(C.readAnswer('看看SocialTush。', [{ name: 'SocialTush' }])[0].count, 1); });
 test('calendar', () => { const g = C.monthGrid(2027, 0); assert.equal(g[0][4], '2027-01-01'); assert.equal(g.flat().filter(Boolean).length, 31); assert.equal(C.monthGrid(2028, 1).flat().filter(Boolean).length, 29); });
 test('portfolio totals', () => assert.deepEqual(C.folioTotals([{ score: 40, in: 3 }, { score: null, in: null }, { score: 61, in: 7 }]), { sites: 3, known: 2, score: 51, links: 10 }));
+
+test('translations: rated answers first, loose and broken ones dropped', () => {
+  const j = { responseData: { translatedText: 'accueil bon marché de web.' }, matches: [{ translation: 'Accueil bon marché de Web.', match: 0.98, quality: 0 }, { translation: 'hébergement Web pas cher', match: 0.85, quality: '70' }, { translation: 'bread', match: 0.3, quality: 90 }, { translation: 'caf\uFFFD', match: 1, quality: 100 }] };
+  assert.deepEqual(C.translations(j, 'cheap web hosting'), ['hébergement web pas cher', 'accueil bon marché de web']);
+  assert.deepEqual(C.translations({ responseData: { translatedText: 'SEO' }, matches: [] }, 'seo'), ['seo']);
+  assert.deepEqual(C.translations({}, 'x'), []);
+});
+
+test('saved work of two devices is joined, nothing lost', () => {
+  const inner = { sites: ['a.com', 'b.com'], snaps: [{ d: '2027-01-02', s: 1 }] }, mine = { Mine: inner, Same: { sites: [], snaps: [] } };
+  const out = C.mergeSaved(mine, { Mine: { sites: ['b.com', 'c.com'], snaps: [{ d: '2026-12-01', s: 2 }, { d: '2027-01-02', s: 9 }] }, Other: { sites: ['x.com'], snaps: [] } });
+  assert.equal(out, mine); assert.equal(out.Mine, inner); assert.deepEqual(inner.sites, ['a.com', 'b.com', 'c.com']);
+  assert.deepEqual(inner.snaps, [{ d: '2026-12-01', s: 2 }, { d: '2027-01-02', s: 1 }]); assert.deepEqual(Object.keys(out), ['Mine', 'Same', 'Other']);
+  assert.deepEqual(C.mergeSaved(['a'], ['b', 'a']), ['a', 'b']); assert.deepEqual(C.mergeSaved({ k: 1 }, { k: 2 }), { k: 1 }); assert.deepEqual(C.mergeSaved([{ url: 'x' }], [{ url: 'y' }]), [{ url: 'x' }]);
+  assert.equal(C.mergeSaved([{ d: '2027-01-02', s: 'gsc', p: 3 }], [{ d: '2027-01-02', s: 'serp', p: 4 }]).length, 2);
+  C.mergeSaved({}, JSON.parse('{"__proto__":{"bad":1}}')); assert.equal({}.bad, undefined);
+});
