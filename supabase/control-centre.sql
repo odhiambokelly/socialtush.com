@@ -171,11 +171,10 @@ revoke all on public.health_targets, public.health_checks from anon, authenticat
 create or replace function public.st_health_tick() returns void
 language plpgsql security definer set search_path = public as $$
 begin
-  update public.health_checks c set ok = coalesce(r.status_code = any (t.ok_codes), false), status = r.status_code,
-      ms = least(60000, greatest(0, extract(epoch from r.created - c.asked_at) * 1000))::int, error = left(r.error_msg, 160)
+  update public.health_checks c set ok = coalesce(r.status_code = any (t.ok_codes), false), status = r.status_code, error = left(r.error_msg, 160)
     from net._http_response r, public.health_targets t where c.ok is null and r.id = c.request_id and t.id = c.target;
   update public.health_checks set ok = false, error = 'No answer' where ok is null and asked_at < now() - interval '4 minutes';
-  insert into public.health_checks (target, request_id) select id, net.http_get(url := url, timeout_milliseconds := 20000) from public.health_targets where active;
+  insert into public.health_checks (target, request_id) select id, net.http_get(url := url, headers := '{"Origin": "https://socialtush.com"}'::jsonb, timeout_milliseconds := 20000) from public.health_targets where active;
   delete from public.health_checks where asked_at < now() - interval '35 days';
 end $$;
 create or replace function public.st_control_tidy() returns void language sql security definer set search_path = public as $$
