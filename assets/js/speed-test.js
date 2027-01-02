@@ -796,7 +796,7 @@
   function dl(rows) { var d = h('dl', { class: 'sp-dl' }); rows.forEach(function (r) { if (!r) return; d.appendChild(h('dt', { text: r[0] })); d.appendChild(h('dd', null, r[1] == null || r[1] === '' ? 'Unavailable' : r[1])); }); return d; }
 
   function renderResults(R, shared) {
-    var box = clear($('#sp-results')); box.hidden = false; if (!shared) document.dispatchEvent(new CustomEvent('st-ran', { detail: { label: (R.download_bps / 1e6).toFixed(1) + ' Mbps download, ' + (R.upload_bps / 1e6).toFixed(1) + ' Mbps upload', el: box } }));
+    var box = clear($('#sp-results')); box.hidden = false; if (!shared && !R.counted && (R.counted = true)) document.dispatchEvent(new CustomEvent('st-ran', { detail: { label: (R.download_bps / 1e6).toFixed(1) + ' Mbps download, ' + (R.upload_bps / 1e6).toFixed(1) + ' Mbps upload', el: box } }));
     var o = R.overall || C.overall(R, cfg), cls = R.classification || C.classify(R.download_bps, cfg), srv = R.server || {}, n = R.net || {};
     var th = cfg.thresholds;
     var clsText = cls ? cls.label + (cls.key === 'low' ? ' (below ' + th.medium_from_mbps + ' Mbps)' : cls.key === 'medium' ? ' (' + th.medium_from_mbps + '–' + th.fast_from_mbps + ' Mbps)' : ' (' + th.fast_from_mbps + ' Mbps and above)') : 'Unavailable';
@@ -853,14 +853,14 @@
     var ipText = shared ? null : (n.ip ? n.ip : null);
     var connText = [n.connType, R.conn && R.conn.type ? 'browser reports ' + R.conn.type : null].filter(Boolean).join(' · ') || null;
     var vpnText = n.vpn === true ? (n.vpnLabel || 'VPN or proxy detected') : n.vpn === false ? 'No VPN or proxy detected' : null;
-    var provPanel = h('div', { class: 'sp-panel' }, h('h3', null, 'Internet provider'),
+    var provPanel = h('div', { class: 'sp-panel no-save' }, h('h3', null, 'Internet provider'),
       shared && !R.share_isp ? h('p', { class: 'sp-hint', text: 'The person who shared this result chose not to include their provider.' }) :
       dl([['Provider (ISP)', providerName(n) || 'Provider unavailable'], ['Organisation', n.org], ['Network (ASN)', n.asn],
         shared ? null : ['Public IP address', ipText], shared ? null : ['IP version', n.version], shared ? null : ['Connection type', connText], shared ? null : ['VPN / proxy', vpnText]]));
     var locRows = [['Country', n.country || n.countryCode ? h('span', null, flagImg(n.countryCode), (n.country || '') + (n.countryCode ? ' (' + n.countryCode.toUpperCase() + ')' : '')) : null], ['Region / county', n.region], ['City or area', n.city]];
     if (!shared) locRows.push(['Time zone', n.timezone ? n.timezone + (Intl.DateTimeFormat().resolvedOptions().timeZone && Intl.DateTimeFormat().resolvedOptions().timeZone !== n.timezone ? ' (device: ' + Intl.DateTimeFormat().resolvedOptions().timeZone + ')' : '') : null]);
     if (deviceLoc && !shared) locRows.push(['Device location', (deviceLoc.place || deviceLoc.lat.toFixed(3) + ', ' + deviceLoc.lon.toFixed(3)) + ' (±' + Math.round(deviceLoc.acc) + ' m, with your permission, not stored)']);
-    var locPanel = h('div', { class: 'sp-panel' }, h('h3', null, 'Approximate location'),
+    var locPanel = h('div', { class: 'sp-panel no-save' }, h('h3', null, 'Approximate location'),
       shared && !R.share_location ? h('p', { class: 'sp-hint', text: 'The person who shared this result chose not to include their location.' }) :
       h('div', null, dl(locRows), h('p', { class: 'sp-hint', text: 'Estimated from the IP address, usually to city level. It is not your street address.' }),
         shared || deviceLoc || !navigator.geolocation ? null : h('button', { type: 'button', class: 'btn btn-ghost', style: 'padding:.45rem .9rem;font-size:.85rem;margin-top:6px', onclick: function () { askDeviceLocation(R, this); } }, 'Use my device location (optional)')));

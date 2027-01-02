@@ -81,7 +81,7 @@ form.addEventListener('submit', async (e) => {
     report = await crawl(typed, opts, (p) => renderProgress(p, opts), controller.signal);
     if (report.home) input.value = report.home;
     renderReport(report);
-    if (!report.site.fatal && Object.keys(localStorage).some((k) => /^sb-.+-auth-token$/.test(k))) { const b = out.querySelector('.seo-save'); if (b) b.click(); } // logged in: the report goes into the customer's history by itself
+    if (!report.site.fatal && Object.keys(localStorage).some((k) => /^sb-.+-auth-token$/.test(k))) autoSave(); // logged in: the report goes into the customer's history by itself
     if (!report.site.fatal) document.dispatchEvent(new CustomEvent('st-ran', { detail: { label: new URL(report.home || typed).hostname, el: document.getElementById('seo-panel') ? out : null, path: '/seo-checker?run=1&url=' + encodeURIComponent(report.home || typed) } }));
   } catch (x) {
     if (x && x.name === 'AbortError') err.textContent = 'Stopped before the first page was loaded.';
@@ -345,6 +345,15 @@ function linksView(rep) {
 }
 
 /* --- helpers --- */
+/** saves the report by itself, unless the customer switched saving off in their profile */
+async function autoSave() {
+  const b = out.querySelector('.seo-save'); if (!b) return;
+  try {
+    const c = await (await import('./st-store.js?v=1')).client(); if (!c) return;
+    const r = await c.from('account_settings').select('save_history').maybeSingle();
+    if (!r.error && r.data && r.data.save_history !== false && b.isConnected && !b.disabled) b.click();
+  } catch (e) { /* the button stays for saving by hand */ }
+}
 /** "Save to my dashboard": loads the account library only when pressed */
 function saveButton(label, save) {
   const msg = h('span', { class: 'seo-save-msg', role: 'status' });

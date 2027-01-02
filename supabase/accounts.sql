@@ -80,6 +80,33 @@ alter table public.subscriptions add column if not exists pending_payment boolea
 alter table public.subscriptions add column if not exists replaces_id uuid references public.subscriptions (id) on delete set null;
 alter table public.subscriptions add column if not exists self_service boolean not null default false;
 
+-- a plan that was chosen but not paid yet is neither active nor expired in the Control Centre figures
+create or replace function public.st_sub_state(s public.subscriptions) returns text
+language sql stable as $$
+  select case
+    when s.status = 'cancelled' then 'cancelled'
+    when s.status = 'suspended' then 'suspended'
+    when s.pending_payment then 'pending'
+    when s.current_period_end is not null and s.current_period_end < now() and s.cancel_at_period_end then 'cancelled'
+    when s.current_period_end is not null and s.current_period_end < now() then 'expired'
+    else 'active' end;
+$$;
+
+-- same rules as before (supabase/admin.sql), and unpaid choices get their invoice too
+create or replace function public.st_billing_due(p_limit integer default 25)
+returns setof uuid language sql stable security definer set search_path = public as $$
+  select s.id from public.subscriptions s join public.plans p on p.id = s.plan_id
+  where s.auto_invoice and not s.complimentary and s.price > 0 and s.currency = 'USD' and s.user_id is not null
+    and public.st_sub_state(s) in ('active', 'expired', 'pending') and not s.cancel_at_period_end and p.billing_period <> 'one_time'
+    and s.current_period_end between now() - interval '7 days' and now() + interval '3 days'
+    and public.st_is_active(s.user_id)
+    and not exists (select 1 from public.billing_invoices b where b.subscription_id = s.id
+                    and ((b.status in ('awaiting', 'detected') and (b.expires_at is null or b.expires_at > now()))
+                         or (b.status = 'paid' and b.period_start >= s.current_period_end - interval '1 day')
+                         or b.created_at > now() - interval '20 hours'))
+  order by s.current_period_end limit least(greatest(coalesce(p_limit, 25), 1), 100);
+$$;
+
 -- the plan a customer has right now: never one that is still waiting for its first payment
 create or replace function public.st_current_sub(p_user uuid) returns public.subscriptions
 language sql stable security definer set search_path = public as $$
