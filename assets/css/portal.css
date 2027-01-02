@@ -156,3 +156,4 @@ img.avatar { object-fit: cover; flex: none; }
 .portal .who > span .badge { margin-left: 4px; vertical-align: middle; }
 .portal .g-2 .tbl { min-width: 0; }
 .portal .g-2 .tbl th, .portal .g-2 .tbl td { padding-left: 8px; padding-right: 8px; }
+html[data-theme="dark"] .portal .badge.green { color: #6ee7b7; }

@@ -1033,8 +1033,11 @@
           { t: 'Features', f: function (p) { return (p.features || []).join(' · ') || '—'; } },
           { t: 'Status', f: function (p) { return badge(p.active ? 'active' : 'archived'); } },
           { t: 'Active subscribers', cls: 'num', f: function (p) { return num(p.active_subscribers); } },
-          { t: '', f: function (p) { return isSuper() ? h('button', { class: 'btn sm', type: 'button', text: 'Edit', onclick: function () { planEdit(p, V('default_currency'), reload); } }) : null; } }],
+          { t: '', f: function (p) { return isSuper() ? h('div', { class: 'btns' }, h('button', { class: 'btn sm', type: 'button', text: 'Edit', onclick: function () { planEdit(p, V('default_currency'), reload); } }),
+            p.limits ? h('button', { class: 'btn sm', type: 'button', text: 'Limits', onclick: function () { limitsEdit(p.id, p.name, p.limits, V('free_limits') || {}, reload); } }) : null) : null; } }],
         r.plans, { emptyTitle: 'No plans yet', empty: 'Create your first plan with “New plan”. Plans are used when you create client subscriptions.' })));
+      if (V('free_limits')) g.appendChild(h('div', { class: 'panel' }, h('div', { class: 'panel-h' }, h('h2', { text: 'Free accounts' }), h('div', { class: 'grow' }), isSuper() ? h('button', { class: 'btn', type: 'button', text: 'Change limits', onclick: function () { limitsEdit(null, 'Free', V('free_limits'), {}, reload); } }) : null),
+        h('div', { class: 'panel-b' }, h('p', { class: 'muted', style: 'margin:0', text: LIMITS.filter(function (l) { return V('free_limits')[l[0]] != null; }).map(function (l) { return num(V('free_limits')[l[0]]) + ' ' + l[1].toLowerCase(); }).join(' · ') + '. Customers can choose any plan marked as available on their Plan and payments page.' }))));
     } else if (tab === 'legal') {
       var tt = V('terms_text') || {}, pp = V('privacy_text') || {};
       var ttx = h('textarea', { class: 'textarea', style: 'min-height:260px', maxlength: 60000, value: tt.text || '' }), ptx = h('textarea', { class: 'textarea', style: 'min-height:260px', maxlength: 60000, value: pp.text || '' });
@@ -1058,6 +1061,20 @@
           field('Account', pk.el), h('button', { class: 'btn primary', type: 'button', text: 'Grant admin role', onclick: function () { var c = pk.get()[0]; if (!c) return toast('Choose an account.', true); roleChange(c, 'admin', reload); } }))));
       }
     }
+  }
+  // what a plan allows; the database checks these on every save (supabase/accounts.sql)
+  var LIMITS = [['saved_results', 'Saved results'], ['websites', 'Websites'], ['monitors', 'Pages monitored'], ['folders', 'Folders']];
+  function limitsEdit(id, name, now, free, reload) {
+    var f = {}, tools = h('textarea', { class: 'textarea', placeholder: 'seo-checker 100', value: Object.keys(now.tools || {}).map(function (k) { return k + ' ' + now.tools[k]; }).join('\n') });
+    LIMITS.forEach(function (l) { f[l[0]] = inp({ type: 'number', min: '0', step: '1', value: now[l[0]] == null ? '' : now[l[0]], placeholder: free[l[0]] == null ? (l[0] === 'monitors' ? 'Platform setting' : '0') : 'Same as Free (' + free[l[0]] + ')' }); });
+    modal({ title: 'Limits: ' + name, submit: 'Save limits', body: [h('div', { class: 'row2' }, field('Saved results', f.saved_results), field('Websites', f.websites)), h('div', { class: 'row2' }, field('Pages monitored', f.monitors), field('Folders', f.folders)),
+      field('Saved results a month for single tools (optional)', tools, 'One per line: the page name of the tool, a space and the number. The tools themselves stay free to use.')],
+      onSubmit: function () {
+        var out = {}, t = {}; LIMITS.forEach(function (l) { var v = f[l[0]].value.trim(); if (v === '') { if (!id && l[0] !== 'monitors') throw new Error(l[1] + ': write a number for free accounts.'); return; } if (!/^\d{1,6}$/.test(v)) throw new Error(l[1] + ': write a whole number.'); out[l[0]] = Number(v); });
+        tools.value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean).forEach(function (x) { var m = /^([a-z0-9-]+)\s+(\d{1,6})$/.exec(x); if (!m) throw new Error('Write “' + x + '” as: seo-checker 100'); t[m[1]] = Number(m[2]); });
+        if (Object.keys(t).length) out.tools = t;
+        return sb.rpc('st_limits_set', { p_plan: id, p_limits: out }).then(function (r) { if (r.error) throw new Error(r.error.message); return true; });
+      } }).then(function (y) { if (y) { toast('Limits saved.'); reload(); } });
   }
   function planEdit(p, defCur, reload) {
     p = p || { name: '', description: '', price: '', currency: defCur || 'USD', billing_period: 'month', period_count: 1, features: [], active: true, sort: 0 };

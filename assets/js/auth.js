@@ -340,7 +340,7 @@
         sb.auth.updateUser({ password: pass.value }).then(function (r) {
           busy(btn, false);
           if (r.error) { form.classList.remove('st-hidden'); show('bad', friendly(r.error)); return; }
-          sb.rpc('st_security_notice', { p_what: 'password_reset' }).then(function () {}, function () {});
+          sb.rpc('st_security_notice', { p_what: 'password_reset' }).then(function () {}, function () {}); sb.auth.signOut({ scope: 'others' }).catch(function () {}); // whoever knew the old password is out
           form.classList.add('st-hidden');
           show('good', 'Your password has been changed. You are now logged in.');
           $('#st-again').classList.add('st-hidden'); $('#st-continue').classList.remove('st-hidden');

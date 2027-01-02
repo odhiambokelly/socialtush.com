@@ -718,7 +718,7 @@
           if (n1.value !== n2.value) return toast('The new passwords do not match.', true);
           if (n1.value.length < 8 || !/[A-Za-z]/.test(n1.value) || !/\d/.test(n1.value)) return toast('Use at least 8 characters with letters and numbers.', true);
           btn.disabled = true;
-          api('security.password', { current_password: cur.value, new_password: n1.value }).then(function () { toast('Password changed. We emailed you a confirmation.'); cur.value = n1.value = n2.value = ''; btn.disabled = false; }, function (e2) { toast(e2.message, true); btn.disabled = false; });
+          api('security.password', { current_password: cur.value, new_password: n1.value }).then(function () { toast('Password changed. We emailed you a confirmation. Your other devices were signed out.'); sb.auth.signOut({ scope: 'others' }).catch(function () {}); cur.value = n1.value = n2.value = ''; btn.disabled = false; }, function (e2) { toast(e2.message, true); btn.disabled = false; });
         });
         var g = h('div', { class: 'grid g-2' });
         g.appendChild(U.panel('Change password', pwForm));
@@ -749,7 +749,7 @@
   }
   U.$('#menu').addEventListener('click', function () { document.body.classList.toggle('nav-open'); });
   U.$('#scrim').addEventListener('click', function () { document.body.classList.remove('nav-open'); });
-  U.$('#logout').addEventListener('click', function () { sb.auth.signOut().then(function () { location.href = '/login'; }); });
+  U.$('#logout').addEventListener('click', function () { sb.auth.signOut({ scope: 'local' }).then(function () { location.href = '/login'; }); });
   var themeBtn = U.$('#theme');
   function syncTheme() { themeBtn.textContent = document.documentElement.getAttribute('data-theme') === 'dark' ? 'Light mode' : 'Dark mode'; }
   themeBtn.addEventListener('click', function () {
