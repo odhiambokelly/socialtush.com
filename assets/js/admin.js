@@ -385,7 +385,7 @@
   // ================================================================== CLIENTS
   var cState = { search: '', status: 'all', page: 1, sort: '' };
   routes.clients = function (arg) {
-    if (arg) { cState.status = arg; cState.page = 1; }
+    if ((arg || 'all') !== cState.status) { cState.status = arg || 'all'; cState.page = 1; }
     var picked = {};
     var bulk = h('button', { class: 'btn', type: 'button', disabled: true, text: 'Message selected', onclick: function () { composeModal({ audience: 'selected', users: Object.keys(picked).map(function (k) { return picked[k]; }) }); } });
     setHeader('Customers', 'Customer management', [bulk,
