@@ -415,7 +415,7 @@
     }
     function restore() {
       var body = h('div', { class: 'panel-b' }), file = h('input', { type: 'file', accept: '.gz,.json', 'aria-label': 'Backup file' }), out = h('div', { style: 'margin-top:12px' });
-      body.appendChild(h('ol', { class: 'steps' }, [ 'Download the backup you want to go back to.', 'Choose the file below and tick what is missing. The file is read on this computer and sent nowhere.', 'Save the restore script. It adds back only records that are missing and changes nothing that exists.', 'In Supabase, open the SQL Editor, paste the script and run it. Someone whose login was deleted sets a new password with “Forgot password”.'].map(function (t) { return h('li', { text: t }); }))); body.appendChild(h('div', { style: 'margin-top:12px' }, file)); body.appendChild(out);
+      body.appendChild(h('ol', { class: 'howto' }, [ 'Download the backup you want to go back to.', 'Choose the file below and tick what is missing. The file is read on this computer and sent nowhere.', 'Save the restore script. It adds back only records that are missing and changes nothing that exists.', 'In Supabase, open the SQL Editor, paste the script and run it. Someone whose login was deleted sets a new password with “Forgot password”.'].map(function (t) { return h('li', { text: t }); }))); body.appendChild(h('div', { style: 'margin-top:12px' }, file)); body.appendChild(out);
       file.addEventListener('change', function () {
         var f = file.files[0]; clear(out); if (!f) return; out.appendChild(h('p', { class: 'note', text: 'Reading…' }));
         (/\.gz$/i.test(f.name) ? new Response(f.stream().pipeThrough(new DecompressionStream('gzip'))).text() : f.text()).then(JSON.parse).then(function (b) {
