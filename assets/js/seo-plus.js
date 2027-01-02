@@ -1,11 +1,11 @@
 /* SocialTush /seo: site structure, broken links and backlinks, outgoing links, calendar, linking authors, content explorer,
    web visibility, batch analysis, portfolios, result comparison and history, AI suggestions, clusters, intents, translations.
    Every number comes from a named free source. Sources that allow it are asked straight from this browser. */
-import { h, get, save, scoreEl, tile, msg, empty, ext, day, options, busy, runner, line, table, fmt, modes, pool, progress, ENDPOINT, DATA, COUNTRY, LANG, costNote, STATE } from './seo-ui.js?v=1';
+import { h, get, save, scoreEl, tile, msg, empty, ext, day, options, busy, runner, line, table, fmt, modes, pool, progress, ENDPOINT, DATA, COUNTRY, LANG, costNote, STATE } from './seo-ui.js?v=2';
 import { crawl, remote, parseRobots, robotsAllowed, linkState, kindLabel, toCsv } from './seo-audit.js?v=10';
 import { research, intentOf, isQuestion, cluster, tokens, placeOf } from './seo-keywords.js?v=11';
 import { cleanHost, findLinks, difficulty } from './seo-suite-core.js?v=1';
-import { saved as store } from './seo-save.js?v=2';
+import { saved as store } from './seo-save.js?v=3';
 import * as C from './seo-plus-core.js?v=1';
 
 const today = () => new Date().toISOString().slice(0, 10), ymd = (s) => day(s.replace(/^(\d{4})(\d\d)(\d\d)$/, '$1-$2-$3'));

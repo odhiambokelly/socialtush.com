@@ -390,6 +390,7 @@
       it.bar.hidden = true; it.busy = false; it.rm.disabled = false;
     }
     running = false; refresh();
+    if (good) document.dispatchEvent(new CustomEvent('st-ran', { detail: { label: good + ' file' + (good === 1 ? '' : 's') + ' compressed: ' + TL.bytes(before) + ' → ' + TL.bytes(after) } }));
     if (good) TL.say(st, '✓ ' + good + ' file' + (good === 1 ? '' : 's') + ' compressed: ' + TL.bytes(before) + ' → ' + TL.bytes(after) + ', ' + TL.bytes(before - after) + ' saved.', 'ok');
     else if (!stopFlag) TL.say(st, 'No file could be made smaller at this level. See the reason next to each file.');
   }

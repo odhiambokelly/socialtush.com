@@ -50,7 +50,10 @@ export function runner(form, out, job) {
   form.addEventListener('submit', async (e) => {
     e.preventDefault(); if (ac) ac.abort(); const me = ac = new AbortController(), btn = form.querySelector('[type=submit]');
     if (!btn.disabled) busy(btn, true);
-    try { await job(me.signal); } catch (x) { if (x.name !== 'AbortError' && ac === me) out.replaceChildren(msg(x.message, true)); } finally { if (ac === me) busy(btn, false); }
+    try {
+      await job(me.signal); const q = form.querySelector('input[type=text], input:not([type]), textarea');
+      if (ac === me && !out.querySelector(':scope > .sx-msg.err')) document.dispatchEvent(new CustomEvent('st-ran', { detail: { label: (q && q.value.trim().split('\n')[0]) || '' } }));
+    } catch (x) { if (x.name !== 'AbortError' && ac === me) out.replaceChildren(msg(x.message, true)); } finally { if (ac === me) busy(btn, false); }
   });
 }
 export function ring(v) {

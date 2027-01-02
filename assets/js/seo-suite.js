@@ -4,9 +4,9 @@
 import { research } from './seo-keywords.js?v=11';
 import { toCsv } from './seo-audit.js?v=10';
 import { parseGsc, unzip, movement, scoreBand, difficulty, findLinks, cleanHost } from './seo-suite-core.js?v=1';
-import { $, h, msg, get, save, scoreEl, tile, empty, ext, day, options, busy, runner, ring, line, table, fmt, modes, ENDPOINT, DATA, COUNTRY, LANG, STATE, serpOk, costNote } from './seo-ui.js?v=1';
-import { saved as store, loadSaved } from './seo-save.js?v=2';
-import * as plus from './seo-plus.js?v=3';
+import { $, h, msg, get, save, scoreEl, tile, empty, ext, day, options, busy, runner, ring, line, table, fmt, modes, ENDPOINT, DATA, COUNTRY, LANG, STATE, serpOk, costNote } from './seo-ui.js?v=2';
+import { saved as store, loadSaved } from './seo-save.js?v=3';
+import * as plus from './seo-plus.js?v=4';
 import { parseGscPages } from './seo-plus-core.js?v=1';
 
 /* ---------- 1. keyword research ---------- */
@@ -253,6 +253,7 @@ async function refreshStatus() {
   window.addEventListener('hashchange', () => { const t = location.hash.slice(1); if (TOOLS[t]) show(t); });
   await loadSaved($('sx-account'));   /* saved work first, so no tool starts empty and overwrites it */
   show(TOOLS[location.hash.slice(1)] ? location.hash.slice(1) : 'keywords');
+  const site = new URLSearchParams(location.search).get('url'); if (site && location.hash === '#backlinks') document.dispatchEvent(new CustomEvent('sx-links', { detail: site.slice(0, 250) }));
   /* the forms are on the page now; ask the server afterwards and keep asking while it does not answer */
   const ask = async (again) => { if ((again && document.hidden) || !await refreshStatus()) setTimeout(ask, 30000, true); };
   ask();

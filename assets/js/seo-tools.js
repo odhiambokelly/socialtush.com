@@ -33,19 +33,26 @@ function statusBadge(s, err) {
   return h('span', { class: 'stt-badge sev-' + cls, text: String(s || '—') });
 }
 function download(name, text, mime) {
+  if (GENERATED) ran(firstLine(), { el: null, text });
   const blob = new Blob([text], { type: mime || 'text/plain;charset=utf-8' });
   const a = h('a', { href: URL.createObjectURL(blob), download: name }); document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
 const csv = (rows) => '\uFEFF' + rows.map((r) => r.map((c) => { const s = String(c == null ? '' : c); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(',')).join('\r\n');
 function actions(...btns) { return h('div', { class: 'stt-actions' }, btns); }
-function btn(text, onclick, cls = 'btn btn-ghost') { return h('button', { type: 'button', class: cls, text, onclick }); }
+const GENERATED = ['keyword-combinations', 'utm', 'schema-generator'].includes(TOOL); // these have no "run": taking the result away is the use
+const firstLine = () => { const f = root.querySelector('textarea:not([readonly])'); return f ? f.value.trim().split('\n')[0] : ''; };
+function btn(text, onclick, cls = 'btn btn-ghost') {
+  if (!/btn-primary/.test(cls) || /^Download/.test(text)) return h('button', { type: 'button', class: cls, text, onclick });
+  return h('button', { type: 'button', class: cls, text, onclick: async (e) => { const before = out.firstChild; await onclick(e); if (out.firstChild && out.firstChild !== before && !out.querySelector(':scope > .stt-err, :scope > .stt-alert, :scope > .stt-busy')) ran(firstLine()); } });
+}
 function copyBtn(getText, label = 'Copy') {
-  const b = btn(label, async () => { try { await navigator.clipboard.writeText(getText()); b.textContent = 'Copied'; } catch (e) { b.textContent = 'Select and press Ctrl+C'; } setTimeout(() => { b.textContent = label; }, 1800); });
+  const b = btn(label, async () => { if (GENERATED) ran(firstLine() || getText().split('\n')[0], { el: null, text: getText() }); try { await navigator.clipboard.writeText(getText()); b.textContent = 'Copied'; } catch (e) { b.textContent = 'Select and press Ctrl+C'; } setTimeout(() => { b.textContent = label; }, 1800); });
   return b;
 }
 const out = h('div', { class: 'stt-out', 'aria-live': 'polite' });
 out.replaceChildren = (...kids) => Element.prototype.replaceChildren.apply(out, kids.flat().filter((k) => k != null && k !== false));
+const ran = (label, extra) => document.dispatchEvent(new CustomEvent('st-ran', { detail: { label, el: out, ...extra } })); // logged-in customers keep the result (st-track.js)
 function busy(msg) { out.replaceChildren(h('div', { class: 'stt-busy' }, h('div', { class: 'stt-spin', 'aria-hidden': 'true' }), h('p', { text: msg }))); }
 function fail(e) { out.replaceChildren(h('div', { class: 'stt-alert', role: 'alert' }, h('b', { text: 'Could not finish' }), h('p', { text: (e && e.message) || String(e) }))); }
 async function pool(items, n, fn, onEach) {
@@ -114,7 +121,8 @@ function urlForm({ placeholder = 'example.com', button = 'Check', extra = [], va
     e.preventDefault(); err.textContent = '';
     let u; try { u = normInput(input.value); } catch (x) { err.textContent = x.message; input.focus(); return; }
     go.disabled = true;
-    try { await onRun(u, input.value.trim()); } catch (x) { fail(x); } finally { go.disabled = false; }
+    const path = '/' + location.pathname.split('/').pop().replace(/\.html$/, '') + '?url=' + encodeURIComponent(input.value.trim());
+    try { await onRun(u, input.value.trim()); ran(input.value.trim(), { path, el: TOOL === 'robots' || TOOL === 'meta-tags' ? root : out }); } catch (x) { fail(x); ran(input.value.trim(), { path, status: 'failed' }); } finally { go.disabled = false; }
   });
   const qp = new URLSearchParams(location.search).get('url');
   if (qp) { input.value = qp.slice(0, 2048); setTimeout(() => f.requestSubmit(), 0); }
@@ -139,10 +147,10 @@ function textOrUrl({ textLabel = 'Paste text', urlLabel = 'Or check a web page',
         const text = mainText(doc);
         if (C.words(text).length < min) throw new Error('The page has almost no readable text (it may be built with JavaScript).');
         ta.value = text.slice(0, 200000);
-        await onRun(text, { url: base, doc });
+        await onRun(text, { url: base, doc }); ran(u);
       } else {
         if (C.words(ta.value).length < min) { err.textContent = 'Enter some text or a web address.'; ta.focus(); return; }
-        await onRun(ta.value, {});
+        await onRun(ta.value, {}); ran(ta.value.trim().slice(0, 80));
       }
     } catch (x) { fail(x); } finally { go.disabled = false; }
   });

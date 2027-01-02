@@ -53,3 +53,7 @@
 .st-links a:hover { border-color: var(--st-brand); color: var(--st-brand-dark); }
 .st-hidden { display: none !important; }
 @media (max-width: 480px) { .st-auth { padding: 1.5rem 1rem; border-radius: 0; border-left: 0; border-right: 0; } .st-rules { columns: 1; } }
+.st-field select { width: 100%; padding: .7rem .8rem; border: 1px solid #cfd6df; border-radius: 8px; font: inherit; background: #fff; color: inherit; }
+.st-field select:focus { outline: 2px solid var(--st-brand); outline-offset: 1px; border-color: var(--st-brand); }
+.st-field select[aria-invalid=true] { border-color: var(--st-bad); }
+.st-link { background: none; border: 0; padding: 0; color: var(--st-brand-dark); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }

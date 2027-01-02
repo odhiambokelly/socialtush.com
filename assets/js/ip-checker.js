@@ -215,7 +215,7 @@ form.addEventListener('submit', async (e) => {
   status.replaceChildren();
   btn.disabled = false; btn.textContent = label;
   if (!data.ok) { status.replaceChildren(errorCard(data.error)); return; }
-  showMain(data);
+  showMain(data); document.dispatchEvent(new CustomEvent('st-ran', { detail: {} }));
   current.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
   input.select();
 });

@@ -119,6 +119,7 @@ form.addEventListener('submit', async (e) => {
   let d;
   try { d = await run(p.email); } catch (x) { d = { ok: false, error: 'The check could not be completed. Please try again.' }; }
   btn.disabled = false; btn.textContent = label;
+  if (d.ok) document.dispatchEvent(new CustomEvent('st-ran', { detail: {} }));
   out.replaceChildren(d.ok ? render(d) : el('div', { class: 'ipc-card ipc-yellow', role: 'alert' }, el('strong', { text: 'Could not check this email. ' }), d.error));
   out.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
 });

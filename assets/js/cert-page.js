@@ -122,7 +122,7 @@ async function done(key, chain) {
   steps.replaceChildren(h('span', { class: 'dm-tag is-available', text: TEST ? 'Practice certificate' : 'Certificate issued' }), h('h2', { tabindex: '-1', text: 'Your certificate is ready' }),
     h('p', null, 'It covers ', h('b', { text: names.join(', ') }), ' and is valid until ', h('b', { text: day(to) }), '. It does not renew by itself: make a new one around ' + day(again) + '.'),
     ...filesPanel(files, 'ssl-' + fileName(host)), h('p', { class: 'dm-acts' }, cal, h('a', { class: 'btn btn-ghost', href: 'ssl-checker?url=' + encodeURIComponent(host), target: '_blank', text: 'Check it after installing' })), h('p', { class: 'dm-note', text: 'You can now remove the TXT record or the uploaded file you added as proof.' }));
-  steps.querySelector('h2').focus({ preventScroll: true }); steps.scrollIntoView({ block: 'start', behavior: 'smooth' }); live.textContent = 'Your certificate is ready.';
+  steps.querySelector('h2').focus({ preventScroll: true }); steps.scrollIntoView({ block: 'start', behavior: 'smooth' }); live.textContent = 'Your certificate is ready.'; if (!TEST) document.dispatchEvent(new CustomEvent('st-ran', { detail: { label: 'Certificate for ' + names.join(', ') } }));
 }
 { // an order that was started earlier in this browser
   const s = store.get();
@@ -135,7 +135,7 @@ async function done(key, chain) {
 }
 
 /* ---------- 2. CSR and 3. self-signed ---------- */
-function result(box, title, text, files, zipName) { box.replaceChildren(h('h2', { tabindex: '-1', text: title }), h('p', { text }), ...filesPanel(files, zipName)); box.hidden = false; box.querySelector('h2').focus({ preventScroll: true }); box.scrollIntoView({ block: 'start', behavior: 'smooth' }); live.textContent = title + '.'; }
+function result(box, title, text, files, zipName) { document.dispatchEvent(new CustomEvent('st-ran', { detail: { label: title.replace(/^Your (.*) is ready$/, '$1') } })); box.replaceChildren(h('h2', { tabindex: '-1', text: title }), h('p', { text }), ...filesPanel(files, zipName)); box.hidden = false; box.querySelector('h2').focus({ preventScroll: true }); box.scrollIntoView({ block: 'start', behavior: 'smooth' }); live.textContent = title + '.'; }
 guard($('ct-csr'), async () => {
   const names = C.parseNames($('cs-names').value), v = (i) => $(i).value.trim(), c = v('cs-c').toUpperCase();
   if (c && !/^[A-Z]{2}$/.test(c)) throw new Error('The country is a two-letter code, for example KE or US.');

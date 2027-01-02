@@ -28,7 +28,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/css/home.css?v=21">
 <script>document.documentElement.classList.add('js');</script>
-<link rel="stylesheet" href="assets/css/auth.css?v=2">
+<link rel="stylesheet" href="assets/css/auth.css?v=3">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -82,9 +82,15 @@
   <form novalidate>
     <div class="st-field"><label for="st-email">Email address</label><input type="email" id="st-email" name="email" autocomplete="email" inputmode="email" required aria-describedby="st-email-err st-email-typo" maxlength="254"><div class="st-hint" id="st-email-typo" aria-live="polite"></div><div class="st-err" id="st-email-err" aria-live="polite"></div></div>
     <div class="st-field"><label for="st-pass">Password</label><div class="st-pass"><input type="password" id="st-pass" name="st-pass" autocomplete="current-password" required aria-describedby="st-pass-err"><button type="button" class="st-toggle" aria-controls="st-pass" aria-pressed="false">Show</button></div><div class="st-hint"><a href="forgot-password">Forgot your password?</a></div><div class="st-err" id="st-pass-err" aria-live="polite"></div></div>
+    <div class="st-field"><label class="st-check"><input type="checkbox" id="st-keep" checked><span>Keep me logged in on this device</span></label></div>
     <button type="submit" class="st-btn" id="st-submit">Log in</button>
     <button type="button" class="st-btn st-secondary st-hidden" id="st-resend">Resend confirmation email</button>
     <p class="st-alt">New to SocialTush? <a href="signup">Create an account</a></p>
+  </form>
+  <form id="st-code" class="st-hidden" novalidate>
+    <div class="st-field"><label for="st-otp">Code from your authenticator app</label><input type="text" id="st-otp" inputmode="numeric" autocomplete="one-time-code" maxlength="7" aria-describedby="st-otp-err"><div class="st-err" id="st-otp-err" aria-live="polite"></div></div>
+    <button class="st-btn" type="submit">Continue</button>
+    <p class="st-alt"><button type="button" class="st-link" data-other>Use another account</button></p>
   </form>
 </div>
 <aside class="auth-aside" aria-label="About your SocialTush account">
@@ -159,12 +165,12 @@
   items.forEach(function (el) { io.observe(el); });
 })();
 </script>
-<script src="assets/js/auth-config.js?v=2"></script>
+<script src="assets/js/auth-config.js?v=3"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="assets/js/auth.js?v=7"></script>
-<script src="assets/js/auth-nav.js?v=9"></script>
+<script src="assets/js/auth.js?v=8"></script>
+<script src="assets/js/auth-nav.js?v=10"></script>
 <script src="/assets/js/falling-stars.js?v=2" defer></script>
 <script src="/assets/js/status-dot.js?v=1" defer></script>
-<script src="/assets/js/platform.js?v=4" defer></script>
+<script src="/assets/js/platform.js?v=5" defer></script>
 </body>
 </html>

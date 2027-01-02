@@ -328,6 +328,7 @@
       it.outs = outs; it.target = target; it.ms = Math.round(performance.now() - t0);
       track(it.info.ext, target, true, it.ms, it.file.size);
       remember(it.info.ext, target);
+      document.dispatchEvent(new CustomEvent('st-ran', { detail: { label: String(it.info.ext).toUpperCase() + ' to ' + String(target).toUpperCase() } }));
     }, function (e) {
       clearTimeout(timer);
       it.error = stopped ? 'Stopped.' : (e && e.message) || 'The conversion failed.';

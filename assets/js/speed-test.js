@@ -796,7 +796,7 @@
   function dl(rows) { var d = h('dl', { class: 'sp-dl' }); rows.forEach(function (r) { if (!r) return; d.appendChild(h('dt', { text: r[0] })); d.appendChild(h('dd', null, r[1] == null || r[1] === '' ? 'Unavailable' : r[1])); }); return d; }
 
   function renderResults(R, shared) {
-    var box = clear($('#sp-results')); box.hidden = false;
+    var box = clear($('#sp-results')); box.hidden = false; if (!shared) document.dispatchEvent(new CustomEvent('st-ran', { detail: { label: (R.download_bps / 1e6).toFixed(1) + ' Mbps download, ' + (R.upload_bps / 1e6).toFixed(1) + ' Mbps upload', el: box } }));
     var o = R.overall || C.overall(R, cfg), cls = R.classification || C.classify(R.download_bps, cfg), srv = R.server || {}, n = R.net || {};
     var th = cfg.thresholds;
     var clsText = cls ? cls.label + (cls.key === 'low' ? ' (below ' + th.medium_from_mbps + ' Mbps)' : cls.key === 'medium' ? ' (' + th.medium_from_mbps + '–' + th.fast_from_mbps + ' Mbps)' : ' (' + th.fast_from_mbps + ' Mbps and above)') : 'Unavailable';

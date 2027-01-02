@@ -89,6 +89,7 @@ function others(d, id) {
 function show(d, id) {
   clearInterval(timer);
   const drop = d.state === 'registered' ? dropping(d.status) : null, head = { registered: 'is taken', available: 'is available', unknown: 'could not be checked' }[d.state];
+  let wait = null;
   const top = h('div', { class: 'dm-head is-' + d.state }, h('span', { class: 'dm-tag is-' + d.state, text: { registered: 'Registered', available: 'Available to register', unknown: 'No clear answer' }[d.state] }), h('h2', { tabindex: '-1' }, h('span', { text: d.name }), ' ' + head));
   const kids = [top];
   if (d.host !== d.domain) kids.push(h('p', { class: 'dm-note', text: 'You entered ' + d.host + '. Age and registration belong to the main domain, ' + d.name + '.' }));
@@ -109,11 +110,12 @@ function show(d, id) {
       (d.status || []).length ? row('Status', [...new Set(d.status.map(statusText))].join(', ')) : null,
       (d.ns || []).length ? row('Name servers', d.ns.join(', ')) : null,
       d.dnssec == null ? null : row('DNSSEC', d.dnssec ? 'On' : 'Off')));
-    const s = h('section', { class: 'dm-part' }); kids.push(s); ssl(s, d.host, id);
+    const s = h('section', { class: 'dm-part' }); kids.push(s); wait = ssl(s, d.host, id);
   }
   kids.push(others(d, id));
   if (d.source) kids.push(h('p', { class: 'dm-note', text: d.source.type === 'DNS' ? 'This domain has live name servers, so it is in use. Its registry gave no further details.' : 'Source: the official .' + d.suffix.split('.').pop() + ' registry (' + d.source.type + ', ' + d.source.server + ').' }));
   out.replaceChildren(...kids); out.hidden = false;
+  document.dispatchEvent(new CustomEvent('st-ran', { detail: { label: d.name, el: out, wait, path: '/domain-age-checker?domain=' + encodeURIComponent(d.host), status: d.state === 'unknown' ? 'failed' : 'completed' } }));
   live.textContent = d.name + ' ' + head + '.'; top.querySelector('h2').focus({ preventScroll: true });
 }
 

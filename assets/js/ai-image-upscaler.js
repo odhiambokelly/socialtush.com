@@ -107,6 +107,7 @@
       $('up-r-in').textContent = state.info.w + ' × ' + state.info.h; $('up-r-out').textContent = m.width + ' × ' + m.height;
       $('up-r-insize').textContent = fmtBytes(state.file.size); $('up-r-outsize').textContent = fmtBytes(m.blob.size);
       $('up-r-time').textContent = (m.ms / 1000).toFixed(1) + ' s on your ' + (m.backend === 'webgpu' ? 'GPU' : 'CPU');
+      document.dispatchEvent(new CustomEvent('st-ran', { detail: { label: 'Image enlarged to ' + m.width + ' × ' + m.height } }));
       $('up-r-model').textContent = 'Real-ESRGAN general v3 · noise reduction ' + val('up-noise') + (val('up-sharpen') !== 'off' ? ' · sharpening ' + val('up-sharpen') : '') + (m.alpha ? ' · transparency kept' : '');
       var a = $('up-download'), base = state.file.name.replace(/\.[^.]+$/, '').replace(/[^\w.-]+/g, '-').slice(0, 60) || 'image';
       a.href = state.outUrl; a.download = base + '-upscaled-' + scale() + 'x.' + (m.mime === 'image/jpeg' ? 'jpg' : m.mime.split('/')[1]);

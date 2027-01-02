@@ -147,11 +147,41 @@
     });
   }
 
+  // ---------- two-step login ----------
+  // resolves true when the account needs the code of the authenticator app and it was not entered yet
+  function needsCode() { return sb.auth.mfa.getAuthenticatorAssuranceLevel().then(function (r) { return !!(r.data && r.data.nextLevel === 'aal2' && r.data.currentLevel !== 'aal2'); }, function () { return false; }); }
+  function askCode(form, done) {
+    form.classList.add('st-hidden'); var box = document.getElementById('st-code'); if (!box) return done();
+    box.classList.remove('st-hidden'); var code = box.querySelector('input'), btn = box.querySelector('button[type=submit]'); code.focus();
+    box.onsubmit = function (ev) {
+      ev.preventDefault(); clearMsg(); var v = code.value.replace(/\s/g, '');
+      if (!/^\d{6}$/.test(v)) { setErr(code, 'Enter the 6 digits from your authenticator app.'); code.focus(); return; }
+      setErr(code, ''); busy(btn, true, 'Checking…');
+      sb.auth.mfa.listFactors().then(function (r) { var f = r.data && r.data.totp && r.data.totp[0]; if (!f) throw new Error('Please log in again.'); return sb.auth.mfa.challengeAndVerify({ factorId: f.id, code: v }); })
+        .then(function (r) { busy(btn, false); if (r.error) { setErr(code, 'That code is not correct. Wait for the next one and try again.'); code.value = ''; code.focus(); return; } box.classList.add('st-hidden'); done(); })
+        .catch(function (e) { busy(btn, false); show('bad', friendly(e)); });
+    };
+    var other = box.querySelector('[data-other]'); if (other) other.onclick = function () { sb.auth.signOut({ scope: 'local' }).then(function () { location.reload(); }); };
+  }
+  function fillCountries(el) {
+    var codes = 'AF AL DZ AD AO AG AR AM AU AT AZ BS BH BD BB BY BE BZ BJ BT BO BA BW BR BN BG BF BI KH CM CA CV CF TD CL CN CO KM CG CD CR CI HR CU CY CZ DK DJ DM DO EC EG SV GQ ER EE SZ ET FJ FI FR GA GM GE DE GH GR GD GT GN GW GY HT HN HK HU IS IN ID IR IQ IE IL IT JM JP JO KZ KE KI KW KG LA LV LB LS LR LY LI LT LU MO MG MW MY MV ML MT MH MR MU MX FM MD MC MN ME MA MZ MM NA NR NP NL NZ NI NE NG KP MK NO OM PK PW PS PA PG PY PE PH PL PT PR QA RO RU RW KN LC VC WS SM ST SA SN RS SC SL SG SK SI SB SO ZA KR SS ES LK SD SR SE CH SY TW TJ TZ TH TL TG TO TT TN TR TM TV UG UA AE GB US UY UZ VU VA VE VN YE ZM ZW'.split(' ');
+    var n; try { n = new Intl.DisplayNames(['en'], { type: 'region' }); } catch (e) { n = null; }
+    codes.map(function (c) { return n ? n.of(c) : c; }).sort(function (a, b) { return a.localeCompare(b); }).forEach(function (t) { el.add(new Option(t, t)); });
+  }
+  function remember(keep) {
+    try {
+      if (keep) { localStorage.removeItem('st-session-only'); return; }
+      document.cookie = 'st_live=1; path=/; SameSite=Lax' + (location.protocol === 'https:' ? '; Secure' : '');
+      if (/(^|; )st_live=1/.test(document.cookie)) localStorage.setItem('st-session-only', '1');
+    } catch (e) { /* storage is off */ }
+  }
+
   // ---------- pages ----------
   var pages = {
     signup: function () {
-      var form = $('form'), name = $('#st-name'), email = $('#st-email'), pass = $('#st-pass'), pass2 = $('#st-pass2'), terms = $('#st-terms'), hp = $('#st-website'), btn = $('#st-submit');
+      var form = $('form'), name = $('#st-name'), email = $('#st-email'), pass = $('#st-pass'), pass2 = $('#st-pass2'), terms = $('#st-terms'), country = $('#st-country'), hp = $('#st-website'), btn = $('#st-submit');
       var started = Date.now();
+      fillCountries(country);
       wirePasswordUI(pass, email);
       sb.auth.getSession().then(function (r) { if (r.data.session) show('info', 'You are already logged in. Go to your account to manage it, or log out to create a different account.'); });
       email.addEventListener('blur', function () {
@@ -168,6 +198,7 @@
         var errs = [
           [name, checkName(name.value)],
           [email, checkEmail(email.value)],
+          [country, country.value ? '' : 'Choose your country.'],
           [pass, checkPassword(pass.value, email.value)],
           [pass2, !pass2.value ? 'Confirm your password.' : pass2.value !== pass.value ? 'Passwords do not match.' : '']
         ];
@@ -181,7 +212,7 @@
 
         var cleanEmail = email.value.trim().toLowerCase(), cleanName = name.value.trim().replace(/\s+/g, ' ');
         busy(btn, true, 'Creating your account…');
-        sb.auth.signUp({ email: cleanEmail, password: pass.value, options: { emailRedirectTo: url('confirm.html'), data: { full_name: cleanName } } }).then(function (r) {
+        sb.auth.signUp({ email: cleanEmail, password: pass.value, options: { emailRedirectTo: url('confirm.html'), data: { full_name: cleanName, country: country.value, terms: 'yes', terms_version: '2027-01' } } }).then(function (r) {
           busy(btn, false);
           if (r.error) { show('bad', friendly(r.error)); return; }
           // Supabase returns a user with no identities when the email is already registered
@@ -204,22 +235,26 @@
       var form = $('form'), email = $('#st-email'), pass = $('#st-pass'), btn = $('#st-submit'), resend = $('#st-resend');
       var next = new URLSearchParams(location.search).get('next');
       var dest = next && /^[a-z0-9\-\/]+\.html$/i.test(next) ? url(next) : url('portal/index.html');
-      sb.auth.getSession().then(function (r) { if (r.data.session) location.replace(dest); });
+      var keep = $('#st-keep'), wrong = 0, go = function () { location.replace(dest); };
+      sb.auth.getSession().then(function (r) { if (r.data.session) needsCode().then(function (y) { if (y) askCode(form, go); else go(); }); });
       wireResend(resend, function () { return email.value; });
       form.addEventListener('submit', function (ev) {
         ev.preventDefault(); clearMsg(); resend.classList.add('st-hidden');
         var e1 = checkEmail(email.value); setErr(email, e1);
         var e2 = pass.value ? '' : 'Enter your password.'; setErr(pass, e2);
         if (e1) { email.focus(); return; } if (e2) { pass.focus(); return; }
+        if (wrong >= 5) { show('bad', 'Too many wrong passwords. Wait a minute, or reset your password.'); return; }
         busy(btn, true, 'Logging in…');
         sb.auth.signInWithPassword({ email: email.value.trim().toLowerCase(), password: pass.value }).then(function (r) {
           busy(btn, false);
           if (r.error) {
             show('bad', friendly(r.error));
+            if (/invalid login/i.test(r.error.message) && ++wrong === 5) setTimeout(function () { wrong = 0; }, 60000);
             if (/not confirmed/i.test(r.error.message)) resend.classList.remove('st-hidden');
             return;
           }
-          location.href = dest;
+          remember(!keep || keep.checked);
+          needsCode().then(function (y) { if (y) askCode(form, go); else go(); });
         }, function (e) { busy(btn, false); show('bad', friendly(e)); });
       });
     },
@@ -298,15 +333,20 @@
         if (e1) { pass.focus(); return; } if (e2) { pass2.focus(); return; }
         if (!ready) { show('bad', 'This reset link is invalid or has expired. Request a new one.'); return; }
         busy(btn, true, 'Saving…');
+        needsCode().then(function (y) { if (y) { busy(btn, false); askCode(form, save); } else save(); });
+      });
+      function save() {
+        busy(btn, true, 'Saving…');
         sb.auth.updateUser({ password: pass.value }).then(function (r) {
           busy(btn, false);
-          if (r.error) { show('bad', friendly(r.error)); return; }
+          if (r.error) { form.classList.remove('st-hidden'); show('bad', friendly(r.error)); return; }
+          sb.rpc('st_security_notice', { p_what: 'password_reset' }).then(function () {}, function () {});
           form.classList.add('st-hidden');
           show('good', 'Your password has been changed. You are now logged in.');
           $('#st-again').classList.add('st-hidden'); $('#st-continue').classList.remove('st-hidden');
           history.replaceState(null, '', location.pathname);
         }, function (er) { busy(btn, false); show('bad', friendly(er)); });
-      });
+      }
     },
 
     account: function () {

@@ -90,7 +90,7 @@
       return;
     }
     err.textContent = '';
-    render(r);
+    render(r); document.dispatchEvent(new CustomEvent('st-ran', { detail: { label: (r.titles[0] || {}).text, text: 'TITLES\n' + sectionText('titles') + '\n\nDESCRIPTION\n' + sectionText('description') + '\n\nTAGS\n' + sectionText('tags') + '\n\nHASHTAGS\n' + sectionText('hashtags') + '\n\nKEYWORDS\n' + sectionText('keywords') } }));
     $('sec-titles').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
 

@@ -83,7 +83,7 @@
   function go() {
     var parts = (location.hash.replace(/^#\/?/, '') || '').split('/');
     var name = parts[0] || 'home', arg = decodeURIComponent(parts.slice(1).join('/'));
-    var navKey = { request: 'requests' }[name] || name;
+    var navKey = { request: 'requests', run: 'workspace', report: 'workspace' }[name] || name;
     document.querySelectorAll('[data-nav]').forEach(function (a) { a.classList.toggle('on', a.getAttribute('data-nav') === navKey); });
     document.body.classList.remove('nav-open'); U.closeModals();
     clear(view); window.scrollTo(0, 0);
@@ -641,7 +641,7 @@
         clear(body); setNav('n-unread', 0);
         body.appendChild(rows.length ? h('div', { class: 'panel' }, h('ul', { class: 'notes' }, rows.map(function (n) {
           var link = n.link && n.link.indexOf('/portal/') === 0 ? n.link.replace('/portal/', '') : null;
-          return h('li', { class: n.read ? '' : 'unread' }, h('div', { class: 'meta' }, h('span', { class: 'badge', text: U.label(n.kind, { request: 'Request', quotation: 'Quotation', invoice: 'Invoice', project: 'Project', deliverable: 'Files', revision: 'Revision', ticket: 'Support', security: 'Security', info: 'Info', announcement: 'Announcement', renewal: 'Renewal', maintenance: 'Maintenance' }) }), h('span', { text: dt(n.created_at) })),
+          return h('li', { class: n.read ? '' : 'unread' }, h('div', { class: 'meta' }, h('span', { class: 'badge', text: U.label(n.kind, { report: 'Report', ranking: 'Rankings', monitor: 'Monitoring', payment: 'Payment', activation: 'Subscription', expiry: 'Subscription', security: 'Security', announcement: 'Announcement', request: 'Request', quotation: 'Quotation', invoice: 'Invoice', project: 'Project', deliverable: 'Files', revision: 'Revision', ticket: 'Support', security: 'Security', info: 'Info', announcement: 'Announcement', renewal: 'Renewal', maintenance: 'Maintenance' }) }), h('span', { text: dt(n.created_at) })),
             h('b', { text: n.title }), h('p', { class: 'pre', text: n.body }), link ? h('a', { class: 'btn sm', href: link, text: 'Open' }) : null);
         }))) : h('div', { class: 'panel' }, h('div', { class: 'empty' }, h('b', { text: 'No notifications yet' }))));
       });
@@ -722,12 +722,12 @@
         });
         var g = h('div', { class: 'grid g-2' });
         g.appendChild(U.panel('Change password', pwForm));
-        g.appendChild(U.panel('Recent sign-ins', p.logins.length ? U.table([{ t: 'When', f: function (l) { return dt(l.at); } }, { t: 'IP address', f: function (l) { return l.ip || '—'; } }, { t: 'Device', f: function (l) { return h('span', { class: 'clip', text: (l.user_agent || '—').slice(0, 80) }); } }], p.logins) : h('p', { class: 'muted', text: 'No sign-ins recorded yet.' })));
+        g.appendChild(U.panel('Recent sign-ins', p.logins.length ? U.table([{ t: 'When', f: function (l) { return h('span', { class: 'nowrap', text: dt(l.at) }); } }, { t: 'IP address', f: function (l) { return l.ip || '—'; } }, { t: 'Device', f: function (l) { return h('span', { title: l.user_agent || '', text: l.user_agent ? window.STPortal.device(l.user_agent) : '—' }); } }], p.logins) : h('p', { class: 'muted', text: 'No sign-ins recorded yet.' })));
         body.appendChild(g);
         var del = (p.data_requests || []).filter(function (x) { return x.kind === 'deletion' && x.status === 'pending'; })[0];
         body.appendChild(h('div', { class: 'grid g-2', style: 'margin-top:16px' },
-          U.panel('Download your data', [h('p', { class: 'muted', text: 'Get a copy of everything we store about you: profile, requests, quotations, projects, invoices, payments, tickets and notifications, as one JSON file.' }),
-            h('button', { class: 'btn', type: 'button', onclick: function () { api('data.export').then(function (d) { U.download('socialtush-my-data-' + new Date().toISOString().slice(0, 10) + '.json', JSON.stringify(d, null, 2), 'application/json'); toast('Your data was downloaded.'); }, function (e) { toast(e.message, true); }); } }, U.icon(U.I.dl), 'Download my data')]),
+          U.panel('Download your data', [h('p', { class: 'muted', text: 'Get a copy of everything we store about you: profile, requests, quotations, projects, invoices, payments, tickets, notifications, websites, saved results and SEO reports, as one JSON file.' }),
+            h('button', { class: 'btn', type: 'button', onclick: function () { Promise.all([api('data.export'), window.STPortal.exportExtra ? window.STPortal.exportExtra() : null]).then(function (x) { var d = Object.assign({}, x[0], { account_tools: x[1] }); U.download('socialtush-my-data-' + new Date().toISOString().slice(0, 10) + '.json', JSON.stringify(d, null, 2), 'application/json'); toast('Your data was downloaded.'); }, function (e) { toast(e.message, true); }); } }, U.icon(U.I.dl), 'Download my data')]),
           U.panel('Delete my account', del ? h('div', { class: 'alert amber', text: 'Your deletion request from ' + dOnly(del.created_at) + ' is being processed. We will confirm by email.' }) : [h('p', { class: 'muted', text: 'We will delete your account and personal data. Invoices and payment records are kept as the law requires.' }),
             h('button', { class: 'btn danger', type: 'button', text: 'Request account deletion', onclick: function () {
               var note = area({ maxlength: 1000, placeholder: 'Optional: tell us why' });
@@ -737,6 +737,9 @@
       });
     });
   };
+
+  // the account screens (account-hub.js) plug in here
+  window.STPortal = { sb: sb, api: api, routes: routes, page: page, setHeader: setHeader, back: back, refreshCounts: refreshCounts, view: function () { return view; }, me: function () { return ME; }, exportExtra: null };
 
   // ------------------------------------------------------------------ boot
   function gate(title, text, actions) {
@@ -770,6 +773,12 @@
   }
   sb.auth.getSession().then(function (r) {
     if (!r.data.session) return gate('Log in to your dashboard', 'Sign in to manage your requests, projects, invoices and support tickets.', [h('a', { class: 'btn primary', href: '/login?next=portal/index.html', text: 'Log in' }), h('a', { class: 'btn', href: '/signup', text: 'Create an account' })]);
+    return sb.auth.mfa.getAuthenticatorAssuranceLevel().then(function (l) {
+      if (l.data && l.data.nextLevel === 'aal2' && l.data.currentLevel !== 'aal2') { location.replace('/login?next=portal/index.html'); return; }
+      return enter();
+    });
+  });
+  function enter() {
     return api('whoami').then(function (me) {
       ME = me;
       if (me.status !== 'active') return gate('Account ' + (me.status || 'unavailable'), me.status === 'suspended' ? 'Your account is suspended. Contact support@socialtush.com for help.' : 'Your account is not active.', [h('a', { class: 'btn', href: 'mailto:support@socialtush.com', text: 'Email support' })]);
@@ -781,5 +790,5 @@
       if (e.status === 401) gate('Session expired', 'Please log in again.', [h('a', { class: 'btn primary', href: '/login?next=portal/index.html', text: 'Log in' })]);
       else gate('Could not load', e.message, [h('button', { class: 'btn primary', type: 'button', text: 'Try again', onclick: function () { location.reload(); } })]);
     });
-  });
+  }
 })();

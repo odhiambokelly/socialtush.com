@@ -26,7 +26,7 @@
     clone.classList.add('st-account-link');
     clone.dataset.stAuth = '1';
     clone.removeAttribute('data-close-location');
-    clone.href = new URL(inside ? 'dashboard.html' : 'login.html', BASE).href;
+    clone.href = new URL(inside ? 'portal/' : 'login.html', BASE).href;
     clone.setAttribute('aria-label', inside ? 'My dashboard' : 'Log in or sign up');
     clone.title = inside ? 'My dashboard' : 'Log in / Sign up';
     a.parentNode.replaceChild(clone, a);

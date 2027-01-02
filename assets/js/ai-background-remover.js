@@ -69,6 +69,7 @@
       else status('ok', msg);
       $('bg-stat-subject').textContent = Math.round(m.coverage * 100) + '% of the image';
       $('bg-stat-res').textContent = st.w + ' × ' + st.h + ' (unchanged)';
+      document.dispatchEvent(new CustomEvent('st-ran', { detail: { label: 'Background removed from an image of ' + st.w + ' × ' + st.h } }));
       render(); $('bg-result').hidden = false; $('bg-result').scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   }

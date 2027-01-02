@@ -65,13 +65,16 @@
 
   async function ask(feature, messages, opts) {
     opts = opts || {};
-    var t0 = performance.now(), live = $('stu-live'), n = 0, buf = '', raf = 0;
+    var t0 = performance.now(), live = $('stu-live'), n = 0, buf = '', raf = 0; writing++;
     try {
       var r = await Eng.run(messages, { maxTokens: opts.maxTokens || 450, temperature: opts.temperature || 0, repeatPenalty: opts.repeatPenalty, onToken: function (t) { n++; if (opts.live !== false && live) { buf += t; if (!raf) raf = requestAnimationFrame(function () { raf = 0; live.textContent = (live.textContent + buf).slice(-160); buf = ''; }); } if (opts.onToken) opts.onToken(t); } });
-      E.track(feature, true, performance.now() - t0);
+      E.track(feature, true, performance.now() - t0); writing--; keep(feature, r.text);
       return r.text;
-    } catch (e) { E.track(feature, false, performance.now() - t0, e.message); throw e; }
+    } catch (e) { writing--; E.track(feature, false, performance.now() - t0, e.message); throw e; }
   }
+  // logged in: one entry for everything written in one go (st-track.js)
+  var wrote = [], writing = 0, wroteT = 0, NAMES = { strategy: 'Strategy', platform_ad: 'Ad', variations: 'Ad variation', hashtags: 'Hashtags', audience: 'Audience', image: 'Image ideas', improve: 'Improved ad', keyword_research: 'Headlines', calendar: 'Content calendar', assistant: 'Assistant' };
+  function keep(feature, text) { clearTimeout(wroteT); wrote.push((NAMES[feature] || feature).toUpperCase() + '\n' + text); wroteT = setTimeout(function later() { if (writing) { wroteT = setTimeout(later, 3000); return; } var t = wrote.join('\n\n'), b = S.input || {}; wrote = []; document.dispatchEvent(new CustomEvent('st-ran', { detail: { label: b.product || b.business || NAMES[feature], text: t } })); }, 3000); }
   function running(on, text) { $('stu-run').hidden = !on; if (text) $('stu-run-text').textContent = text; if (on) $('stu-live').textContent = ''; }
 
   // ------------------------------------------------------------------ selects, tabs, wizard

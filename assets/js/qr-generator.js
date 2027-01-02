@@ -53,7 +53,7 @@ function schedule() {
   timer = setTimeout(() => { render(); busy.hidden = true; }, 200);
 }
 
-function download(blob, name) {
+function download(blob, name) { document.dispatchEvent(new CustomEvent('st-ran', { detail: { label: 'QR code ' + name.split('.').pop().toUpperCase() } }));
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url; a.download = name; a.rel = 'noopener';

@@ -585,6 +585,11 @@ Deno.serve(async (req) => {
     if (token.split('.').length !== 3) throw new HttpError(401, 'Please log in.');
     const { data: u, error: uErr } = await admin.auth.getUser(token);
     if (uErr || !u.user) throw new HttpError(401, 'Your session has expired. Please log in again.');
+    // two-step login: the password alone is not enough for an account that turned it on (getUser has verified the token)
+    if ((u.user.factors ?? []).some((f) => f.status === 'verified')) {
+      let aal = ''; try { aal = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).aal; } catch { /* treated as the first step only */ }
+      if (aal !== 'aal2') throw new HttpError(401, 'Enter the code from your authenticator app to continue.', 'mfa_required');
+    }
     const me = u.user.id, myEmail = u.user.email ?? '';
     rateLimit('r:' + me, 300, 60_000);
 

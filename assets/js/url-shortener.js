@@ -48,7 +48,7 @@ $('us-form').addEventListener('submit', async (e) => {
     const slug = nameBox.value.replace(/^-+|-+$/g, '');
     const r = await call('create', { url: urlBox.value, slug: slug || undefined });
     links = [{ slug: r.slug, key: r.key, url: r.url, at: Date.now() }, ...links]; save(links); stats[r.slug] = { clicks: 0, week: 0, status: 'active' };
-    result(r); list(); $('us-form').reset(); $('us-see').textContent = SHOW + 'your-name';
+    result(r); list(); document.dispatchEvent(new CustomEvent('st-ran', { detail: { label: full(r.slug) + ' → ' + r.url, text: 'Short link: https://' + full(r.slug).replace(/^https?:\/\//, '') + '\nOpens: ' + r.url } })); $('us-form').reset(); $('us-see').textContent = SHOW + 'your-name';
   } catch (x) { fail(x.message); }
   go.disabled = false; go.textContent = 'Shorten link';
 });

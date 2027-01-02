@@ -90,6 +90,7 @@ async function render(sb, user, up) {
     if (!url) { status.textContent = 'Enter a full web address, for example https://example.com/page.'; input.focus(); return; }
     const { error: err } = await sb.from('seo_monitors').insert({ url, label: label.value.trim() || null, frequency: freq.value });
     if (err) { status.textContent = err.code === '23505' ? 'You already monitor that page.' : err.message; return; }
+    document.dispatchEvent(new CustomEvent('st-ran', { detail: { label: 'Started monitoring ' + url } }));
     render(sb, user, up);
   } },
     h('h2', { text: 'Add a page to monitor' }),

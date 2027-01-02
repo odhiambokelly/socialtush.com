@@ -2,6 +2,13 @@
  * admin-edited Terms / Privacy text, and the account-status notice for suspended or deleted accounts.
  * Reads only the public settings (Row Level Security hides the private ones). The server enforces every rule
  * on its own; this file only tells visitors what is going on. */
+// "Keep me logged in" was not ticked: forget the sign-in once the browser has been closed (the cookie ends with it)
+try {
+  if (localStorage.getItem('st-session-only') && !/(^|; )st_live=1/.test(document.cookie)) {
+    Object.keys(localStorage).forEach(function (k) { if (/^sb-.*-auth-token/.test(k)) localStorage.removeItem(k); });
+    localStorage.removeItem('st-session-only');
+  }
+} catch (e) { /* storage is off */ }
 (function () {
   'use strict';
   var cfg = window.SOCIALTUSH_AUTH || { supabaseUrl: 'https://uqkwygjmhpegfwaxejut.supabase.co', supabaseAnonKey: 'sb_publishable_QN28d3adIiM23rMtf_Gsfw_JuovjB75' };
@@ -77,6 +84,18 @@
       .then(function (r) { return r.ok ? r.json() : []; })
       .then(function (rows) { var S = {}; (rows || []).forEach(function (r) { S[r.key] = r.value; }); try { sessionStorage.setItem(KEY, JSON.stringify({ t: Date.now(), s: S })); } catch (e) {} return S; });
   }
+  // logged in: the tools' finished runs go to the customer's account (st-track.js, loaded at the first use)
+  (function () {
+    if (!session()) return; var queue = [], loading = false;
+    function load() {
+      if (loading) return; loading = true;
+      (window.SOCIALTUSH_AUTH ? [] : ['/assets/js/auth-config.js?v=3']).concat('/assets/js/tools-registry.js?v=1', '/assets/js/st-track.js?v=1').reduce(function (p, src) { return p.then(function () { return new Promise(function (ok, bad) { var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = bad; document.head.appendChild(s); }); }); }, Promise.resolve()).then(function () { flush(); }, function () {});
+    }
+    function flush() { var t = window.stTrack; if (!t) return; queue.splice(0).forEach(function (d) { if (d) t.ran(d); else t.touch(); }); }
+    document.addEventListener('st-ran', function (e) { queue.push(e.detail || {}); load(); flush(); });
+    function first(e) { if (!e.isTrusted || !e.target.closest || !e.target.closest('main button, main input, main textarea, main select, main [role=button]')) return; document.removeEventListener('input', first, true); document.removeEventListener('click', first, true); queue.push(null); load(); flush(); }
+    document.addEventListener('input', first, true); document.addEventListener('click', first, true);
+  })();
   // account status for signed-in visitors (client pages only)
   function session() {
     try {

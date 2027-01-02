@@ -1108,6 +1108,7 @@
       $('#gate').hidden = true; $('#app').hidden = false;
       window.addEventListener('hashchange', go); go();
     }, function (e) {
+      if (e.code === 'mfa_required') { location.replace('/login?next=admin/index.html'); return; }
       if (e.status === 403) gate('No access', 'Your account (' + r.data.session.user.email + ') is not an administrator. This attempt has been logged.', [h('a', { class: 'btn', href: '/account', text: 'Go to my account' })]);
       else if (e.status === 401) gate('Session expired', 'Please log in again.', [h('a', { class: 'btn primary', href: '/login?next=admin/index.html', text: 'Log in' })]);
       else gate('Could not load', e.message, [h('button', { class: 'btn primary', type: 'button', text: 'Try again', onclick: function () { location.reload(); } })]);

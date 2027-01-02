@@ -75,7 +75,7 @@
         return chain.then(function () { return savePdf(out).then(function (bytes) { return { bytes: bytes, pages: out.getPageCount() }; }); });
       });
     }).then(function (r) {
-      TL.download(pdfBlob(r.bytes), 'merged.pdf');
+      TL.download(pdfBlob(r.bytes), 'merged.pdf'); document.dispatchEvent(new CustomEvent('st-ran', { detail: { label: 'PDFs merged, ' + r.pages + ' pages' } }));
       TL.say(mSt, '✓ Merged into merged.pdf: ' + r.pages + ' pages, ' + TL.bytes(r.bytes.length) + '.', 'ok');
     }).catch(function (e) { TL.say(mSt, e.message, 'bad'); }).then(function () { busy(btn, false, 'Merge PDFs'); });
   });
@@ -127,11 +127,11 @@
     }).then(function (outs) {
       var b = base(sFile.name);
       var label = function (g) { return g.length === 1 ? 'page-' + (g[0] + 1) : 'pages-' + (g[0] + 1) + '-' + (g[g.length - 1] + 1); };
-      if (outs.length === 1) { var nm = b + '-' + label(groups[0]) + '.pdf'; TL.download(pdfBlob(outs[0]), nm); TL.say(sSt, '✓ Saved ' + nm + ' (' + TL.bytes(outs[0].length) + ').', 'ok'); return; }
+      if (outs.length === 1) { var nm = b + '-' + label(groups[0]) + '.pdf'; TL.download(pdfBlob(outs[0]), nm); document.dispatchEvent(new CustomEvent('st-ran', { detail: { label: 'PDF pages extracted' } })); TL.say(sSt, '✓ Saved ' + nm + ' (' + TL.bytes(outs[0].length) + ').', 'ok'); return; }
       return fflate().then(function (F) {
         var z = {}; outs.forEach(function (o, i) { z[b + '-' + label(groups[i]) + '.pdf'] = o; });
         var zip = F.zipSync(z, { level: 0 });
-        TL.download(new Blob([zip], { type: 'application/zip' }), b + '-split.zip');
+        TL.download(new Blob([zip], { type: 'application/zip' }), b + '-split.zip'); document.dispatchEvent(new CustomEvent('st-ran', { detail: { label: 'PDF split into ' + outs.length + ' files' } }));
         TL.say(sSt, '✓ Split into ' + outs.length + ' PDFs, saved together in ' + b + '-split.zip (' + TL.bytes(zip.length) + ').', 'ok');
       });
     }).catch(function (e) { TL.say(sSt, e.message, 'bad'); }).then(function () { busy(btn, false, 'Split PDF'); });
@@ -202,7 +202,7 @@
         });
       });
     }).then(function (bytes) {
-      var nm = base(oFile.name) + '-organised.pdf'; TL.download(pdfBlob(bytes), nm);
+      var nm = base(oFile.name) + '-organised.pdf'; TL.download(pdfBlob(bytes), nm); document.dispatchEvent(new CustomEvent('st-ran', { detail: { label: 'PDF pages organised' } }));
       TL.say(oSt, '✓ Saved ' + nm + ' (' + oPages.length + ' pages, ' + TL.bytes(bytes.length) + ').', 'ok');
     }).catch(function (e) { TL.say(oSt, e.message, 'bad'); }).then(function () { busy(btn, false, 'Save PDF'); });
   });
@@ -252,7 +252,7 @@
     job.then(function (bytes) {
       var saved = cFile.size - bytes.length, pct = Math.round(saved / cFile.size * 100);
       if (saved <= 0) { TL.say(cSt, 'This PDF is already well optimised: the result (' + TL.bytes(bytes.length) + ') was not smaller, so nothing was downloaded. Try a stronger level.', 'bad'); return; }
-      var nm = base(cFile.name) + '-compressed.pdf'; TL.download(pdfBlob(bytes), nm);
+      var nm = base(cFile.name) + '-compressed.pdf'; TL.download(pdfBlob(bytes), nm); document.dispatchEvent(new CustomEvent('st-ran', { detail: { label: 'PDF compressed' } }));
       TL.say(cSt, '✓ ' + TL.bytes(cFile.size) + ' → ' + TL.bytes(bytes.length) + ' (' + pct + '% smaller). Saved ' + nm + '.', 'ok');
     }).catch(function (e) { TL.say(cSt, e.message || String(e), 'bad'); }).then(function () { busy(btn, false, 'Compress PDF'); });
   });

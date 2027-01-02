@@ -81,6 +81,8 @@ form.addEventListener('submit', async (e) => {
     report = await crawl(typed, opts, (p) => renderProgress(p, opts), controller.signal);
     if (report.home) input.value = report.home;
     renderReport(report);
+    if (!report.site.fatal && Object.keys(localStorage).some((k) => /^sb-.+-auth-token$/.test(k))) { const b = out.querySelector('.seo-save'); if (b) b.click(); } // logged in: the report goes into the customer's history by itself
+    if (!report.site.fatal) document.dispatchEvent(new CustomEvent('st-ran', { detail: { label: new URL(report.home || typed).hostname, el: document.getElementById('seo-panel') ? out : null, path: '/seo-checker?run=1&url=' + encodeURIComponent(report.home || typed) } }));
   } catch (x) {
     if (x && x.name === 'AbortError') err.textContent = 'Stopped before the first page was loaded.';
     else err.textContent = (x && x.message) || 'The check failed. Please try again.';
@@ -352,9 +354,9 @@ function saveButton(label, save) {
       const store = await import('./st-store.js?v=1');
       const r = await save(store);
       msg.textContent = '';
-      if (r.where === 'account') msg.append('Saved. ', h('a', { href: 'dashboard.html', text: 'Open my dashboard' }));
-      else if (r.reason === 'logged-out') msg.append('Saved on this device. ', h('a', { href: 'login.html?next=dashboard.html', text: 'Log in' }), ' or ', h('a', { href: 'signup.html', text: 'create a free account' }), ' to track it in your dashboard.');
-      else msg.append('Saved on this device (account sync is not switched on yet). ', h('a', { href: 'dashboard.html', text: 'Open my dashboard' }));
+      if (r.where === 'account') msg.append('Saved. ', h('a', { href: '/portal/#/workspace', text: 'Open my workspace' }));
+      else if (r.reason === 'logged-out') msg.append('Saved on this device. ', h('a', { href: 'login.html?next=portal/', text: 'Log in' }), ' or ', h('a', { href: 'signup.html', text: 'create a free account' }), ' to track it in your dashboard.');
+      else msg.append('Saved on this device (account sync is not switched on yet). ', h('a', { href: '/portal/#/workspace', text: 'Open my workspace' }));
       btn.textContent = 'Saved ✓';
     } catch (x) { msg.textContent = 'Could not save: ' + x.message; btn.disabled = false; }
   } }, label);

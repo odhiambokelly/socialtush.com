@@ -139,7 +139,7 @@
       if (r.blob.type !== fmt.value) TL.say(st, 'Your browser does not support saving as ' + fmt.value.split('/')[1].toUpperCase() + '; saved as PNG instead.', 'bad');
       var ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[r.blob.type] || 'png';
       var name = fileName + '-' + r.w + 'x' + r.h + '.' + ext;
-      TL.download(r.blob, name);
+      TL.download(r.blob, name); document.dispatchEvent(new CustomEvent('st-ran', { detail: { label: 'Image resized to ' + r.w + ' × ' + r.h } }));
       if (lastUrl) URL.revokeObjectURL(lastUrl);
       lastUrl = URL.createObjectURL(r.blob); $('ir-result').src = lastUrl; $('ir-resultbox').hidden = false;
       $('ir-resultinfo').textContent = name + ' · ' + TL.bytes(r.blob.size);

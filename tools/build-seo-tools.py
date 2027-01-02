@@ -413,7 +413,7 @@ def tool_page(t):
   <ul class="stt-related">{rel}<li><a href="seo-tools">All free SEO tools</a></li></ul>
 </div></section>
 
-</main>''' + FOOTER + f'''<script type="module" src="assets/js/seo-tools.js?v=8"></script>
+</main>''' + FOOTER + f'''<script type="module" src="assets/js/seo-tools.js?v=10"></script>
 <script src="assets/js/auth-nav.js?v=3"></script>
 <script src="/assets/js/falling-stars.js?v=2" defer></script>
 </body>
@@ -645,7 +645,7 @@ def monitor_page():
 </div></section>
 </main>'''
     return (page + HEADER + body + FOOTER +
-            '<script src="assets/js/auth-config.js?v=2"></script>\n<script type="module" src="assets/js/seo-monitor.js?v=2"></script>\n'
+            '<script src="assets/js/auth-config.js?v=3"></script>\n<script type="module" src="assets/js/seo-monitor.js?v=2"></script>\n'
             '<script src="assets/js/auth-nav.js?v=3"></script>\n<script src="/assets/js/falling-stars.js?v=2" defer></script>\n</body>\n</html>\n')
 
 # ------------------------------------------------------------------ write

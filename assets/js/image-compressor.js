@@ -233,6 +233,7 @@
     }
     running = false; overall.hidden = true; overallBar.style.width = '0';
     var ok = items.filter(function (i) { return i.status === 'done'; }).length, bad = items.filter(function (i) { return i.status === 'error'; }).length;
+    if (!cancelled && ok) document.dispatchEvent(new CustomEvent('st-ran', { detail: { label: ok + ' image' + (ok === 1 ? '' : 's') + ' compressed' } }));
     if (!cancelled) say(ok + ' image' + (ok === 1 ? '' : 's') + ' processed' + (bad ? ', ' + bad + ' failed' : '') + '.', bad && !ok ? 'bad' : 'ok');
     refresh();
     if (rerun && !cancelled) { var r2 = rerun; rerun = null; run(r2 === 'new'); } else rerun = null;

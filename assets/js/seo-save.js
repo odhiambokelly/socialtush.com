@@ -1,6 +1,6 @@
 /* SocialTush /seo: keeps saved work in the visitor's account. Without a login the work lives only in this tab.
    Every save names the version it is based on, so two open devices never overwrite each other: they are merged. */
-import { h } from './seo-ui.js?v=1';
+import { h } from './seo-ui.js?v=2';
 import { client, currentUser, notSetUp } from './st-store.js?v=1';
 import { mergeSaved } from './seo-plus-core.js?v=1';
 

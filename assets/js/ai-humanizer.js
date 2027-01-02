@@ -100,7 +100,7 @@
     running = true; buttons.forEach(function (b) { b.disabled = true; }); busy.classList.add('on');
     $('hz-busy-text').textContent = op === 'summarize' ? 'Ranking sentences…' : 'Analysing and rewriting…';
     var t0 = performance.now();
-    engine(text, opts).then(function (r) { show(r, opts, text); $('hz-time').textContent = 'Processed on your device in ' + Math.max(1, Math.round(performance.now() - t0)) + ' ms.'; },
+    engine(text, opts).then(function (r) { show(r, opts, text); if (r.ok && r.status !== 'failed') document.dispatchEvent(new CustomEvent('st-ran', { detail: { label: text.trim().slice(0, 80), text: r.text } })); $('hz-time').textContent = 'Processed on your device in ' + Math.max(1, Math.round(performance.now() - t0)) + ' ms.'; },
       function (err) { setStatus('failed', 'Not completed', [err.message || 'Something went wrong. Your text was not changed.']); })
       .then(function () { running = false; buttons.forEach(function (b) { b.disabled = false; }); busy.classList.remove('on'); });
   }
