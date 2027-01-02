@@ -62,12 +62,14 @@ async function jiCreateInvoice(subId: string, actor: string, ip: string | null, 
 
 // ---------------------------------------------------------------- permissions
 type Role = 'superadmin' | 'admin';
-const READ = new Set(['me', 'billing.status', 'billing.list', 'stats', 'clients.list', 'client.get', 'subs.list', 'payments.list', 'payment.get', 'notify.list', 'audit.list', 'settings.get', 'export', 'client.export']);
+const READ = new Set(['me', 'billing.status', 'billing.list', 'stats', 'clients.list', 'client.get', 'subs.list', 'payments.list', 'payment.get', 'notify.list', 'audit.list', 'settings.get', 'export', 'client.export',
+  'overview', 'activity', 'search', 'tools.list', 'tool.get', 'client.more', 'reconcile', 'system', 'storage', 'engines', 'security', 'email.status', 'jobs', 'backups.list', 'services.status']);
 const ADMIN_WRITE = new Set(['client.update', 'billing.invoice', 'sub.create', 'sub.change', 'payment.record', 'notify.send']);
 const SUPER_ONLY = new Set(['client.email', 'client.status:suspended', 'client.status:deleted', 'client.status:active', 'client.delete',
-  'payment.correct', 'settings.set', 'plan.save', 'role.set', 'billing.connect']);
+  'payment.correct', 'settings.set', 'plan.save', 'role.set', 'billing.connect',
+  'tool.save', 'plan.delete', 'client.verify', 'client.reset', 'client.signout', 'client.mfa_reset', 'session.end', 'job.set', 'email.test', 'backup.run', 'backup.verify', 'backup.download', 'backup.delete']);
 // actions that need the caller's password again
-const REAUTH = new Set(['client.email', 'client.status:suspended', 'client.status:deleted', 'client.delete', 'payment.correct', 'role.set']);
+const REAUTH = new Set(['client.email', 'client.status:suspended', 'client.status:deleted', 'client.delete', 'payment.correct', 'role.set', 'client.verify', 'client.mfa_reset', 'backup.download', 'backup.delete']);
 
 function allowed(role: Role, key: string) {
   if (role === 'superadmin') return true;
@@ -118,7 +120,9 @@ async function verifyPassword(email: string, password: unknown, apikey: string) 
     method: 'POST', headers: { apikey: ANON_KEY || apikey, 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, password }),
   });
-  await res.body?.cancel();
+  const t = await res.json().catch(() => null);
+  // checking a password opens a session; close that one again so it does not stay in the list of signed-in devices
+  if (res.ok && t?.access_token) await fetch(`${SB_URL}/auth/v1/logout?scope=local`, { method: 'POST', headers: { apikey: ANON_KEY || apikey, Authorization: `Bearer ${t.access_token}` } }).then((r) => r.body?.cancel()).catch(() => {});
   return res.ok;
 }
 
@@ -172,6 +176,67 @@ const STATUS_NOTICE: Record<string, { kind: string; title: string; body: (reason
 };
 const REASON_LABEL: Record<string, string> = { payment: 'payment issue', tos: 'terms of service violation', suspicious: 'suspicious activity', admin: 'administrative decision', other: 'other' };
 
+// ---------------------------------------------------------------- backups: every table as compressed JSON in a private bucket
+const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
+async function backupMake(kind: 'manual' | 'scheduled') {
+  const { data: row, error } = await admin.from('backups').insert({ kind }).select('id, created_at').single();
+  if (error) throw new HttpError(500, 'The backup could not be started.');
+  try {
+    const names = ['auth.users', ...await rpc<string[]>('st_backup_tables', {})], tables: Record<string, number> = {};
+    let total = 0;
+    const enc = new TextEncoder();
+    const body = new ReadableStream<Uint8Array>({
+      async start(c) {
+        try {
+          c.enqueue(enc.encode(`{"format":"socialtush-backup-1","created_at":${JSON.stringify(row.created_at)},"tables":{`));
+          for (const [i, t] of names.entries()) {
+            c.enqueue(enc.encode(`${i ? ',' : ''}${JSON.stringify(t)}:[`)); let n = 0;
+            for (;;) {
+              const rows = await rpc<unknown[]>('st_backup_rows', { p_table: t, p_offset: n, p_limit: 500 });
+              if (rows.length) c.enqueue(enc.encode((n ? ',' : '') + rows.map((r) => JSON.stringify(r)).join(',')));
+              n += rows.length; if (rows.length < 500) break;
+            }
+            tables[t] = n; total += n; c.enqueue(enc.encode(']'));
+          }
+          c.enqueue(enc.encode('}}')); c.close();
+        } catch (e) { c.error(e); }
+      },
+    });
+    const gz = await new Response(body.pipeThrough(new CompressionStream('gzip') as unknown as ReadableWritablePair<Uint8Array, Uint8Array>)).arrayBuffer();
+    const path = `${String(row.created_at).slice(0, 10)}/${row.id}.json.gz`, sha256 = hex(await crypto.subtle.digest('SHA-256', gz));
+    const up = await admin.storage.from('backups').upload(path, gz, { contentType: 'application/gzip' });
+    if (up.error) throw new Error(up.error.message);
+    await admin.from('backups').update({ status: 'done', path, bytes: gz.byteLength, sha256, tables, total_rows: total }).eq('id', row.id);
+    const checked = await backupVerify(row.id);
+    if (kind === 'scheduled') {                                                       // the newest 14 daily backups stay; manual ones are never removed automatically
+      const { data: old } = await admin.from('backups').select('id, path').eq('kind', 'scheduled').order('created_at', { ascending: false }).range(14, 60);
+      for (const o of old ?? []) { if (o.path) await admin.storage.from('backups').remove([o.path]); await admin.from('backups').delete().eq('id', o.id); }
+    }
+    return { id: row.id, bytes: gz.byteLength, rows: total, ...checked };
+  } catch (e) {
+    await admin.from('backups').update({ status: 'failed', error: String((e as Error).message ?? e).slice(0, 300) }).eq('id', row.id);
+    console.error('backup', String(e)); throw new HttpError(502, 'The backup failed. Nothing was changed. See the backup list for the reason.');
+  }
+}
+// reads the stored file back: same fingerprint, readable, and the same number of records in every table
+async function backupVerify(id: string) {
+  const { data: b } = await admin.from('backups').select('*').eq('id', id).maybeSingle();
+  if (!b?.path) throw new HttpError(404, 'This backup has no file.');
+  let result = 'ok';
+  const f = await admin.storage.from('backups').download(b.path);
+  if (f.error || !f.data) result = 'The file could not be read.';
+  else {
+    const buf = await f.data.arrayBuffer();
+    if (hex(await crypto.subtle.digest('SHA-256', buf)) !== b.sha256) result = 'The file was changed after it was made.';
+    else try {
+      const j = JSON.parse(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip') as unknown as ReadableWritablePair<Uint8Array, Uint8Array>)).text());
+      for (const [t, n] of Object.entries(b.tables as Record<string, number>)) if (!Array.isArray(j.tables?.[t]) || j.tables[t].length !== n) { result = `Table ${t} is not complete.`; break; }
+    } catch { result = 'The file is damaged.'; }
+  }
+  await admin.from('backups').update({ verified_at: new Date().toISOString(), verify_result: result }).eq('id', id);
+  return { verified: result === 'ok', verify_result: result };
+}
+
 // ---------------------------------------------------------------- handler
 Deno.serve(async (req) => {
   const origin = req.headers.get('origin');
@@ -187,6 +252,15 @@ Deno.serve(async (req) => {
   let actorId: string | null = null, actorEmail = '', actionKey = '';
 
   try {
+    // the daily backup has no user: it proves itself with a one-time code that only the database can issue
+    if (!req.headers.get('Authorization')) {
+      const j = await req.clone().json().catch(() => ({}));
+      if (j?.action === 'backup.scheduled') {
+        rateLimit('backup', 6, 3600_000);
+        if (!await rpc<boolean>('st_backup_token_use', { p_token: str(j.token, 100) })) throw new HttpError(401, 'Not allowed.');
+        const r = await backupMake('scheduled'); return reply({ ok: true, id: r.id });
+      }
+    }
     const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
     if (token.split('.').length !== 3) throw new HttpError(401, 'Please log in.');
     const { data: u, error: uErr } = await admin.auth.getUser(token);
@@ -236,6 +310,17 @@ Deno.serve(async (req) => {
       }
     }
     const A = { p_actor: actorId, p_ip: ip, p_ua: ua };
+    const span = (days = 30, max = 400) => {
+      const to = date(b.to) ?? new Date().toISOString(), from = date(b.from) ?? new Date(Date.now() - days * 864e5).toISOString();
+      if (+new Date(to) < +new Date(from) || +new Date(to) - +new Date(from) > max * 864e5) throw new HttpError(400, `Choose a range of up to ${max} days.`);
+      return { p_from: from, p_to: to };
+    };
+    const person = async () => {
+      const id = uuid(b.id), { data: p } = await admin.from('profiles').select('email, full_name').eq('id', id).maybeSingle();
+      if (!p) throw new HttpError(404, 'Client not found.');
+      return { id, email: String(p.email), name: p.full_name as string | null };
+    };
+    const note = (p_action: string, id: string, p_new: unknown = null) => rpc('st_audit', { ...A, p_action, p_target_type: 'client', p_target_id: id, p_old: null, p_new });
 
     switch (action) {
       // ------------------------------------------------ reads
@@ -352,9 +437,12 @@ Deno.serve(async (req) => {
         const notify = b.notify === undefined ? setting?.value !== false : b.notify === true;
         const tpl = STATUS_NOTICE[status];
         if (notify && tpl && before.status !== status && !(status === 'active' && before.status === 'active')) {
-          const text = tpl.body(REASON_LABEL[str(b.reason, 20)] ?? '');
-          const n = await rpc<{ batch_id: string }>('st_admin_notify', { ...A, p_users: [id], p_audience: 'one', p_kind: tpl.kind, p_title: tpl.title, p_body: text, p_email: true });
-          notice = await deliverBatch(n.batch_id, tpl.title, text);
+          const reasonText = REASON_LABEL[str(b.reason, 20)] ?? '';
+          const { data: own } = await admin.from('platform_settings').select('value').eq('key', 'email_texts').maybeSingle();
+          const mine = (own?.value as Record<string, { title?: string; body?: string }> | null)?.[status];       // the owner's own wording, when there is one
+          const title = mine?.title || tpl.title, text = mine?.body ? mine.body.replaceAll('{reason}', reasonText || 'not given') : tpl.body(reasonText);
+          const n = await rpc<{ batch_id: string }>('st_admin_notify', { ...A, p_users: [id], p_audience: 'one', p_kind: tpl.kind, p_title: title, p_body: text, p_email: true });
+          notice = await deliverBatch(n.batch_id, title, text);
         }
         return reply({ profile: result, notice });
       }
@@ -375,6 +463,89 @@ Deno.serve(async (req) => {
           p_detail: 'Account and personal tool data removed; payments and subscriptions kept for financial records' });
         return reply({ ok: true });
       }
+      // ------------------------------------------------ Control Centre reports
+      case 'overview': return reply(await rpc('st_admin_overview', span()));
+      case 'activity': return reply(await rpc('st_admin_activity', { p_limit: intIn(b.limit, 20, 1, 50) }));
+      case 'search': { const q = str(b.q, 80); return reply(q.length < 2 ? [] : await rpc('st_admin_search', { p_q: q })); }
+      case 'tools.list': { const s = span(); return reply(await rpc('st_admin_tools', { p_from: s.p_from.slice(0, 10), p_to: s.p_to.slice(0, 10) })); }
+      case 'tool.get': { const s = span(); return reply(await rpc('st_admin_tool', { p_id: str(b.id, 60), p_from: s.p_from.slice(0, 10), p_to: s.p_to.slice(0, 10) })); }
+      case 'client.more': return reply(await rpc('st_admin_client_more', { p_id: uuid(b.id) }));
+      case 'reconcile': return reply(await rpc('st_admin_reconcile', {}));
+      case 'system': return reply(await rpc('st_admin_system', {}));
+      case 'storage': return reply(await rpc('st_admin_storage', {}));
+      case 'engines': return reply(await rpc('st_admin_engines', span()));
+      case 'security': return reply(await rpc('st_admin_security', { p_actor: actorId }));
+      case 'email.status': return reply({ ...await rpc<Record<string, unknown>>('st_admin_email', {}), connected: !!HTSEND_KEY, from: FROM });
+      case 'jobs': return reply(await rpc('st_admin_jobs', {}));
+      case 'backups.list': return reply(await rpc('st_admin_backups', {}));
+      // which private keys are stored: only yes or no, the values never leave the server
+      case 'services.status': return reply({ keys: { htsend: !!HTSEND_KEY, jamesinvoicing: !!JI_KEY } });
+
+      // ------------------------------------------------ Control Centre changes
+      case 'tool.save': {
+        const d = (b.data ?? {}) as Record<string, unknown>, out: Record<string, unknown> = {};
+        for (const k of ['enabled', 'maintenance', 'visible']) if (k in d) out[k] = d[k] === true;
+        if ('access' in d) { if (!['free', 'account', 'plan'].includes(str(d.access, 10))) throw new HttpError(400, 'Choose who can use this tool.'); out.access = str(d.access, 10); }
+        if ('plan_ids' in d) out.plan_ids = (Array.isArray(d.plan_ids) ? d.plan_ids : []).slice(0, 50).map((x) => uuid(x, 'plan'));
+        if ('daily_limit' in d) {
+          const v = d.daily_limit; if (v === '' || v == null) out.daily_limit = '';
+          else { const n = Number(v); if (!Number.isInteger(n) || n < 1 || n > 100000) throw new HttpError(400, 'The daily limit is a whole number from 1 to 100,000.'); out.daily_limit = String(n); }
+        }
+        if (out.access === 'free') out.daily_limit = '';
+        if ('display_name' in d) { const v = str(d.display_name, 60); if (v.length === 1) throw new HttpError(400, 'The name is too short.'); out.display_name = v; }
+        if ('message' in d) out.message = str(d.message, 300);
+        return reply(await rpc('st_admin_tool_save', { ...A, p_id: str(b.id, 60), p_data: out }));
+      }
+      case 'plan.delete': return reply(await rpc('st_admin_plan_delete', { ...A, p_id: uuid(b.id, 'plan') }));
+      case 'client.verify': {
+        const p = await person(); const { error } = await admin.auth.admin.updateUserById(p.id, { email_confirm: true });
+        if (error) throw new HttpError(400, error.message);
+        await note('client.verify', p.id, { email_confirmed: true }); return reply({ ok: true });
+      }
+      case 'client.reset': {                                                          // the customer gets the normal reset email; nobody here sees or sets a password
+        const p = await person(); rateLimit('reset:' + p.id, 2, 600_000);
+        const { error } = await createClient(SB_URL, ANON_KEY || (req.headers.get('apikey') ?? ''), { auth: { persistSession: false } }).auth.resetPasswordForEmail(p.email, { redirectTo: SITE + '/reset-password.html' });
+        if (error) throw new HttpError(400, error.message);
+        await note('client.password_reset_sent', p.id); return reply({ ok: true });
+      }
+      case 'client.signout': { const p = await person(); return reply({ ended: await rpc('st_admin_session_end', { ...A, p_user: p.id, p_session: null }) }); }
+      case 'session.end': return reply({ ended: await rpc('st_admin_session_end', { ...A, p_user: actorId, p_session: uuid(b.session, 'session') }) });
+      case 'client.mfa_reset': {
+        const p = await person(); if (p.id === actorId) throw new HttpError(403, 'Your own two-step login can only be changed in your account, with a code from your app.');
+        const { data: f, error } = await admin.auth.admin.mfa.listFactors({ userId: p.id }); if (error) throw new HttpError(400, error.message);
+        if (!f.factors.length) throw new HttpError(400, 'This customer has not turned on two-step login.');
+        for (const x of f.factors) { const r = await admin.auth.admin.mfa.deleteFactor({ id: x.id, userId: p.id }); if (r.error) throw new HttpError(400, r.error.message); }
+        await rpc('st_admin_session_end', { ...A, p_user: p.id, p_session: null }); await note('client.mfa_reset', p.id, { removed: f.factors.length });
+        const title = 'Two-step login was turned off', text = 'SocialTush support turned off two-step login for your account and signed you out everywhere. Log in with your password and turn it on again under Security.\n\nIf you did not ask for this, contact support@socialtush.com straight away.';
+        const n = await rpc<{ batch_id: string }>('st_admin_notify', { ...A, p_users: [p.id], p_audience: 'one', p_kind: 'info', p_title: title, p_body: text, p_email: true });
+        return reply({ ok: true, notice: await deliverBatch(n.batch_id, title, text) });
+      }
+      case 'job.set': return reply(await rpc('st_admin_job', { ...A, p_name: str(b.name, 60), p_op: str(b.op, 10) }));
+      case 'email.test': {
+        rateLimit('mail:' + actorId, 5, 600_000);
+        try { await sendEmail(actorEmail, 'SocialTush test email', emailHtml('Your email sending works', '', 'This test was sent from the Control Centre at ' + new Date().toUTCString() + '.')); }
+        catch (e) { await rpc('st_audit', { ...A, p_action: 'email.test', p_target_type: 'email', p_target_id: null, p_old: null, p_new: null, p_result: 'failed', p_detail: String(e).slice(0, 300) }); throw new HttpError(502, 'The email service did not accept the message: ' + String((e as Error).message).slice(0, 160)); }
+        await rpc('st_audit', { ...A, p_action: 'email.test', p_target_type: 'email', p_target_id: null, p_old: null, p_new: null }); return reply({ ok: true, to: actorEmail });
+      }
+      case 'backup.run': { rateLimit('backup:' + actorId, 4, 600_000); const r = await backupMake('manual'); await rpc('st_audit', { ...A, p_action: 'backup.make', p_target_type: 'backup', p_target_id: r.id, p_old: null, p_new: { rows: r.rows, bytes: r.bytes, verified: r.verified } }); return reply(r); }
+      case 'backup.verify': return reply(await backupVerify(uuid(b.id, 'backup')));
+      case 'backup.download': case 'backup.delete': {
+        const id = uuid(b.id, 'backup'), { data: x } = await admin.from('backups').select('*').eq('id', id).maybeSingle();
+        if (!x) throw new HttpError(404, 'Backup not found.');
+        if (action === 'backup.download') {
+          if (!x.path) throw new HttpError(404, 'This backup has no file.');
+          const { data: u2, error } = await admin.storage.from('backups').createSignedUrl(x.path, 60, { download: `socialtush-backup-${String(x.created_at).slice(0, 10)}.json.gz` });
+          if (error) throw new HttpError(502, 'The file could not be opened.');
+          await rpc('st_audit', { ...A, p_action: 'backup.download', p_target_type: 'backup', p_target_id: id, p_old: null, p_new: null }); return reply({ url: u2.signedUrl });
+        }
+        if (str(b.confirm, 20) !== 'DELETE') throw new HttpError(400, 'Type DELETE to confirm.');
+        const { data: last } = await admin.from('backups').select('id').eq('status', 'done').eq('verify_result', 'ok').order('created_at', { ascending: false }).limit(1).maybeSingle();
+        if (last?.id === id) throw new HttpError(403, 'This is your newest checked backup, so it is protected. Make a new backup first.');
+        if (x.path) { const r = await admin.storage.from('backups').remove([x.path]); if (r.error) throw new HttpError(502, 'The file could not be deleted.'); }
+        await admin.from('backups').delete().eq('id', id);
+        await rpc('st_audit', { ...A, p_action: 'backup.delete', p_target_type: 'backup', p_target_id: id, p_old: { created_at: x.created_at, bytes: x.bytes, kind: x.kind }, p_new: null }); return reply({ deleted: true });
+      }
+
       case 'role.set':
         return reply(await rpc('st_admin_role_set', { ...A, p_id: uuid(b.id), p_role: str(b.role, 20) }));
 
@@ -482,6 +653,10 @@ Deno.serve(async (req) => {
           case 'payment_methods': { const v = (value ?? {}) as Record<string, unknown>; value = { instructions: s(v.instructions, 2000),
             methods: (Array.isArray(v.methods) ? v.methods : []).map((m) => s(m, 20)).filter((m) => ['mpesa', 'paypal', 'bank', 'card', 'cash', 'other'].includes(m)) }; break; }
           case 'terms_text': case 'privacy_text': { const v = (value ?? {}) as Record<string, unknown>; value = { text: s(v.text, 60000), updated_at: new Date().toISOString() }; break; }
+          case 'email_texts': { const v = (value ?? {}) as Record<string, Record<string, unknown>>; const o: Record<string, unknown> = {};
+            for (const k of ['suspended', 'active']) { const t = s(v[k]?.title, 140), x = s(v[k]?.body, 4000); if (!t && !x) continue; if (t.length < 2 || x.length < 2) throw new HttpError(400, 'Write both a subject and a message, or leave both empty.'); o[k] = { title: t, body: x }; }
+            value = o; break; }
+          case 'message_templates': value = (Array.isArray(value) ? value : []).slice(0, 40).map((m: Record<string, unknown>) => ({ name: s(m?.name, 60), title: s(m?.title, 140), body: s(m?.body, 5000) })).filter((m) => m.name && m.title && m.body); break;
           default: throw new HttpError(400, 'Unknown setting.');
         }
         return reply(await rpc('st_admin_setting_set', { ...A, p_key: key, p_value: value }));
