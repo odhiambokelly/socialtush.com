@@ -645,7 +645,7 @@ def monitor_page():
 </div></section>
 </main>'''
     return (page + HEADER + body + FOOTER +
-            '<script src="assets/js/auth-config.js?v=3"></script>\n<script type="module" src="assets/js/seo-monitor.js?v=2"></script>\n'
+            '<script src="assets/js/auth-config.js?v=3"></script>\n<script type="module" src="assets/js/seo-monitor.js?v=3"></script>\n'
             '<script src="assets/js/auth-nav.js?v=3"></script>\n<script src="/assets/js/falling-stars.js?v=2" defer></script>\n</body>\n</html>\n')
 
 # ------------------------------------------------------------------ write
